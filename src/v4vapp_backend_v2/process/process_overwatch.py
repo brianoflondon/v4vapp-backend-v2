@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any, ClassVar, Literal
 
@@ -140,6 +141,57 @@ def _transfer_amount_text(op: Any) -> str:
     if amount not in (None, ""):
         return str(amount)
     return ""
+
+
+def _decimal_amount(raw: Any) -> Decimal | None:
+    """Parse a display or model amount. ``None`` when it is not a number."""
+    if raw is None or raw == "":
+        return None
+    try:
+        return Decimal(str(raw).replace(",", ""))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _amount_text_is_zero(value: str) -> bool:
+    """True when formatted amount text has no non-zero quantity.
+
+    A trailing parenthetical quote, such as ``(57)``, is the sats-per-HIVE
+    rate and is ignored. ``0.000 HIVE / 0 sats (57)`` is zero.
+    ``0.001 HIVE / 0 sats (76)`` is not.
+    """
+    if not value or not value.strip():
+        return True
+    without_rate = value.rstrip()
+    if "(" in without_rate and without_rate.endswith(")"):
+        without_rate = without_rate[: without_rate.rfind("(")]
+    for token in without_rate.replace(",", "").replace("/", " ").split():
+        numeric = token[1:] if token[:1] in "+-" else token
+        if not numeric or not numeric[0].isdigit():
+            continue
+        amount = _decimal_amount(numeric)
+        if amount is not None and amount != 0:
+            return False
+    return True
+
+
+def _lightning_payment_sent_text(event: FlowEvent) -> str:
+    """Amount sent on a Lightning payment, excluding the routing fee.
+
+    ``Payment.conv`` is value plus fee. The invoice amount is ``value_sat``.
+    The conv quote supplies the sats-per-HIVE rate so the notice matches the
+    other flow lines (``HIVE / sats``).
+    """
+    op = event.op
+    sats = _decimal_amount(getattr(op, "value_sat", None) if op is not None else None)
+    if sats is not None and sats > 0:
+        conv = getattr(op, "conv", None)
+        rate = _decimal_amount(getattr(conv, "sats_hive", None) if conv is not None else None)
+        if rate is not None and rate > 0:
+            hive = sats / rate
+            return f"{hive:,.3f} HIVE / {sats:,.0f} sats ({rate:,.0f})"
+        return f"{sats:,.0f} sats"
+    return event.event_value
 
 
 # ---------------------------------------------------------------------------
@@ -489,8 +541,7 @@ class FlowInstance(BaseModel):
                 if self.status == FlowStatus.PENDING:
                     self.status = FlowStatus.IN_PROGRESS
 
-                if not self.flow_value and event.event_value:
-                    self.flow_value = event.event_value
+                self._record_flow_value(stage.name, event)
 
                 if not self.cust_id and event.op and hasattr(event.op, "cust_id"):
                     self.cust_id = event.op.cust_id
@@ -504,6 +555,32 @@ class FlowInstance(BaseModel):
                 return stage.name
 
         return None
+
+    def _record_flow_value(self, stage_name: str, event: FlowEvent) -> None:
+        """Store the amount shown on flow notifications.
+
+        Most flows keep the first event value. A keepsats-to-external send is
+        different: the trigger custom_json has a zero conversion whenever the
+        Lightning invoice in the memo sets the amount, and that zero string
+        would otherwise stick as ``0.000 HIVE / 0 sats``.
+        """
+        if self.flow_definition.name != "keepsats_to_external":
+            if not self.flow_value and event.event_value:
+                self.flow_value = event.event_value
+            return
+
+        if stage_name == "payment_op":
+            sent = _lightning_payment_sent_text(event)
+            if not _amount_text_is_zero(sent):
+                self.flow_value = sent
+            return
+        # Payment is required, so this only fills in when that op has no amount.
+        if (
+            stage_name == "withdraw_lightning"
+            and _amount_text_is_zero(self.flow_value)
+            and not _amount_text_is_zero(event.event_value)
+        ):
+            self.flow_value = event.event_value
 
     @property
     def matched_stage_names(self) -> set[str]:
