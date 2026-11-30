@@ -741,7 +741,7 @@ class LedgerEntry(BaseModel):
             self.set_reversed()
             logger.info(
                 f"Ledger entry is being reversed {self.short_id} {self.group_id}",
-                extra={"notification": True, **self.log_extra},
+                extra={"notification": False, **self.log_extra},
             )
         try:
             # Get the model dump and convert Decimal objects to strings for MongoDB compatibility
