@@ -7,19 +7,24 @@ Lightning payment (1,234 sats paid to WalletOfSatoshi.com via LND).
 
 import json
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from v4vapp_backend_v2.accounting.ledger_entry_class import LedgerEntry
 from v4vapp_backend_v2.accounting.ledger_type_class import LedgerType
+from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConv
 from v4vapp_backend_v2.process.overwatch_flows import (
     KEEPSATS_TO_EXTERNAL_FLOW,
     KEEPSATS_TO_HIVE_FLOW,
 )
 from v4vapp_backend_v2.process.process_overwatch import (
+    FlowDefinition,
     FlowEvent,
     FlowInstance,
+    FlowStage,
     FlowStatus,
     Overwatch,
 )
@@ -931,3 +936,159 @@ class TestZeroFeePaymentCompletes:
             f for f in ow.flow_instances if f.flow_definition.name == "keepsats_to_hive"
         ]
         assert ow.completed_flows[0].flow_definition.name == "keepsats_to_external"
+
+
+# ---------------------------------------------------------------------------
+# Tests: notification amount
+# ---------------------------------------------------------------------------
+
+
+def _sent_amount_text(value_sat: int, sats_hive: str) -> str:
+    sats = Decimal(value_sat)
+    rate = Decimal(sats_hive)
+    return f"{(sats / rate):,.3f} HIVE / {sats:,.0f} sats ({rate:,.0f})"
+
+
+class TestKeepsatsToExternalNotificationAmount:
+    """The completion line must show the Lightning amount sent.
+
+    The trigger custom_json stores a zero conversion when the invoice in the
+    memo sets the amount. That used to stick as ``0.000 HIVE / 0 sats``.
+    """
+
+    def test_payment_amount_replaces_zero_trigger_conversion(
+        self,
+        ke_flow_instance: FlowInstance,
+        ke_flow_data: dict,
+        ke_primary_ledger_entries: dict[str, LedgerEntry],
+        ke_payment_ledger_entries: dict[str, LedgerEntry],
+    ):
+        trigger = ke_flow_data["trigger_custom_json"]
+        trigger_conv = CryptoConv.model_validate(trigger["conv"])
+        trigger_event = FlowEvent.from_op(
+            SimpleNamespace(
+                conv=trigger_conv,
+                timestamp=trigger["timestamp"],
+                group_id=trigger["group_id"],
+                short_id=trigger["short_id"],
+                op_type="custom_json",
+                log_str="trigger",
+            )
+        )
+        assert trigger_event.event_value.startswith("0.000 HIVE / 0 sats")
+        assert ke_flow_instance.add_event(trigger_event) == "trigger_custom_json"
+        assert ke_flow_instance.flow_value == ""
+
+        for le in ke_primary_ledger_entries.values():
+            ke_flow_instance.add_event(FlowEvent.from_ledger_entry(le, group="primary"))
+        # The hold is larger than the invoice (fee reserve) and must not stick.
+        assert ke_flow_instance.flow_value == ""
+
+        payment = ke_flow_data["payment_op"]
+        payment_conv = CryptoConv.model_validate(payment["conv"])
+        payment_event = FlowEvent.from_op(
+            SimpleNamespace(
+                conv=payment_conv,
+                value_sat=payment["value_sat"],
+                timestamp=payment["timestamp"],
+                group_id=payment["group_id"],
+                short_id=payment["short_id"],
+                op_type="payment",
+                log_str="payment",
+            )
+        )
+        assert ke_flow_instance.add_event(payment_event) == "payment_op"
+
+        expected = _sent_amount_text(payment["value_sat"], str(payment["conv"]["sats_hive"]))
+        assert ke_flow_instance.flow_value == expected
+        assert "1,234 sats" in ke_flow_instance.log_str
+        assert "0.000 HIVE" not in ke_flow_instance.log_str
+
+        # A later withdraw (value + fee) must not replace the amount sent.
+        ke_flow_instance.add_event(
+            FlowEvent.from_ledger_entry(ke_payment_ledger_entries["withdraw_l"], group="primary")
+        )
+        assert ke_flow_instance.flow_value == expected
+
+    def test_withdraw_fills_in_when_payment_has_no_amount(
+        self,
+        ke_flow_instance: FlowInstance,
+        ke_payment_ledger_entries: dict[str, LedgerEntry],
+    ):
+        ke_flow_instance.add_event(
+            FlowEvent(
+                event_type="op",
+                op_type="custom_json",
+                event_value="0.000 HIVE / 0 sats (57)",
+            )
+        )
+        ke_flow_instance.add_event(
+            FlowEvent(
+                event_type="op",
+                op_type="payment",
+                event_value="",
+            )
+        )
+        withdraw = FlowEvent.from_ledger_entry(
+            ke_payment_ledger_entries["withdraw_l"], group="primary"
+        )
+        ke_flow_instance.add_event(withdraw)
+        assert ke_flow_instance.flow_value == withdraw.event_value
+        assert ke_flow_instance.flow_value != ""
+
+    def test_other_flows_keep_the_first_amount(self):
+        """Hive deposits and paywithsats lines must stay on their trigger amount."""
+        definition = FlowDefinition(
+            name="hive_to_keepsats",
+            trigger_op_type="transfer",
+            stages=[
+                FlowStage(name="trigger_transfer", event_type="op", op_type="transfer"),
+                FlowStage(
+                    name="payment_op",
+                    event_type="op",
+                    op_type="payment",
+                    group="payment",
+                ),
+            ],
+        )
+        deposit = FlowInstance(
+            flow_definition=definition,
+            cust_id="azurecherenkov",
+            trigger_short_id="5008_5fdfd0_1",
+        )
+        deposit.add_event(
+            FlowEvent(
+                event_type="op",
+                op_type="transfer",
+                event_value="110.000 HBD / 177,326 sats (56)",
+            )
+        )
+        deposit.add_event(
+            FlowEvent(
+                event_type="op",
+                op_type="payment",
+                op=SimpleNamespace(value_sat=180000, conv=SimpleNamespace(sats_hive=57)),
+                event_value="3,157.895 HIVE / 180,182 sats (57)",
+            )
+        )
+        assert deposit.flow_value == "110.000 HBD / 177,326 sats (56)"
+
+        tiny = FlowInstance(
+            flow_definition=definition.model_copy(deep=True),
+            cust_id="v4vapp-test",
+        )
+        tiny.add_event(
+            FlowEvent(
+                event_type="op",
+                op_type="transfer",
+                event_value="0.001 HIVE / 0 sats (76)",
+            )
+        )
+        tiny.add_event(
+            FlowEvent(
+                event_type="op",
+                op_type="payment",
+                event_value="4,500 sats",
+            )
+        )
+        assert tiny.flow_value == "0.001 HIVE / 0 sats (76)"
