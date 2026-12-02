@@ -1,0 +1,23 @@
+# Home-dev paper book for Magi vs Binance. Not read by hive-monitor or db-monitor.
+# Copy to config/magi_binance_arb.yaml (gitignored) and edit the size there.
+# execution: paper is the only accepted mode. This tool does not place orders.
+# The code refuses play_usdt or hive_size above 100.
+# Binance balance reads use a separate key in the environment, never the gateway key:
+#   MAGI_ARB_BINANCE_API_KEY
+#   MAGI_ARB_BINANCE_API_SECRET
+# Create that key on a small sub-account, read-only, withdrawals off, IP-restricted.
+
+execution: paper
+play_usdt: "25"
+hive_size: "10"
+min_edge_bps: 50
+fee_abort_bps: 300
+max_pool_fraction: "0.10"
+binance_taker_fee_bps: 10
+slippage_bps: 50
+poll_seconds: 30
+max_loss_usdt: "5"
+allowed_hosts:
+  - dot
+  - dot.local
+ledger_path: var/magi_binance_arb/ledger.json

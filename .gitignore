@@ -180,6 +180,7 @@ config/telegram_bot.json
 # Config Secrets
 config/config_env.yaml
 config/*config.yaml
+config/magi_binance_arb.yaml
 config/*config.json
 config/mongo-keyfile
 config/secrets/*.mnemonic

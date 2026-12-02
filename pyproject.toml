@@ -68,6 +68,7 @@ dev = [
 
 [project.scripts]
 tailjlogs = "scripts.tailjlogs:app"
+magi-binance-arb = "v4vapp_backend_v2.tools.magi_binance_arb.cli:cli_main"
 
 [build-system]
 requires = ["hatchling"]
