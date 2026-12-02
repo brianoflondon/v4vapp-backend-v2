@@ -503,6 +503,7 @@ class TestAdminNavigation:
         expected_nav_items = [
             "Dashboard",
             "Users",
+            "Transaction Reports",
             "V4V Config",
             "Account Balances",
             "Financial Reports",
@@ -534,6 +535,7 @@ class TestAdminNavigation:
         expected_links = [
             "/admin",
             "/admin/users",
+            "/admin/transaction-reports",
             "/admin/v4vconfig",
             "/admin/accounts",
             "/admin/financial-reports",

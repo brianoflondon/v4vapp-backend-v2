@@ -1,0 +1,313 @@
+{% extends "base.html.jinja" %}
+
+{% block extra_css %}
+<style>
+    .report-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+        align-items: stretch;
+    }
+
+    @media (max-width: 767.98px) {
+        .report-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .report-card {
+        cursor: pointer;
+        min-height: 220px;
+    }
+
+    .report-card:hover {
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+    }
+
+    .report-card:focus-visible {
+        outline: 2px solid var(--v4v-primary);
+        outline-offset: 2px;
+    }
+
+    .report-excerpt {
+        display: -webkit-box;
+        -webkit-line-clamp: 6;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        white-space: pre-wrap;
+    }
+
+    .report-markdown {
+        line-height: 1.5;
+    }
+
+    .report-markdown pre,
+    .report-raw {
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .report-markdown table {
+        width: 100%;
+        margin-bottom: 1rem;
+    }
+
+    .report-markdown img {
+        max-width: 100%;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<form method="get" action="/admin/transaction-reports" class="mb-3" role="search">
+    <label for="report-search" class="form-label">
+        <i class="bi bi-search me-1"></i>
+        Search reports
+    </label>
+    <div class="input-group">
+        <input type="search" class="form-control" id="report-search" name="q" value="{{ q }}"
+            placeholder="Account name, short_id, or another key field" autocomplete="off">
+        <button class="btn btn-primary" type="submit">Search</button>
+        {% if q %}
+        <a class="btn btn-outline-secondary" href="/admin/transaction-reports">Clear</a>
+        {% endif %}
+    </div>
+    <div class="form-text">
+        Regular expression, the same kind Ledger Entries uses for short_id.
+        Matches account name, short_id, and the other key fields on each report.
+        The markdown text itself is not searched. {{ page_size }} reports per page, newest first.
+    </div>
+</form>
+
+{% if error %}
+<div class="alert alert-danger" role="alert" id="report-error">{{ error }}</div>
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div id="report-count">
+        {% if pager.total %}
+        Showing {{ pager.start }}–{{ pager.end }} of {{ pager.total }}
+        {% elif not error %}
+        No transaction reports{% if q %} match this search{% endif %}.
+        {% endif %}
+    </div>
+</div>
+
+{% if reports %}
+<div class="report-grid" id="report-grid">
+    {% for report in reports %}
+    <article class="card report-card" role="button" tabindex="0" data-report-id="{{ report.id }}"
+        aria-label="Open report {{ report.title }}">
+        <div class="card-body d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                <div>
+                    {% if report.status %}
+                    <span class="badge text-bg-{{ report.status_color }}">{{ report.status }}</span>
+                    {% endif %}
+                    {% if report.flow_type %}
+                    <span class="badge text-bg-light border">{{ report.flow_type }}</span>
+                    {% endif %}
+                    {% if report.value %}
+                    <div class="fw-semibold mt-1">{{ report.value }}</div>
+                    {% endif %}
+                </div>
+                <div class="text-muted small text-end">
+                    {% if report.age %}<div>{{ report.age }}</div>{% endif %}
+                    {% if report.when_display %}<div>{{ report.when_display }}</div>{% endif %}
+                </div>
+            </div>
+            <h2 class="h5 mb-1">{{ report.account_name or "Unknown account" }}</h2>
+            {% if report.short_id %}
+            <div class="mb-2">
+                <a class="font-monospace small"
+                    href="/admin/ledger-entries?short_id={{ report.short_id | urlencode }}">{{ report.short_id }}</a>
+            </div>
+            {% endif %}
+            {% if report.title and report.title != report.account_name %}
+            <div class="fw-semibold mb-1">{{ report.title }}</div>
+            {% endif %}
+            {% if report.summary %}
+            <p class="mb-2">{{ report.summary }}</p>
+            {% endif %}
+            {% if report.excerpt %}
+            <p class="report-excerpt text-muted mb-2">{{ report.excerpt }}</p>
+            {% endif %}
+            {% if report.direction %}
+            <div class="small mb-2">{{ report.direction }}</div>
+            {% endif %}
+            {% if report.extras %}
+            <dl class="row small mb-2">
+                {% for extra in report.extras %}
+                <dt class="col-5 text-muted">{{ extra.label }}</dt>
+                <dd class="col-7 mb-1">{{ extra.value }}</dd>
+                {% endfor %}
+            </dl>
+            {% endif %}
+            <div class="mt-auto pt-2 text-primary small">Open full report</div>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if pager.show %}
+<nav class="mt-4" aria-label="Transaction report pages">
+    <ul class="pagination justify-content-center mb-0">
+        <li class="page-item {% if not pager.prev_href %}disabled{% endif %}">
+            {% if pager.prev_href %}
+            <a class="page-link" href="{{ pager.prev_href }}">Previous</a>
+            {% else %}
+            <span class="page-link">Previous</span>
+            {% endif %}
+        </li>
+        {% for item in pager["items"] %}
+        {% if item is none %}
+        <li class="page-item disabled"><span class="page-link">…</span></li>
+        {% else %}
+        <li class="page-item {% if item.active %}active{% endif %}">
+            <a class="page-link" href="{{ item.href }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.n }}</a>
+        </li>
+        {% endif %}
+        {% endfor %}
+        <li class="page-item {% if not pager.next_href %}disabled{% endif %}">
+            {% if pager.next_href %}
+            <a class="page-link" href="{{ pager.next_href }}">Next</a>
+            {% else %}
+            <span class="page-link">Next</span>
+            {% endif %}
+        </li>
+    </ul>
+</nav>
+{% endif %}
+
+<div class="modal fade" id="report-modal" tabindex="-1" aria-labelledby="report-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="report-modal-title">Transaction report</h5>
+                    <div class="small text-muted" id="report-modal-meta"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="report-modal-status" class="text-muted">Loading the report…</div>
+                <div id="report-modal-body" class="report-markdown d-none"></div>
+                <pre id="report-modal-raw" class="report-raw d-none mb-0"></pre>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" id="report-toggle-source">Show source</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+<script>
+    (function () {
+        var grid = document.getElementById('report-grid');
+        var modalEl = document.getElementById('report-modal');
+        if (!modalEl || !window.bootstrap) return;
+        var modal = new bootstrap.Modal(modalEl);
+        var titleEl = document.getElementById('report-modal-title');
+        var metaEl = document.getElementById('report-modal-meta');
+        var statusEl = document.getElementById('report-modal-status');
+        var bodyEl = document.getElementById('report-modal-body');
+        var rawEl = document.getElementById('report-modal-raw');
+        var toggleEl = document.getElementById('report-toggle-source');
+        var showingSource = false;
+        var currentMarkdown = '';
+
+        function setSourceVisible(showSource) {
+            showingSource = showSource;
+            bodyEl.classList.toggle('d-none', showSource || !currentMarkdown);
+            rawEl.classList.toggle('d-none', !showSource);
+            toggleEl.textContent = showSource ? 'Show formatted' : 'Show source';
+        }
+
+        function renderMarkdown(markdown) {
+            currentMarkdown = markdown || '';
+            rawEl.textContent = currentMarkdown;
+            if (!currentMarkdown) {
+                statusEl.textContent = 'This report has no markdown text.';
+                statusEl.classList.remove('d-none');
+                bodyEl.innerHTML = '';
+                setSourceVisible(false);
+                return;
+            }
+            statusEl.classList.add('d-none');
+            if (window.marked && window.DOMPurify) {
+                var parsed = window.marked.parse(currentMarkdown, { breaks: true, gfm: true });
+                bodyEl.innerHTML = window.DOMPurify.sanitize(parsed);
+            } else {
+                bodyEl.textContent = currentMarkdown;
+            }
+            setSourceVisible(false);
+        }
+
+        function openReport(reportId) {
+            if (!reportId) return;
+            titleEl.textContent = 'Transaction report';
+            metaEl.textContent = '';
+            statusEl.textContent = 'Loading the report…';
+            statusEl.classList.remove('d-none');
+            bodyEl.innerHTML = '';
+            rawEl.textContent = '';
+            currentMarkdown = '';
+            setSourceVisible(false);
+            modal.show();
+            var url = '/admin/transaction-reports/item?report_id=' + encodeURIComponent(reportId);
+            fetch(url)
+                .then(function (response) {
+                    if (!response.ok) throw new Error('missing');
+                    return response.json();
+                })
+                .then(function (data) {
+                    titleEl.textContent = data.title || data.account_name || 'Transaction report';
+                    var bits = [];
+                    if (data.account_name) bits.push(data.account_name);
+                    if (data.short_id) bits.push(data.short_id);
+                    if (data.when_display) bits.push(data.when_display);
+                    if (data.age) bits.push(data.age);
+                    metaEl.textContent = bits.join(' · ');
+                    renderMarkdown(data.markdown || '');
+                })
+                .catch(function () {
+                    statusEl.textContent = 'The report could not be loaded.';
+                    statusEl.classList.remove('d-none');
+                });
+        }
+
+        function cardFromEvent(event) {
+            if (event.target.closest('a')) return null;
+            return event.target.closest('.report-card');
+        }
+
+        if (grid) {
+            grid.addEventListener('click', function (event) {
+                var card = cardFromEvent(event);
+                if (card) openReport(card.dataset.reportId);
+            });
+            grid.addEventListener('keydown', function (event) {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                var card = cardFromEvent(event);
+                if (!card) return;
+                event.preventDefault();
+                openReport(card.dataset.reportId);
+            });
+        }
+
+        toggleEl.addEventListener('click', function () {
+            if (!currentMarkdown) return;
+            setSourceVisible(!showingSource);
+        });
+
+        var openId = new URLSearchParams(window.location.search).get('open');
+        if (openId) openReport(openId);
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,344 @@
+"""Admin page for transaction reports written by an outside system."""
+
+import inspect
+import json
+from datetime import UTC, datetime
+
+import pytest
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.testclient import TestClient
+
+from v4vapp_backend_v2.accounting.pipelines.simple_pipelines import (
+    filter_by_account_as_of_date_query,
+)
+from v4vapp_backend_v2.accounting.sanity_checks import SanityCheckResults
+from v4vapp_backend_v2.admin.admin_app import AdminApp
+from v4vapp_backend_v2.admin.navigation import NavigationManager
+from v4vapp_backend_v2.admin.routers import dashboard_api, transaction_reports
+from v4vapp_backend_v2.admin.routers.transaction_reports import (
+    PAGE_SIZE,
+    InvalidReportSearch,
+    ReportPage,
+    _when_parts,
+    list_pipeline,
+    normalize_card,
+    pagination,
+    search_filter,
+    search_term,
+)
+
+TEMPLATES = "src/v4vapp_backend_v2/admin/templates"
+STATIC = "src/v4vapp_backend_v2/admin/static"
+
+
+def _doc(**extra):
+    doc = {
+        "_id": "report-1",
+        "account_name": "alice",
+        "short_id": "8739_6a67db_1",
+        "markdown": "# Paid the customer\n\nSent 10 HIVE after the Lightning payment.",
+        "timestamp": datetime(2026, 11, 22, 7, 5, tzinfo=UTC),
+        "status": "completed",
+        "flow_type": "external_to_hive",
+        "summary": "10 HIVE out",
+    }
+    doc.update(extra)
+    return doc
+
+
+@pytest.fixture
+def client(monkeypatch):
+    async def no_pending():
+        return []
+
+    async def no_sanity():
+        return SanityCheckResults()
+
+    async def no_reports(term, page):
+        return ReportPage(cards=[], total=0, page=page, term=term)
+
+    monkeypatch.setattr(transaction_reports.PendingTransaction, "list_all_str", no_pending)
+    monkeypatch.setattr(transaction_reports, "run_all_sanity_checks", no_sanity)
+    monkeypatch.setattr(transaction_reports, "load_report_page", no_reports)
+
+    app = FastAPI()
+    app.mount("/admin/static", StaticFiles(directory=STATIC), name="static")
+    templates = Jinja2Templates(directory=TEMPLATES)
+    templates.env.globals["sidebar_color"] = "#2563eb"
+    templates.env.globals["favicon_path"] = "/admin/static/favicon/favicon_dev/favicon.ico"
+    templates.env.globals["favicon_manifest"] = ""
+    transaction_reports.set_templates_and_nav(templates, NavigationManager())
+    app.include_router(transaction_reports.router, prefix="/admin/transaction-reports")
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def test_navigation_puts_transaction_reports_between_users_and_financial_reports():
+    items = NavigationManager().get_navigation_items("/admin/transaction-reports")
+    names = [item.name for item in items]
+    assert names.index("Transaction Reports") == names.index("Users") + 1
+    assert names.index("Financial Reports") == names.index("Transaction Reports") + 1
+    current = next(item for item in items if item.name == "Transaction Reports")
+    assert current.active
+    assert current.url == "/admin/transaction-reports"
+    crumbs = NavigationManager().get_breadcrumbs("/admin/transaction-reports")
+    assert crumbs[-1]["name"] == "Transaction Reports"
+
+
+def test_admin_app_mounts_transaction_reports_router():
+    source = inspect.getsource(AdminApp._setup_routers)
+    assert "transaction_reports" in source
+    assert "/admin/transaction-reports" in source
+
+
+def test_short_id_search_uses_the_same_regex_as_ledger_entries():
+    pattern = r"^8739_6a67db_1"
+    ledger = filter_by_account_as_of_date_query(short_id=pattern)
+    report = search_filter(pattern)
+    assert ledger["short_id"] == {"$regex": pattern}
+    assert {"short_id": {"$regex": pattern}} in report["$or"]
+    assert {"account.name": {"$regex": pattern}} in report["$or"]
+
+
+def test_blank_search_matches_every_report():
+    assert search_filter("  ") == {}
+    assert search_term(None, " 8739_6a67db_1 ") == "8739_6a67db_1"
+    assert search_term("alice", "8739_6a67db_1") == "alice"
+
+
+def test_invalid_regular_expression_is_rejected():
+    with pytest.raises(InvalidReportSearch):
+        search_filter("(")
+
+
+def test_pages_are_newest_first_and_hold_twenty_one_cards():
+    stages = list_pipeline({"short_id": {"$regex": "alice"}}, 2)
+    assert stages[0] == {"$match": {"short_id": {"$regex": "alice"}}}
+    assert {"$sort": {"_sort_time": -1, "_id": -1}} in stages
+    assert {"$skip": PAGE_SIZE} in stages
+    assert {"$limit": PAGE_SIZE} in stages
+    assert {"$project": {"markdown_text": 0, "markdown": 0}} in stages
+    add_fields = next(stage["$addFields"] for stage in stages if "$addFields" in stage)
+    assert add_fields["_sort_time"]["$ifNull"][0] == "$timestamp"
+    assert PAGE_SIZE == 21
+
+
+def test_home_page_asks_for_three_reports():
+    stages = list_pipeline({}, 1, page_size=3)
+    assert {"$skip": 0} in stages
+    assert {"$limit": 3} in stages
+    assert {"$project": {"markdown_text": 0, "markdown": 0}} in stages
+
+
+def test_card_reads_account_name_short_id_and_markdown_heading():
+    card = normalize_card(_doc())
+    assert card["account_name"] == "alice"
+    assert card["short_id"] == "8739_6a67db_1"
+    assert card["title"] == "Paid the customer"
+    assert "Sent 10 HIVE" in card["excerpt"]
+    assert card["status_color"] == "success"
+    assert card["when_display"] == "2026-11-22 07:05:00 UTC"
+    assert card["markdown"].startswith("# Paid the customer")
+
+
+def test_recent_age_is_hours_and_minutes_and_value_is_both_amounts():
+    now = datetime(2026, 12, 2, 19, 21, 34, tzinfo=UTC)
+    _clock, age = _when_parts(datetime(2026, 12, 2, 14, 18, 23, tzinfo=UTC), now=now)
+    assert age == "5h 3m"
+    _clock, minutes_only = _when_parts(datetime(2026, 12, 2, 18, 36, 50, tzinfo=UTC), now=now)
+    assert minutes_only == "44m"
+    _clock, under_a_minute = _when_parts(datetime(2026, 12, 2, 19, 21, 10, tzinfo=UTC), now=now)
+    assert under_a_minute == "<1m"
+    _clock, older = _when_parts(datetime(2026, 11, 30, 16, 21, 34, tzinfo=UTC), now=now)
+    assert older == "2 days, 3 hours"
+
+    card = normalize_card(
+        {
+            "_id": "yEtB_ZdeEG",
+            "customer": "privex",
+            "amount_paid_out": "148.235 HIVE",
+            "amount_received": "8,541 sats",
+            "direction": "Bitcoin sats → HIVE",
+            "duration": "18 seconds",
+            "rate": "57 sats/HIVE",
+        }
+    )
+    assert card["value"] == "148.235 HIVE / 8,541 sats"
+    labels = [extra["label"] for extra in card["extras"]]
+    assert "Amount Paid Out" not in labels
+    assert "Amount Received" not in labels
+    assert card["direction"] == "Bitcoin sats → HIVE"
+
+
+def test_card_falls_back_to_nested_account_name():
+    card = normalize_card(
+        {
+            "_id": "report-2",
+            "account": {"name": "canelo23"},
+            "chain_id": "UgHwltigMX",
+            "_excerpt": "Partial note",
+            "status": "stalled",
+            "custom_note": "needs a second look",
+        }
+    )
+    assert card["account_name"] == "canelo23"
+    assert card["short_id"] == "UgHwltigMX"
+    assert card["title"] == "Transaction report"
+    assert card["excerpt"] == "Partial note"
+    assert card["status_color"] == "warning"
+    assert card["markdown"] == ""
+    assert {"label": "Custom Note", "value": "needs a second look"} in card["extras"]
+
+
+def test_pager_shows_twenty_one_per_page():
+    pager = pagination(1, 22, "alice")
+    assert pager["start"] == 1
+    assert pager["end"] == 21
+    assert pager["total_pages"] == 2
+    assert pager["prev_href"] is None
+    assert pager["next_href"] == "/admin/transaction-reports?q=alice&page=2"
+    second = pagination(2, 22, "alice")
+    assert second["start"] == 22
+    assert second["end"] == 22
+    assert second["prev_href"] == "/admin/transaction-reports?q=alice"
+
+
+def test_page_renders_three_across_cards_and_search(client, monkeypatch):
+    async def two_reports(term, page):
+        older = _doc(
+            _id="older",
+            account_name="zena",
+            short_id="1000_old_1",
+            markdown="Older report",
+        )
+        newer = _doc(_id="newer", account_name="alice")
+        return ReportPage(
+            cards=[normalize_card(newer), normalize_card(older)],
+            total=22,
+            page=page,
+            term=term,
+        )
+
+    monkeypatch.setattr(transaction_reports, "load_report_page", two_reports)
+    response = client.get("/admin/transaction-reports", params={"q": "alice"})
+    assert response.status_code == 200
+    html = response.text
+    assert 'class="report-grid"' in html
+    assert "repeat(3, minmax(0, 1fr))" in html
+    assert 'id="report-search"' in html
+    assert 'name="q"' in html
+    assert 'value="alice"' in html
+    assert "21 reports per page" in html
+    assert html.index('data-report-id="newer"') < html.index('data-report-id="older"')
+    assert html.index(">alice</h2>") < html.index(">zena</h2>")
+    assert "Showing 1–21 of 22" in html
+    assert "page=2" in html
+    assert "/admin/ledger-entries?short_id=8739_6a67db_1" in html
+    assert 'data-report-id="newer"' in html
+    assert "/admin/transaction-reports/item?report_id=" in html
+    open_report = html.split("function openReport", 1)[1].split("function cardFromEvent", 1)[0]
+    assert open_report.index("setSourceVisible(false)") < open_report.index("modal.show()")
+    assert "URLSearchParams(window.location.search).get('open')" in html
+    assert "if (openId) openReport(openId);" in html
+
+
+def test_invalid_search_is_shown_on_the_page(client, monkeypatch):
+    async def boom(term, page):
+        raise InvalidReportSearch("bad")
+
+    monkeypatch.setattr(transaction_reports, "load_report_page", boom)
+    response = client.get("/admin/transaction-reports", params={"q": "("})
+    assert response.status_code == 200
+    assert "not a valid regular expression" in response.text
+    assert 'id="report-grid"' not in response.text
+
+
+def test_item_endpoint_returns_full_markdown(client, monkeypatch):
+    async def one_report(report_id):
+        assert report_id == "report-1"
+        return _doc()
+
+    monkeypatch.setattr(transaction_reports, "load_report", one_report)
+    response = client.get("/admin/transaction-reports/item", params={"report_id": "report-1"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["account_name"] == "alice"
+    assert body["short_id"] == "8739_6a67db_1"
+    assert "Sent 10 HIVE" in body["markdown"]
+
+
+def test_markdown_text_is_the_report_body(client, monkeypatch):
+    """The outside writer stores the report in markdown_text, not markdown."""
+    doc = {
+        "_id": "yEtB_ZdeEG",
+        "customer": "privex",
+        "short_id": "yEtB_ZdeEG",
+        "chain_id": "yEtB/ZdeEG",
+        "title": "# 🌟 Transaction Report: yEtB/ZdeEG",
+        "status": "✅ Completed",
+        "timestamp": datetime(2026, 12, 1, 14, 18, 23, tzinfo=UTC),
+        "uploaded_at": datetime(2026, 12, 1, 16, 54, 28, tzinfo=UTC),
+        "markdown_text": "# 🌟 Transaction Report: yEtB/ZdeEG\n\n**Status:** ✅ Completed\n",
+    }
+    card = normalize_card(doc)
+    assert card["account_name"] == "privex"
+    assert card["title"] == "🌟 Transaction Report: yEtB/ZdeEG"
+    assert card["markdown"].startswith("# 🌟 Transaction Report")
+    assert "Completed" in card["excerpt"]
+    assert card["when_display"] == "2026-12-01 14:18:23 UTC"
+
+    async def one_report(report_id):
+        assert report_id == "yEtB_ZdeEG"
+        return doc
+
+    monkeypatch.setattr(transaction_reports, "load_report", one_report)
+    response = client.get(
+        "/admin/transaction-reports/item", params={"report_id": "yEtB_ZdeEG"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["markdown"].startswith("# 🌟 Transaction Report")
+    assert "This report has no markdown" not in body["markdown"]
+
+
+def test_missing_report_is_not_found(client, monkeypatch):
+    async def missing(report_id):
+        return None
+
+    monkeypatch.setattr(transaction_reports, "load_report", missing)
+    response = client.get("/admin/transaction-reports/item", params={"report_id": "nope"})
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_dashboard_recent_reports_omit_markdown(monkeypatch):
+    card = normalize_card(_doc())
+    assert card["markdown"]
+
+    async def three(limit):
+        assert limit == 3
+        return [card]
+
+    monkeypatch.setattr(dashboard_api, "load_recent_report_cards", three)
+    response = await dashboard_api.dashboard_recent_transaction_reports()
+    body = json.loads(response.body)
+    report = body["reports"][0]
+    assert "markdown" not in report
+    assert report["account_name"] == "alice"
+    assert report["short_id"] == "8739_6a67db_1"
+    assert set(report) == set(dashboard_api._RECENT_REPORT_FIELDS)
+
+
+@pytest.mark.asyncio
+async def test_dashboard_recent_reports_reports_a_read_failure(monkeypatch):
+    async def boom(limit):
+        assert limit == 3
+        raise RuntimeError("mongo down")
+
+    monkeypatch.setattr(dashboard_api, "load_recent_report_cards", boom)
+    response = await dashboard_api.dashboard_recent_transaction_reports()
+    body = json.loads(response.body)
+    assert body["reports"] == []
+    assert body["error"] == "Transaction reports could not be loaded."
