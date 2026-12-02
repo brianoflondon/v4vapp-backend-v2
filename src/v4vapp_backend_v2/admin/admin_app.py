@@ -173,6 +173,16 @@ class AdminApp:
         users.set_templates_and_nav(self.templates, self.nav_manager)
         self.app.include_router(users.router, prefix="/admin/users", tags=["Users"])
 
+        # Transaction reports written by an outside system
+        from v4vapp_backend_v2.admin.routers import transaction_reports
+
+        transaction_reports.set_templates_and_nav(self.templates, self.nav_manager)
+        self.app.include_router(
+            transaction_reports.router,
+            prefix="/admin/transaction-reports",
+            tags=["Transaction Reports"],
+        )
+
         # Financial Reports router
         from v4vapp_backend_v2.admin.routers import financial_reports
 

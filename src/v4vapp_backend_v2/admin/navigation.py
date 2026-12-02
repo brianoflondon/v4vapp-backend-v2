@@ -61,6 +61,14 @@ class NavigationManager:
                 badge_color="info",
             ),
             NavigationItem(
+                name="Transaction Reports",
+                url="/admin/transaction-reports",
+                icon="🧾",
+                description="Detailed explanations of each transaction",
+                badge="Tx",
+                badge_color="info",
+            ),
+            NavigationItem(
                 name="Financial Reports",
                 url="/admin/financial-reports",
                 icon="📊",
