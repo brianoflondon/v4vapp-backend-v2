@@ -31,6 +31,7 @@ from v4vapp_backend_v2.accounting.sanity_checks import (
     log_all_sanity_checks,
 )
 from v4vapp_backend_v2.accounting.trading_pnl import generate_trading_pnl_report
+from v4vapp_backend_v2.admin.routers.transaction_reports import load_recent_report_cards
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
 from v4vapp_backend_v2.conversion.exchange_protocol import (
     ExchangeConnectionError,
@@ -941,3 +942,36 @@ async def dashboard_pending_rebalances() -> JSONResponse:
         logger.warning(f"Rebalance order lookup failed: {e}", extra={"notification": False})
         order_details = {}
     return JSONResponse(summarize_pending_rebalances(records, order_details))
+
+
+_RECENT_REPORT_FIELDS = (
+    "id",
+    "account_name",
+    "short_id",
+    "title",
+    "summary",
+    "excerpt",
+    "status",
+    "status_color",
+    "flow_type",
+    "direction",
+    "amount",
+    "when_display",
+    "age",
+    "extras",
+)
+
+
+@router.get("/transaction-reports")
+async def dashboard_recent_transaction_reports() -> JSONResponse:
+    """The three newest transaction reports for the admin home page."""
+    try:
+        cards = await load_recent_report_cards(3)
+    except Exception as exc:
+        logger.warning(
+            "Dashboard transaction reports failed",
+            extra={"notification": False, "error": str(exc)[:300]},
+        )
+        return JSONResponse({"reports": [], "error": "Transaction reports could not be loaded."})
+    reports = [{key: card.get(key, "") for key in _RECENT_REPORT_FIELDS} for card in cards]
+    return JSONResponse({"reports": reports})

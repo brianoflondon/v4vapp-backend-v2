@@ -1,6 +1,7 @@
 """Admin page for transaction reports written by an outside system."""
 
 import inspect
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -15,7 +16,7 @@ from v4vapp_backend_v2.accounting.pipelines.simple_pipelines import (
 from v4vapp_backend_v2.accounting.sanity_checks import SanityCheckResults
 from v4vapp_backend_v2.admin.admin_app import AdminApp
 from v4vapp_backend_v2.admin.navigation import NavigationManager
-from v4vapp_backend_v2.admin.routers import transaction_reports
+from v4vapp_backend_v2.admin.routers import dashboard_api, transaction_reports
 from v4vapp_backend_v2.admin.routers.transaction_reports import (
     PAGE_SIZE,
     InvalidReportSearch,
@@ -123,6 +124,13 @@ def test_pages_are_newest_first_and_hold_twenty_one_cards():
     assert PAGE_SIZE == 21
 
 
+def test_home_page_asks_for_three_reports():
+    stages = list_pipeline({}, 1, page_size=3)
+    assert {"$skip": 0} in stages
+    assert {"$limit": 3} in stages
+    assert {"$project": {"markdown_text": 0, "markdown": 0}} in stages
+
+
 def test_card_reads_account_name_short_id_and_markdown_heading():
     card = normalize_card(_doc())
     assert card["account_name"] == "alice"
@@ -202,6 +210,8 @@ def test_page_renders_three_across_cards_and_search(client, monkeypatch):
     assert "/admin/transaction-reports/item?report_id=" in html
     open_report = html.split("function openReport", 1)[1].split("function cardFromEvent", 1)[0]
     assert open_report.index("setSourceVisible(false)") < open_report.index("modal.show()")
+    assert "URLSearchParams(window.location.search).get('open')" in html
+    assert "if (openId) openReport(openId);" in html
 
 
 def test_invalid_search_is_shown_on_the_page(client, monkeypatch):
@@ -270,3 +280,35 @@ def test_missing_report_is_not_found(client, monkeypatch):
     monkeypatch.setattr(transaction_reports, "load_report", missing)
     response = client.get("/admin/transaction-reports/item", params={"report_id": "nope"})
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_dashboard_recent_reports_omit_markdown(monkeypatch):
+    card = normalize_card(_doc())
+    assert card["markdown"]
+
+    async def three(limit):
+        assert limit == 3
+        return [card]
+
+    monkeypatch.setattr(dashboard_api, "load_recent_report_cards", three)
+    response = await dashboard_api.dashboard_recent_transaction_reports()
+    body = json.loads(response.body)
+    report = body["reports"][0]
+    assert "markdown" not in report
+    assert report["account_name"] == "alice"
+    assert report["short_id"] == "8739_6a67db_1"
+    assert set(report) == set(dashboard_api._RECENT_REPORT_FIELDS)
+
+
+@pytest.mark.asyncio
+async def test_dashboard_recent_reports_reports_a_read_failure(monkeypatch):
+    async def boom(limit):
+        assert limit == 3
+        raise RuntimeError("mongo down")
+
+    monkeypatch.setattr(dashboard_api, "load_recent_report_cards", boom)
+    response = await dashboard_api.dashboard_recent_transaction_reports()
+    body = json.loads(response.body)
+    assert body["reports"] == []
+    assert body["error"] == "Transaction reports could not be loaded."

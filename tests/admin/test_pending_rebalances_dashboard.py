@@ -260,13 +260,15 @@ def test_summary_is_empty_when_nothing_is_pending():
 def test_dashboard_template_puts_rebalances_above_the_moved_links():
     html = TEMPLATE.read_text()
     pending = html.index('id="pending-rebalances-section"')
+    financial = html.index('id="financial-summary-section"')
+    recent = html.index('id="recent-transaction-reports"')
     accounts = html.index("Account Balances")
     reports = html.index("Financial Reports")
     health = html.index("System Health")
-    started = html.index("Getting Started")
-    assert pending < accounts < started
-    assert reports < started
-    assert health < started
+    assert pending < financial < recent < accounts
+    assert recent < reports and recent < health
+    assert "Getting Started" not in html
+    assert "/admin/api/dashboard/transaction-reports" in html
     assert "/admin/api/dashboard/pending-rebalances" in html
 
 

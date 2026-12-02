@@ -305,6 +305,9 @@
             if (!currentMarkdown) return;
             setSourceVisible(!showingSource);
         });
+
+        var openId = new URLSearchParams(window.location.search).get('open');
+        if (openId) openReport(openId);
     })();
 </script>
 {% endblock %}

@@ -154,9 +154,12 @@ def _first_present_expr(fields: tuple[str, ...], fallback: Any) -> Any:
     return value
 
 
-def list_pipeline(match: dict[str, Any], page: int) -> list[dict[str, Any]]:
+def list_pipeline(
+    match: dict[str, Any], page: int, page_size: int = PAGE_SIZE
+) -> list[dict[str, Any]]:
     """Newest first, one page of cards, without the full markdown body."""
-    skip = max(page - 1, 0) * PAGE_SIZE
+    size = page_size if page_size > 0 else PAGE_SIZE
+    skip = max(page - 1, 0) * size
     stages: list[dict[str, Any]] = []
     if match:
         stages.append({"$match": match})
@@ -183,7 +186,7 @@ def list_pipeline(match: dict[str, Any], page: int) -> list[dict[str, Any]]:
             },
             {"$sort": {"_sort_time": -1, "_id": -1}},
             {"$skip": skip},
-            {"$limit": PAGE_SIZE},
+            {"$limit": size},
             {"$project": {name: 0 for name in MARKDOWN_FIELDS}},
         ]
     )
@@ -446,6 +449,14 @@ class ReportPage:
 
 def _collection():
     return InternalConfig.db[COLLECTION_NAME]
+
+
+async def load_recent_report_cards(limit: int = 3) -> list[dict[str, Any]]:
+    """The newest reports, for the admin home page. Newest is first."""
+    size = PAGE_SIZE if limit < 1 else min(limit, PAGE_SIZE)
+    cursor = await _collection().aggregate(list_pipeline({}, 1, page_size=size))
+    docs = await cursor.to_list(length=size)
+    return [normalize_card(doc) for doc in docs]
 
 
 async def load_report_page(term: str, page: int) -> ReportPage:
