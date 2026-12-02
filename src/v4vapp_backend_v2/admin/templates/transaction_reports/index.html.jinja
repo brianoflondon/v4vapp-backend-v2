@@ -235,8 +235,8 @@
             if (!currentMarkdown) {
                 statusEl.textContent = 'This report has no markdown text.';
                 statusEl.classList.remove('d-none');
-                bodyEl.classList.add('d-none');
                 bodyEl.innerHTML = '';
+                setSourceVisible(false);
                 return;
             }
             statusEl.classList.add('d-none');
@@ -255,10 +255,10 @@
             metaEl.textContent = '';
             statusEl.textContent = 'Loading the report…';
             statusEl.classList.remove('d-none');
-            bodyEl.classList.add('d-none');
             bodyEl.innerHTML = '';
             rawEl.textContent = '';
             currentMarkdown = '';
+            setSourceVisible(false);
             modal.show();
             var url = '/admin/transaction-reports/item?report_id=' + encodeURIComponent(reportId);
             fetch(url)

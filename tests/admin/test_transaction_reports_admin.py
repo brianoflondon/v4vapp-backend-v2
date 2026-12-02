@@ -200,6 +200,8 @@ def test_page_renders_three_across_cards_and_search(client, monkeypatch):
     assert "/admin/ledger-entries?short_id=8739_6a67db_1" in html
     assert 'data-report-id="newer"' in html
     assert "/admin/transaction-reports/item?report_id=" in html
+    open_report = html.split("function openReport", 1)[1].split("function cardFromEvent", 1)[0]
+    assert open_report.index("setSourceVisible(false)") < open_report.index("modal.show()")
 
 
 def test_invalid_search_is_shown_on_the_page(client, monkeypatch):
