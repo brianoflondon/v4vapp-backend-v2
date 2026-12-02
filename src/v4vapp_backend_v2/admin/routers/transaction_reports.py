@@ -22,7 +22,7 @@ import asyncio
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlencode
@@ -264,19 +264,48 @@ def _coerce_datetime(value: Any) -> datetime | None:
     return None
 
 
-def _when_parts(value: Any) -> tuple[str, str]:
+def _hours_and_minutes(age: timedelta) -> str:
+    """Age under a day, without seconds. ``5h 3m``, ``44m``, or ``<1m``."""
+    minutes = int(age.total_seconds() // 60)
+    if minutes < 1:
+        return "<1m"
+    hours, mins = divmod(minutes, 60)
+    if hours == 0:
+        return f"{mins}m"
+    if mins == 0:
+        return f"{hours}h"
+    return f"{hours}h {mins}m"
+
+
+def _when_parts(value: Any, *, now: datetime | None = None) -> tuple[str, str]:
     moment = _coerce_datetime(value)
     if moment is None:
         return "", ""
-    age = datetime.now(tz=UTC) - moment
+    current = now or datetime.now(tz=UTC)
+    age = current - moment
     if age.total_seconds() < 0:
         age_text = ""
-    elif age.total_seconds() <= 120:
-        age_text = "just now"
-    else:
+    elif age.days:
         age_text = format_time_delta(age)
+    else:
+        age_text = _hours_and_minutes(age)
     clock = moment.strftime("%Y-%m-%d %H:%M:%S UTC")
     return clock, age_text
+
+
+def _transaction_value(doc: dict[str, Any]) -> str:
+    """Paid out and received amounts. A plain ``amount`` is the fallback."""
+    parts = [
+        text
+        for text in (
+            _scalar_text(doc.get("amount_paid_out")),
+            _scalar_text(doc.get("amount_received")),
+        )
+        if text
+    ]
+    if parts:
+        return " / ".join(parts)
+    return _scalar_text(doc.get("amount")) or ""
 
 
 def _nested_get(doc: dict[str, Any], path: str) -> Any:
@@ -396,6 +425,8 @@ def normalize_card(doc: dict[str, Any]) -> dict[str, Any]:
         "flow_type",
         "direction",
         "amount",
+        "amount_paid_out",
+        "amount_received",
         "group_id",
     }
     extras: list[dict[str, str]] = []
@@ -425,6 +456,7 @@ def normalize_card(doc: dict[str, Any]) -> dict[str, Any]:
         "flow_type": _scalar_text(doc.get("flow_type")) or "",
         "direction": _scalar_text(doc.get("direction")) or "",
         "amount": _scalar_text(doc.get("amount")) or "",
+        "value": _transaction_value(doc),
         "when_display": when_display,
         "age": age,
         "extras": extras,

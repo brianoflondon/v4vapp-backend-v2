@@ -460,7 +460,6 @@
             const href = '/admin/transaction-reports?open='
                 + encodeURIComponent(report.id || '');
             const bits = [];
-            if (report.amount) bits.push(String(report.amount));
             if (report.direction) bits.push(String(report.direction));
             const extras = Array.isArray(report.extras) ? report.extras.slice(0, 4) : [];
             html += '<div class="col-md-4 mb-4">'
@@ -474,6 +473,9 @@
             if (report.flow_type) {
                 html += '<span class="badge text-bg-light border">'
                     + escHtml(String(report.flow_type)) + '</span>';
+            }
+            if (report.value) {
+                html += '<div class="fw-semibold mt-1">' + escHtml(String(report.value)) + '</div>';
             }
             html += '</div><div class="text-muted small text-end">';
             if (report.age) html += '<div>' + escHtml(String(report.age)) + '</div>';

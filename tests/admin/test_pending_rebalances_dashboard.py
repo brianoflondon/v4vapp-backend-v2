@@ -269,6 +269,7 @@ def test_dashboard_template_puts_rebalances_above_the_moved_links():
     assert recent < reports and recent < health
     assert "Getting Started" not in html
     assert "/admin/api/dashboard/transaction-reports" in html
+    assert "report.value" in html
     assert "/admin/api/dashboard/pending-rebalances" in html
 
 

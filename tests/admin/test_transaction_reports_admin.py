@@ -21,6 +21,7 @@ from v4vapp_backend_v2.admin.routers.transaction_reports import (
     PAGE_SIZE,
     InvalidReportSearch,
     ReportPage,
+    _when_parts,
     list_pipeline,
     normalize_card,
     pagination,
@@ -140,6 +141,35 @@ def test_card_reads_account_name_short_id_and_markdown_heading():
     assert card["status_color"] == "success"
     assert card["when_display"] == "2026-11-22 07:05:00 UTC"
     assert card["markdown"].startswith("# Paid the customer")
+
+
+def test_recent_age_is_hours_and_minutes_and_value_is_both_amounts():
+    now = datetime(2026, 12, 2, 19, 21, 34, tzinfo=UTC)
+    _clock, age = _when_parts(datetime(2026, 12, 2, 14, 18, 23, tzinfo=UTC), now=now)
+    assert age == "5h 3m"
+    _clock, minutes_only = _when_parts(datetime(2026, 12, 2, 18, 36, 50, tzinfo=UTC), now=now)
+    assert minutes_only == "44m"
+    _clock, under_a_minute = _when_parts(datetime(2026, 12, 2, 19, 21, 10, tzinfo=UTC), now=now)
+    assert under_a_minute == "<1m"
+    _clock, older = _when_parts(datetime(2026, 11, 30, 16, 21, 34, tzinfo=UTC), now=now)
+    assert older == "2 days, 3 hours"
+
+    card = normalize_card(
+        {
+            "_id": "yEtB_ZdeEG",
+            "customer": "privex",
+            "amount_paid_out": "148.235 HIVE",
+            "amount_received": "8,541 sats",
+            "direction": "Bitcoin sats → HIVE",
+            "duration": "18 seconds",
+            "rate": "57 sats/HIVE",
+        }
+    )
+    assert card["value"] == "148.235 HIVE / 8,541 sats"
+    labels = [extra["label"] for extra in card["extras"]]
+    assert "Amount Paid Out" not in labels
+    assert "Amount Received" not in labels
+    assert card["direction"] == "Bitcoin sats → HIVE"
 
 
 def test_card_falls_back_to_nested_account_name():

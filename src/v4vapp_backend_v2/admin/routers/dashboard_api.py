@@ -956,6 +956,7 @@ _RECENT_REPORT_FIELDS = (
     "flow_type",
     "direction",
     "amount",
+    "value",
     "when_display",
     "age",
     "extras",
