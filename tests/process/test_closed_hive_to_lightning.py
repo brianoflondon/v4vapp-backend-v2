@@ -168,6 +168,30 @@ async def test_closed_gateway_refunds_only_once(configured, paused_refund):
     paused_refund.calc.assert_not_called()
 
 
+async def test_closed_gateway_still_books_a_payment_already_sent(
+    configured, paused_refund, monkeypatch
+):
+    """The pause stops a new conversion. It must not refund a payment already sent."""
+    calc = AsyncMock(side_effect=RuntimeError("book the sent payment"))
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.calc_hive_to_keepsats",
+        calc,
+    )
+    op = make_transfer(configured.server_id, INVOICE_MEMO, "1.000 HIVE")
+
+    with pytest.raises(RuntimeError, match="book the sent payment"):
+        await conversion_hive_to_keepsats(
+            server_id=configured.server_id,
+            cust_id=op.cust_id,
+            tracked_op=op,
+            nobroadcast=True,
+            payment_already_sent=True,
+        )
+
+    calc.assert_awaited_once()
+    paused_refund.reply.assert_not_called()
+
+
 async def test_open_gateway_still_converts(configured, monkeypatch):
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.hive_to_keepsats.V4VConfig",

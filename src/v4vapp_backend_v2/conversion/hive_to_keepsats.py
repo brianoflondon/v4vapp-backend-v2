@@ -145,6 +145,7 @@ async def conversion_hive_to_keepsats(
     quote: QuoteResponse | None = None,
     value_sat_rounded: Decimal = Decimal(0),
     fee_sat_rounded: Decimal = Decimal(0),
+    payment_already_sent: bool = False,
 ) -> None:
     """
     Converts a HIVE or HBD deposit to Keepsats (Lightning msats) and records the corresponding ledger entries.
@@ -170,12 +171,16 @@ async def conversion_hive_to_keepsats(
          WrongCurrencyError: If the currency for conversion is not HIVE or HBD.
          HiveConversionPaused: If closed_get_lnd is set. The original Hive or HBD
              has been returned and no conversion entries are written.
+             Not raised when payment_already_sent is set.
     Returns:
          None
     """
-    # Every Hive/HBD → sats path comes through here, including #sats deposits
-    # and the conversion booked after a Lightning payment.
-    await block_hive_conversion_if_closed(tracked_op, nobroadcast=nobroadcast)
+    # Every new Hive/HBD → sats path comes through here, including #sats deposits.
+    # A Lightning payment that already left the node must still be booked if the
+    # gateway closes while it is in flight. Refunding at that point would return
+    # the Hive and leave the outgoing payment off the ledger.
+    if not payment_already_sent:
+        await block_hive_conversion_if_closed(tracked_op, nobroadcast=nobroadcast)
     conv_result = await calc_hive_to_keepsats(tracked_op=tracked_op, msats=msats, quote=quote)
 
     # Reserve the fees amount

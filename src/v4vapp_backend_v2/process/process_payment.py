@@ -114,14 +114,19 @@ async def process_payment_success(
                 nobroadcast=nobroadcast,
                 value_sat_rounded=payment.value_sat_rounded,
                 fee_sat_rounded=payment.fee_sat_rounded,
+                payment_already_sent=True,
             )
-        except HiveConversionPaused:
-            # The Hive or HBD was returned. Do not book the Lightning payment as a conversion.
-            logger.warning(
-                f"Hive to Lightning conversions are paused; not booking payment {payment.short_id}",
+        except HiveConversionPaused as e:
+            # The refund was already sent. Booking the withdrawal as well would
+            # charge the customer for a payment we also returned. Fail loudly
+            # instead of dropping the ledger with an empty result.
+            logger.error(
+                f"Hive to Lightning conversions paused after payment {payment.short_id} succeeded",
                 extra={"notification": True, **getattr(initiating_op, "log_extra", {})},
             )
-            return []
+            raise HiveToLightningError(
+                f"Hive conversions paused after payment {payment.short_id} already succeeded"
+            ) from e
         except Exception as e:
             raise HiveToLightningError(f"Failed to convert Hive to Keepsats for payment: {e}")
 
