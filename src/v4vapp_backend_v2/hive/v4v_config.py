@@ -251,6 +251,60 @@ class V4VConfig:
             )
             self.fetch()
 
+    def apply_posting_metadata(self, metadata: dict | list | None) -> bool:
+        """Store ``v4vapp_hiveconfig`` from an ``account_update2`` payload.
+
+        The operation already carries the new posting metadata. Re-reading Hive
+        can still see the previous document, or fail and replace a closed
+        gateway with the defaults. A payload without this key leaves the loaded
+        config alone.
+        """
+        if not isinstance(metadata, dict):
+            return False
+        raw = metadata.get(CONFIG_ROOT_KEY)
+        if not isinstance(raw, dict) or not raw:
+            logger.info(
+                f"{ICON} Account update for {self.server_accname} has no {CONFIG_ROOT_KEY}. "
+                "Keeping the loaded Hive config.",
+                extra={"notification": False},
+            )
+            return False
+        try:
+            updated = V4VConfigData.model_validate(raw)
+        except Exception as ex:
+            logger.warning(
+                f"{ICON} Ignored invalid {CONFIG_ROOT_KEY} on account update: {ex}",
+                extra={"notification": True},
+            )
+            return False
+        previous = self.data
+        self.data = updated
+        self.timestamp = datetime.now(tz=UTC)
+        self.profile = metadata.get("profile", self.profile)
+        self.loaded_quote_services_from_hive = True
+        self._seed_quote_service_flags()
+        self._log_config_applied(previous, updated)
+        return True
+
+    def _log_config_applied(self, previous: V4VConfigData, updated: V4VConfigData) -> None:
+        previous_dump = previous.model_dump()
+        updated_dump = updated.model_dump()
+        changed = sorted(
+            key for key, value in updated_dump.items() if previous_dump.get(key) != value
+        )
+        if not changed:
+            logger.info(
+                f"{ICON} Hive config account update matched the loaded config",
+                extra={"notification": False, **self.log_extra},
+            )
+            return
+        logger.info(
+            f"{ICON} Hive config updated from account metadata ({', '.join(changed)}). "
+            f"closed_get_lnd={updated.closed_get_lnd} "
+            f"closed_get_hive={updated.closed_get_hive}",
+            extra={"notification": True, **self.log_extra},
+        )
+
     def fetch(self) -> bool:
         """
         Synchronizes configuration data from the Hive blockchain.
@@ -319,15 +373,29 @@ class V4VConfig:
                     f"{ICON} No settings found in Hive. {self.server_accname}",
                     extra={**self.log_extra},
                 )
-                self.data = V4VConfigData()
+                self._keep_or_reset_after_failed_fetch()
             return False
         except Exception as ex:
-            self.data = V4VConfigData()
+            self._keep_or_reset_after_failed_fetch()
             logger.warning(
-                f"{ICON} Error fetching settings from Hive: {ex} using default values.",
+                f"{ICON} Error fetching settings from Hive: {ex}",
                 extra={"hive_config": self.data.model_dump()},
             )
         return True if self.data else False
+
+    def _keep_or_reset_after_failed_fetch(self) -> None:
+        """Keep a config that already loaded. A failed refresh must not open the gateway."""
+        if self.timestamp is not None:
+            logger.warning(
+                f"{ICON} Keeping the last good Hive config for {self.server_accname}.",
+                extra={"notification": True, **self.log_extra},
+            )
+            return
+        self.data = V4VConfigData()
+        logger.warning(
+            f"{ICON} No previous Hive config. Using default values.",
+            extra={"hive_config": self.data.model_dump()},
+        )
 
     async def put(self, hive_client: Hive | None = None) -> bool:
         """
