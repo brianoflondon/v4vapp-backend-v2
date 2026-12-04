@@ -87,6 +87,9 @@
                         </div>
                     </div>
 
+                    {# Filled only when Hive→Lightning or Lightning→Hive is closed. #}
+                    <div class="px-3 mb-4 d-none" id="gateway-closed-wrap"></div>
+
                     <ul class="nav flex-column px-3">
                         {% for item in nav_items %}
                         <li class="nav-item">
@@ -595,6 +598,45 @@
 
         refreshProcessingPause();
         setInterval(refreshProcessingPause, 5000);
+
+        // Closed Hive↔Lightning switches. Hidden while both directions are open.
+        function renderGatewayClosed(data) {
+            var wrap = document.getElementById('gateway-closed-wrap');
+            if (!wrap) return;
+            var lines = [];
+            if (data && data.closed_get_lnd) lines.push('Hive → Lightning is closed');
+            if (data && data.closed_get_hive) lines.push('Lightning → Hive is closed');
+            if (!lines.length) {
+                wrap.classList.add('d-none');
+                wrap.replaceChildren();
+                return;
+            }
+            var items = lines.map(function (line) {
+                return '<li>' + line + '</li>';
+            }).join('');
+            wrap.classList.remove('d-none');
+            wrap.innerHTML = '<a href="/admin/v4vconfig" class="d-block text-decoration-none text-dark">'
+                + '<div class="bg-white text-dark p-2 rounded border border-danger">'
+                + '<div class="fw-semibold text-danger">Gateway closed</div>'
+                + '<ul class="mb-0 ps-3 small">' + items + '</ul>'
+                + '<div class="small text-primary mt-1">Open configuration</div>'
+                + '</div></a>';
+        }
+
+        function refreshGatewayClosed() {
+            fetch('/admin/api/gateway-closed')
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('status ' + resp.status);
+                    return resp.json();
+                })
+                .then(renderGatewayClosed)
+                .catch(function () {
+                    // Keep the last notice. A failed read must not claim the gateways are open.
+                });
+        }
+
+        refreshGatewayClosed();
+        setInterval(refreshGatewayClosed, 5000);
 
         // Form validation helper
         function validateForm(formId) {

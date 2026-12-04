@@ -4,7 +4,6 @@ import asyncio
 import json
 import random
 from time import time
-from typing import List
 
 import httpx
 
@@ -112,7 +111,7 @@ def get_hive_api_endpoints(
     *,
     shuffle_endpoints: bool = True,
     include_down: bool = False,
-) -> List[str]:
+) -> list[str]:
     """Return currently usable Hive API endpoints.
 
     If all endpoints are in cooldown or Redis is unavailable, this returns
@@ -146,7 +145,7 @@ async def _check_hive_api_endpoint(endpoint: str) -> tuple[str, bool, str]:
 async def working_api_endpoints(
     force_recheck: bool = False,
     refresh_interval_seconds: int = HIVE_API_ENDPOINT_REFRESH_INTERVAL_SECONDS,
-) -> List[str]:
+) -> list[str]:
     """Probe endpoints and update Redis-backed health cache.
 
     The health probe is rate-limited by a Redis key so repeated calls do not
@@ -176,7 +175,7 @@ async def working_api_endpoints(
         for endpoint in HIVE_API_ENDPOINTS:
             tasks[endpoint] = tg.create_task(_check_hive_api_endpoint(endpoint))
 
-    good_endpoints: List[str] = []
+    good_endpoints: list[str] = []
     for endpoint, task in tasks.items():
         endpoint_checked = endpoint
         ok = False

@@ -39,6 +39,15 @@ from v4vapp_backend_v2.process.processing_pause import (
 )
 
 
+def gateway_closed_flags(config: V4VConfig) -> dict[str, bool]:
+    """Hive→Lightning is closed_get_lnd. Lightning→Hive is closed_get_hive."""
+    data = config.data
+    return {
+        "closed_get_lnd": bool(data.closed_get_lnd),
+        "closed_get_hive": bool(data.closed_get_hive),
+    }
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Access config_filename from app.state
@@ -374,6 +383,23 @@ class AdminApp:
                 )
                 raise HTTPException(status_code=500, detail=f"Could not update processing pause: {exc}")
             return JSONResponse({"success": True, **state})
+
+        @self.app.get("/admin/api/gateway-closed")
+        async def get_gateway_closed() -> JSONResponse:
+            """Return the Hive→Lightning and Lightning→Hive closed flags."""
+            try:
+                config = V4VConfig()
+                config.check()
+                return JSONResponse(gateway_closed_flags(config))
+            except Exception as exc:
+                logger.warning(
+                    "Gateway closed flags could not be read: %s",
+                    exc,
+                    extra={"notification": False},
+                )
+                raise HTTPException(
+                    status_code=500, detail=f"Could not read gateway status: {exc}"
+                )
 
         @self.app.post("/admin/ledger-cache/flush")
         async def flush_ledger_cache() -> JSONResponse:

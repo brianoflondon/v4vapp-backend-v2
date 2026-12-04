@@ -3,6 +3,7 @@
 import inspect
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -25,6 +26,7 @@ from v4vapp_backend_v2.admin.routers.transaction_reports import (
     list_pipeline,
     normalize_card,
     pagination,
+    render_card_inline,
     search_filter,
     search_term,
 )
@@ -269,6 +271,84 @@ def test_item_endpoint_returns_full_markdown(client, monkeypatch):
     assert "Sent 10 HIVE" in body["markdown"]
 
 
+def test_card_renders_status_heading_as_bold():
+    """Home and report cards show **Status:** as bold, and still escape HTML."""
+    assert render_card_inline("**Status:** ✅ Completed") == (
+        "<strong>Status:</strong> ✅ Completed"
+    )
+    assert render_card_inline("**A** and **B**") == "<strong>A</strong> and <strong>B</strong>"
+    assert render_card_inline("**<img src=x>**") == "<strong>&lt;img src=x&gt;</strong>"
+    assert render_card_inline("**Status: open") == "**Status: open"
+
+    card = normalize_card(
+        {
+            "_id": "yEtB_ZdeEG",
+            "markdown_text": "# 🌟 Transaction Report: yEtB/ZdeEG\n\n**Status:** ✅ Completed\n",
+            "summary": "**Status:** sent",
+        }
+    )
+    assert card["excerpt"] == "**Status:** ✅ Completed"
+    assert card["excerpt_html"] == "<strong>Status:</strong> ✅ Completed"
+    assert card["summary_html"] == "<strong>Status:</strong> sent"
+    assert "**" not in card["excerpt_html"]
+
+
+def test_report_page_renders_status_heading_as_bold(client, monkeypatch):
+    async def one_page(term, page):
+        doc = _doc(
+            markdown_text="# Report\n\n**Status:** ✅ Completed\n",
+            summary="**Status:** sent",
+        )
+        return ReportPage(cards=[normalize_card(doc)], total=1, page=1, term=term)
+
+    monkeypatch.setattr(transaction_reports, "load_report_page", one_page)
+    response = client.get("/admin/transaction-reports")
+    assert response.status_code == 200
+    assert "<strong>Status:</strong> ✅ Completed" in response.text
+    assert "<strong>Status:</strong> sent" in response.text
+    assert "**Status:**" not in response.text
+
+
+def test_direction_sits_in_a_blue_badge_next_to_status(client, monkeypatch):
+    async def one_page(term, page):
+        doc = _doc(
+            status="Completed",
+            direction="Keepsats sats → Bitcoin external",
+            flow_type="keepsats_to_external",
+        )
+        return ReportPage(cards=[normalize_card(doc)], total=1, page=1, term=term)
+
+    monkeypatch.setattr(transaction_reports, "load_report_page", one_page)
+    html = client.get("/admin/transaction-reports").text
+    status_at = html.index(">Completed</span>")
+    direction_at = html.index("Keepsats sats → Bitcoin external")
+    assert status_at < direction_at
+    badge = html[html.rindex("<span", 0, direction_at) : html.index("</span>", direction_at)]
+    assert "text-bg-primary" in badge
+    assert html.count("Keepsats sats → Bitcoin external") == 1
+
+
+def test_home_cards_put_direction_in_a_blue_badge():
+    template = Path("src/v4vapp_backend_v2/admin/templates/dashboard.html.jinja").read_text()
+    render = template.split("function renderRecentReports", 1)[1].split(
+        "function renderSanity", 1
+    )[0]
+    assert "badge text-bg-primary text-wrap" in render
+    assert "report.direction" in render
+    assert render.index("report.status") < render.index("report.direction")
+    assert "bits.push" not in render
+
+
+def test_home_page_inserts_formatted_card_text():
+    template = Path(
+        "src/v4vapp_backend_v2/admin/templates/dashboard.html.jinja"
+    ).read_text()
+    assert "cardInline(report, 'summary_html', 'summary')" in template
+    assert "cardInline(report, 'excerpt_html', 'excerpt')" in template
+    inline = template.split("function cardInline", 1)[1].split("function escHtml", 1)[0]
+    assert "return String(report[htmlKey])" in inline
+
+
 def test_markdown_text_is_the_report_body(client, monkeypatch):
     """The outside writer stores the report in markdown_text, not markdown."""
     doc = {
@@ -329,6 +409,7 @@ async def test_dashboard_recent_reports_omit_markdown(monkeypatch):
     assert report["account_name"] == "alice"
     assert report["short_id"] == "8739_6a67db_1"
     assert set(report) == set(dashboard_api._RECENT_REPORT_FIELDS)
+    assert "Sent 10 HIVE" in report["excerpt_html"]
 
 
 @pytest.mark.asyncio

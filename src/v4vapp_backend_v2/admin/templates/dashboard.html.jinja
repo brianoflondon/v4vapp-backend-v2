@@ -205,6 +205,13 @@
     // Track load start time
     const _dashLoadStart = performance.now();
 
+    // excerpt_html / summary_html are already escaped, with **bold** turned into <strong>.
+    function cardInline(report, htmlKey, plainKey) {
+        if (report && report[htmlKey]) return String(report[htmlKey]);
+        if (report && report[plainKey]) return escHtml(String(report[plainKey]));
+        return '';
+    }
+
     // Helper: escape HTML to prevent XSS
     function escHtml(str) {
         const d = document.createElement('div');
@@ -459,21 +466,25 @@
             const color = colors[report.status_color] ? report.status_color : 'secondary';
             const href = '/admin/transaction-reports?open='
                 + encodeURIComponent(report.id || '');
-            const bits = [];
-            if (report.direction) bits.push(String(report.direction));
             const extras = Array.isArray(report.extras) ? report.extras.slice(0, 4) : [];
             html += '<div class="col-md-4 mb-4">'
                 + '<a class="card recent-report-card text-decoration-none" href="'
                 + escHtml(href) + '"><div class="card-body d-flex flex-column">'
-                + '<div class="d-flex justify-content-between align-items-start gap-2 mb-2"><div>';
+                + '<div class="d-flex justify-content-between align-items-start gap-2 mb-2"><div>'
+                + '<div class="d-flex flex-wrap gap-1">';
             if (report.status) {
                 html += '<span class="badge text-bg-' + color + '">'
-                    + escHtml(String(report.status)) + '</span> ';
+                    + escHtml(String(report.status)) + '</span>';
+            }
+            if (report.direction) {
+                html += '<span class="badge text-bg-primary text-wrap">'
+                    + escHtml(String(report.direction)) + '</span>';
             }
             if (report.flow_type) {
                 html += '<span class="badge text-bg-light border">'
                     + escHtml(String(report.flow_type)) + '</span>';
             }
+            html += '</div>';
             if (report.value) {
                 html += '<div class="fw-semibold mt-1">' + escHtml(String(report.value)) + '</div>';
             }
@@ -491,15 +502,14 @@
             if (report.title && report.title !== account) {
                 html += '<div class="fw-semibold mb-1">' + escHtml(String(report.title)) + '</div>';
             }
-            if (report.summary) {
-                html += '<p class="mb-2">' + escHtml(String(report.summary)) + '</p>';
+            const summaryHtml = cardInline(report, 'summary_html', 'summary');
+            if (summaryHtml) {
+                html += '<p class="mb-2">' + summaryHtml + '</p>';
             }
-            if (report.excerpt) {
+            const excerptHtml = cardInline(report, 'excerpt_html', 'excerpt');
+            if (excerptHtml) {
                 html += '<p class="recent-report-excerpt text-muted mb-2">'
-                    + escHtml(String(report.excerpt)) + '</p>';
-            }
-            if (bits.length) {
-                html += '<div class="small mb-2">' + escHtml(bits.join(' · ')) + '</div>';
+                    + excerptHtml + '</p>';
             }
             if (extras.length) {
                 html += '<dl class="row small mb-2">';

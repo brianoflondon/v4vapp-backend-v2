@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from html import escape
 from typing import Any
 from urllib.parse import urlencode
 
@@ -361,6 +362,18 @@ def _markdown_source(doc: dict[str, Any]) -> str:
     return ""
 
 
+_BOLD_MARKERS = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
+
+
+def render_card_inline(text: str) -> str:
+    """Escape card text, then turn Markdown **bold** into <strong>.
+
+    Report excerpts keep labels such as **Status:** from the stored body.
+    The returned string is safe to insert as HTML.
+    """
+    return _BOLD_MARKERS.sub(r"<strong>\1</strong>", escape(text, quote=True))
+
+
 def _plain_title(text: str) -> str:
     """Drop a leading Markdown heading marker stored in the title field."""
     stripped = text.strip()
@@ -450,7 +463,9 @@ def normalize_card(doc: dict[str, Any]) -> dict[str, Any]:
         "group_id": _scalar_text(doc.get("group_id")) or "",
         "title": title or "Transaction report",
         "summary": summary,
+        "summary_html": render_card_inline(summary),
         "excerpt": excerpt,
+        "excerpt_html": render_card_inline(excerpt),
         "status": status,
         "status_color": _status_color(status) if status else "",
         "flow_type": _scalar_text(doc.get("flow_type")) or "",
