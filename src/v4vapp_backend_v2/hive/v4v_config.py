@@ -11,7 +11,10 @@ from nectar.hive import Hive
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
-from v4vapp_backend_v2.hive.hive_api_endpoints import get_hive_api_endpoints
+from v4vapp_backend_v2.hive.hive_api_endpoints import (
+    get_hive_api_endpoints,
+    mark_hive_api_endpoint_healthy,
+)
 
 # from helpers.cryptoprices import CryptoConversion, CryptoPrices
 from v4vapp_backend_v2.hive.hive_extras import default_hive_nodes, get_verified_hive_client
@@ -623,6 +626,7 @@ class V4VConfig:
                         json.loads(posting_metadata_str) if posting_metadata_str else None
                     )
                     if posting_metadata:
+                        mark_hive_api_endpoint_healthy(endpoint)
                         logger.info(
                             f"{ICON} Successfully fetched posting metadata from {endpoint}",
                             extra={

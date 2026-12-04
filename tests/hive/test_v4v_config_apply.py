@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+import httpx
 import pytest
 
 from v4vapp_backend_v2.hive.v4v_config import CONFIG_ROOT_KEY, V4VConfig, V4VConfigData
@@ -66,6 +67,38 @@ def test_failed_fetch_keeps_a_loaded_config(config, monkeypatch):
 
     assert config.fetch() is True
     assert config.data.closed_get_lnd is True
+
+
+def test_successful_metadata_fetch_marks_that_endpoint_healthy(config, monkeypatch):
+    """A working HAFBE node is cleared from the down cache. A failed node is not."""
+    marked: list[str] = []
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.hive.v4v_config.get_hive_api_endpoints",
+        lambda: ["https://down.example/", "https://up.example/"],
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.hive.v4v_config.mark_hive_api_endpoint_healthy",
+        lambda endpoint: marked.append(endpoint),
+    )
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"posting_json_metadata": '{"profile": {"name": "server"}}'}
+
+    def fake_get(url, timeout=None):
+        if "down.example" in url:
+            raise httpx.HTTPError("down")
+        return Response()
+
+    monkeypatch.setattr("v4vapp_backend_v2.hive.v4v_config.httpx.get", fake_get)
+
+    metadata = config._fetch_metadata_from_hive()
+
+    assert metadata == {"profile": {"name": "server"}}
+    assert marked == ["https://up.example/"]
 
 
 def test_failed_fetch_uses_defaults_before_the_first_load(config, monkeypatch):
