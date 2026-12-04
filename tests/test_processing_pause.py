@@ -70,6 +70,43 @@ def test_pause_control_sits_under_sanity_checks():
     assert "/admin/api/processing-pause" in template
 
 
+def test_gateway_closed_flags_read_each_switch():
+    from types import SimpleNamespace
+
+    from v4vapp_backend_v2.admin.admin_app import gateway_closed_flags
+
+    hive_to_lightning = SimpleNamespace(
+        data=SimpleNamespace(closed_get_lnd=True, closed_get_hive=False)
+    )
+    assert gateway_closed_flags(hive_to_lightning) == {
+        "closed_get_lnd": True,
+        "closed_get_hive": False,
+    }
+    both_open = SimpleNamespace(
+        data=SimpleNamespace(closed_get_lnd=False, closed_get_hive=False)
+    )
+    assert gateway_closed_flags(both_open) == {
+        "closed_get_lnd": False,
+        "closed_get_hive": False,
+    }
+
+
+def test_closed_gateway_notice_sits_under_the_running_box():
+    template = Path("src/v4vapp_backend_v2/admin/templates/base.html.jinja").read_text()
+    pause_at = template.index('id="processing-pause-wrap"')
+    gateway_at = template.index('id="gateway-closed-wrap"')
+    nav_at = template.index('<ul class="nav flex-column px-3">')
+    assert pause_at < gateway_at < nav_at
+    assert 'class="px-3 mb-4 d-none" id="gateway-closed-wrap"' in template
+    assert "Hive → Lightning is closed" in template
+    assert "Lightning → Hive is closed" in template
+    assert 'href="/admin/v4vconfig"' in template
+    assert "/admin/api/gateway-closed" in template
+    assert "if (!lines.length)" in template
+    assert 'name="closed_get_lnd"' not in template
+    assert 'name="closed_get_hive"' not in template
+
+
 def test_control_reason_names_the_unpause_event():
     assert _control_reason({"data": UNPAUSE_MESSAGE}) == "unpause event"
     assert _control_reason({"data": PAUSE_MESSAGE}) == "pause event"

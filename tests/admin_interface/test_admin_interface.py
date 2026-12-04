@@ -724,6 +724,26 @@ class TestProcessingPause:
         response = admin_client.post("/admin/api/processing-pause", json={"paused": "yes"})
         assert response.status_code == 400
 
+    def test_gateway_closed_endpoint_reports_each_switch(self, admin_client, mocker):
+        config = SimpleNamespace(
+            data=SimpleNamespace(closed_get_lnd=False, closed_get_hive=True),
+            check=lambda: None,
+        )
+        mocker.patch("v4vapp_backend_v2.admin.admin_app.V4VConfig", return_value=config)
+        response = admin_client.get("/admin/api/gateway-closed")
+        assert response.status_code == 200
+        assert response.json() == {"closed_get_lnd": False, "closed_get_hive": True}
+
+    def test_gateway_notice_is_rendered_under_the_running_box(self, admin_client):
+        response = admin_client.get("/admin/users")
+        content = response.text
+        pause_at = content.index('id="processing-pause-wrap"')
+        gateway_at = content.index('id="gateway-closed-wrap"')
+        assert gateway_at > pause_at
+        assert "Hive → Lightning is closed" in content
+        assert 'href="/admin/v4vconfig"' in content
+        assert 'name="closed_get_lnd"' not in content
+
 
 class TestAdminErrorHandling:
     """Test error handling and edge cases"""

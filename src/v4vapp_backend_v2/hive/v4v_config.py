@@ -11,6 +11,7 @@ from nectar.hive import Hive
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
+from v4vapp_backend_v2.hive.hive_api_endpoints import get_hive_api_endpoints
 
 # from helpers.cryptoprices import CryptoConversion, CryptoPrices
 from v4vapp_backend_v2.hive.hive_extras import default_hive_nodes, get_verified_hive_client
@@ -607,18 +608,29 @@ class V4VConfig:
             ValueError: If the `posting_json_metadata` cannot be parsed as valid JSON.
         """
         """Get the posting metadata for the current account"""
-        shuffled_endpoints = ["https://api.syncad.com/"]
+        shuffled_endpoints = get_hive_api_endpoints()
         for endpoint in shuffled_endpoints:
             try:
-                url = f"{endpoint}hafsql/accounts/by-names?names={self.server_accname}"
+                url = f"{endpoint}hafbe-api/accounts/{self.server_accname}"
                 timeout = httpx.Timeout(1.0, connect=1.0)
                 response = httpx.get(url, timeout=timeout)
                 response.raise_for_status()
                 data = response.json()
-                if data and isinstance(data, list) and len(data) > 0:
-                    account_data = data[0]
-                    posting_metadata = account_data.get("posting_metadata")
+                if data:
+                    account_data = data
+                    posting_metadata_str = account_data.get("posting_json_metadata")
+                    posting_metadata = (
+                        json.loads(posting_metadata_str) if posting_metadata_str else None
+                    )
                     if posting_metadata:
+                        logger.info(
+                            f"{ICON} Successfully fetched posting metadata from {endpoint}",
+                            extra={
+                                "notification": False,
+                                "posting_metadata": posting_metadata,
+                                **self.log_extra,
+                            },
+                        )
                         return posting_metadata
                 else:
                     logger.warning(
