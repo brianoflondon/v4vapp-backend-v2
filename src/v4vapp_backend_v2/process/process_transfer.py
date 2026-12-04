@@ -12,7 +12,11 @@ from v4vapp_backend_v2.actions.lnurl_decode import LnurlException, decode_any_li
 from v4vapp_backend_v2.actions.tracked_any import TrackedTransfer, TrackedTransferWithCustomJson
 from v4vapp_backend_v2.actions.tracked_models import ReplyType
 from v4vapp_backend_v2.config.setup import ICON, InternalConfig, logger
-from v4vapp_backend_v2.conversion.hive_to_keepsats import conversion_hive_to_keepsats
+from v4vapp_backend_v2.conversion.hive_to_keepsats import (
+    HiveConversionPaused,
+    block_hive_conversion_if_closed,
+    conversion_hive_to_keepsats,
+)
 from v4vapp_backend_v2.conversion.keepsats_to_hive import conversion_keepsats_to_hive
 from v4vapp_backend_v2.helpers.currency_class import Currency
 from v4vapp_backend_v2.helpers.lightning_memo_class import LightningMemo
@@ -71,6 +75,9 @@ async def follow_on_transfer(
     2. Validates required Hive and LND configuration details.
     3. Ensures the operation is directed to the server account before proceeding.
     4. Attempts to decode and pay a Lightning invoice if present, optionally holding Keepsats if requested.
+       A closed Hive → Lightning gateway is enforced inside conversion_hive_to_keepsats,
+       which returns the Hive or HBD before any conversion. The same check runs before a
+       Lightning payment is sent.
     5. Handles various error scenarios:
         - HiveTransferError: Returns the full Hive amount to the sender.
         - LNDPaymentExpired: Returns the full Hive amount to the sender.
@@ -284,6 +291,10 @@ async def follow_on_transfer(
 
         # MARK: We have a pay_req, we will pay it
         if pay_req and isinstance(pay_req, PayReq):
+            # Hive/HBD deposits are converted after the invoice is paid. Stop here so
+            # a closed gateway never sends the Lightning payment.
+            if isinstance(tracked_op, OpAllTransfers) and not tracked_op.paywithsats:
+                await block_hive_conversion_if_closed(tracked_op, nobroadcast=nobroadcast)
             # At this stage we need to know if they payment came from  UI or via a custom_json/hive transfer with a memo.
 
             # Check if the account has enough balance if it is a MagiBTCTransferEvent, otherwise we will check the balance in the decode function and raise an error before we get here.
@@ -405,6 +416,11 @@ async def follow_on_transfer(
             return_details.reason_str,
             extra={"notification": False, **tracked_op.log_extra},
         )
+
+    except HiveConversionPaused:
+        # Refund already sent by block_hive_conversion_if_closed. Do not reply again.
+        release_hold = False
+        return
 
     except CustomJsonToLightningError:
         raise

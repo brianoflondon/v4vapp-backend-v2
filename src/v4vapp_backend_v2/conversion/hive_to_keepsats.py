@@ -47,14 +47,14 @@ Notes:
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import List
 
 from nectar.amount import Amount
 
 from v4vapp_backend_v2.accounting.ledger_account_classes import AssetAccount, LiabilityAccount
 from v4vapp_backend_v2.accounting.ledger_entry_class import LedgerEntry, LedgerType
+from v4vapp_backend_v2.actions.tracked_models import ReplyType
 from v4vapp_backend_v2.config.setup import logger
 from v4vapp_backend_v2.conversion.calculate import calc_hive_to_keepsats
 from v4vapp_backend_v2.conversion.exchange_process import rebalance_queue_task
@@ -66,11 +66,74 @@ from v4vapp_backend_v2.helpers.general_purpose_funcs import (
     lightning_memo,
     process_clean_memo,
 )
+from v4vapp_backend_v2.hive.v4v_config import V4VConfig
 from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
 from v4vapp_backend_v2.hive_models.custom_json_data import KeepsatsTransfer
 from v4vapp_backend_v2.hive_models.op_transfer import TransferBase
-from v4vapp_backend_v2.process.hive_notification import send_transfer_custom_json
+from v4vapp_backend_v2.hive_models.return_details_class import HiveReturnDetails, ReturnAction
+from v4vapp_backend_v2.process.hive_notification import reply_with_hive, send_transfer_custom_json
 from v4vapp_backend_v2.process.hold_release_keepsats import hold_keepsats
+
+# Customer-facing memo when closed_get_lnd blocks a Hive/HBD conversion to sats.
+HIVE_TO_LIGHTNING_PAUSED_REASON = "Conversions to Lightning Sats are temporarily paused"
+
+
+class HiveConversionPaused(Exception):
+    """closed_get_lnd stopped a Hive or HBD conversion. The refund was already sent."""
+
+
+def hive_to_lightning_gateway_closed() -> bool:
+    """True when the admin flag closes Hive to Lightning conversions."""
+    return bool(V4VConfig().data.closed_get_lnd)
+
+
+def _conversions_paused_reply_id(tracked_op: TransferBase) -> str:
+    return f"{tracked_op.group_id}_conversions_paused"
+
+
+async def block_hive_conversion_if_closed(
+    tracked_op: TransferBase, nobroadcast: bool = False
+) -> None:
+    """Return the original Hive or HBD when conversions to sats are closed.
+
+    Does nothing when the gateway is open. When it is closed, sends one refund
+    and raises HiveConversionPaused so no conversion ledger entries are written.
+    A second call for the same operation does not send another refund.
+    """
+    if not hive_to_lightning_gateway_closed():
+        return
+    reply_id = _conversions_paused_reply_id(tracked_op)
+    already_refunded = tracked_op.get_reply(reply_id) is not None
+    if not already_refunded:
+        amount = tracked_op.amount
+        symbol = str(getattr(amount, "symbol", "") or "").upper()
+        if symbol in {"HIVE", "HBD"}:
+            details = HiveReturnDetails(
+                tracked_op=tracked_op,
+                original_memo=tracked_op.d_memo or tracked_op.memo or "",
+                action=ReturnAction.REFUND,
+                reason_str=HIVE_TO_LIGHTNING_PAUSED_REASON,
+                amount=amount,
+                pay_to_cust_id=tracked_op.cust_id,
+                nobroadcast=nobroadcast,
+            )
+            logger.warning(
+                f"⚠️ {HIVE_TO_LIGHTNING_PAUSED_REASON} {tracked_op.short_id} {tracked_op.cust_id} {amount}",
+                extra={"notification": True, **tracked_op.log_extra},
+            )
+            await reply_with_hive(details=details, nobroadcast=nobroadcast)
+        else:
+            logger.warning(
+                f"⚠️ {HIVE_TO_LIGHTNING_PAUSED_REASON} {tracked_op.short_id} {tracked_op.cust_id} (no Hive or HBD amount to return)",
+                extra={"notification": True, **tracked_op.log_extra},
+            )
+        tracked_op.add_reply(
+            reply_id=reply_id,
+            reply_type=ReplyType.TRANSFER,
+            reply_message=HIVE_TO_LIGHTNING_PAUSED_REASON,
+        )
+        await tracked_op.save()
+    raise HiveConversionPaused(HIVE_TO_LIGHTNING_PAUSED_REASON)
 
 
 async def conversion_hive_to_keepsats(
@@ -82,6 +145,7 @@ async def conversion_hive_to_keepsats(
     quote: QuoteResponse | None = None,
     value_sat_rounded: Decimal = Decimal(0),
     fee_sat_rounded: Decimal = Decimal(0),
+    payment_already_sent: bool = False,
 ) -> None:
     """
     Converts a HIVE or HBD deposit to Keepsats (Lightning msats) and records the corresponding ledger entries.
@@ -105,9 +169,18 @@ async def conversion_hive_to_keepsats(
          nobroadcast (bool, optional): If True, the transfer will not be broadcasted. Defaults to False.
     Raises:
          WrongCurrencyError: If the currency for conversion is not HIVE or HBD.
+         HiveConversionPaused: If closed_get_lnd is set. The original Hive or HBD
+             has been returned and no conversion entries are written.
+             Not raised when payment_already_sent is set.
     Returns:
          None
     """
+    # Every new Hive/HBD → sats path comes through here, including #sats deposits.
+    # A Lightning payment that already left the node must still be booked if the
+    # gateway closes while it is in flight. Refunding at that point would return
+    # the Hive and leave the outgoing payment off the ledger.
+    if not payment_already_sent:
+        await block_hive_conversion_if_closed(tracked_op, nobroadcast=nobroadcast)
     conv_result = await calc_hive_to_keepsats(tracked_op=tracked_op, msats=msats, quote=quote)
 
     # Reserve the fees amount
@@ -117,7 +190,7 @@ async def conversion_hive_to_keepsats(
     logger.debug(f"{tracked_op.group_id} {conv_result.log_str}")
     logger.debug(f"Conversion result: \n{conv_result}")
 
-    ledger_entries: List[LedgerEntry] = []
+    ledger_entries: list[LedgerEntry] = []
     # MARK: 2. Convert
     ledger_type = LedgerType.CONV_HIVE_TO_KEEPSATS
     conversion_ledger_entry = LedgerEntry(
@@ -126,7 +199,7 @@ async def conversion_hive_to_keepsats(
         op_type=tracked_op.op_type,
         ledger_type=ledger_type,
         group_id=f"{tracked_op.group_id}_{ledger_type.value}",
-        timestamp=datetime.now(tz=timezone.utc),
+        timestamp=datetime.now(tz=UTC),
         description=(
             f"Convert {conv_result.to_convert_conv.value_in(from_currency):,.3f} "
             f"into {conv_result.to_convert_conv.sats_rounded:,.0f} sats for {cust_id}"
@@ -158,7 +231,7 @@ async def conversion_hive_to_keepsats(
         cust_id=cust_id,
         ledger_type=ledger_type,
         group_id=f"{tracked_op.group_id}_{ledger_type.value}",
-        timestamp=datetime.now(tz=timezone.utc),
+        timestamp=datetime.now(tz=UTC),
         description=f"Contra Conversion: {conv_result.to_convert_conv.sats_rounded:,.0f} sats for {cust_id} Keepsats",
         debit=AssetAccount(name="Customer Deposits Hive", sub=server_id, contra=False),
         debit_unit=from_currency,
@@ -186,7 +259,7 @@ async def conversion_hive_to_keepsats(
         cust_id=cust_id,
         ledger_type=ledger_type,
         group_id=f"{tracked_op.group_id}_{ledger_type.value}",
-        timestamp=datetime.now(tz=timezone.utc),
+        timestamp=datetime.now(tz=UTC),
         description=f"Convert {conv_result.to_convert_amount} to {conv_result.net_to_receive_conv.sats_rounded:,.0f} sats for {cust_id}",
         debit=LiabilityAccount(
             name="VSC Liability",

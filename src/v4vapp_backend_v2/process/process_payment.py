@@ -14,7 +14,10 @@ from v4vapp_backend_v2.accounting.ledger_entry_class import (
 from v4vapp_backend_v2.actions.tracked_any import TrackedAny
 from v4vapp_backend_v2.actions.tracked_models import ReplyType, TrackedBaseModel
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
-from v4vapp_backend_v2.conversion.hive_to_keepsats import conversion_hive_to_keepsats
+from v4vapp_backend_v2.conversion.hive_to_keepsats import (
+    HiveConversionPaused,
+    conversion_hive_to_keepsats,
+)
 from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConversion
 from v4vapp_backend_v2.helpers.crypto_prices import QuoteResponse
 from v4vapp_backend_v2.helpers.currency_class import Currency
@@ -74,8 +77,7 @@ async def process_payment_success(
     #     )
     # Find existing ledger entries for this payment
     existing_ledger_entries = (
-        await LedgerEntry
-        .collection()
+        await LedgerEntry.collection()
         .find(filter={"group_id": {"$regex": f"{payment.group_id}"}})
         .to_list()
     )
@@ -112,7 +114,19 @@ async def process_payment_success(
                 nobroadcast=nobroadcast,
                 value_sat_rounded=payment.value_sat_rounded,
                 fee_sat_rounded=payment.fee_sat_rounded,
+                payment_already_sent=True,
             )
+        except HiveConversionPaused as e:
+            # The refund was already sent. Booking the withdrawal as well would
+            # charge the customer for a payment we also returned. Fail loudly
+            # instead of dropping the ledger with an empty result.
+            logger.error(
+                f"Hive to Lightning conversions paused after payment {payment.short_id} succeeded",
+                extra={"notification": True, **getattr(initiating_op, "log_extra", {})},
+            )
+            raise HiveToLightningError(
+                f"Hive conversions paused after payment {payment.short_id} already succeeded"
+            ) from e
         except Exception as e:
             raise HiveToLightningError(f"Failed to convert Hive to Keepsats for payment: {e}")
 

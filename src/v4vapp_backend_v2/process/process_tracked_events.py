@@ -93,6 +93,14 @@ FUNDING_MEMO_TAGS: tuple[str, ...] = ("v4v-funding", "v4v-balance-adjustment")
 FUNDING_MEMO_REGEX = "|".join(re.escape(tag) for tag in FUNDING_MEMO_TAGS)
 
 
+def _refresh_server_hive_config(tracked_op: AccountUpdate2) -> None:
+    """Apply this process's Hive config from the server account update."""
+    config = V4VConfig()
+    if config.server_accname != tracked_op.account:
+        return
+    config.apply_posting_metadata(tracked_op.posting_json_metadata)
+
+
 def _has_valid_cust_id(cust_id: object | None) -> bool:
     """True when a customer identity is actually set (non-empty after strip)."""
     if cust_id is None:
@@ -127,6 +135,13 @@ async def process_tracked_event(tracked_op: TrackedAny, attempts: int = 0) -> li
     async with LockStr(outer_lock_key).locked(
         timeout=None, blocking_timeout=None, request_details=tracked_op.log_str
     ):
+        # Apply before the already-processed return. A replay of this op still
+        # has to update this process. The payload is the new config; fetch()
+        # can see a stale account or fail and open the gateway.
+        if isinstance(tracked_op, AccountUpdate2):
+            _refresh_server_hive_config(tracked_op)
+            return []
+
         existing_entry = await LedgerEntry.load(group_id=tracked_op.group_id_p)
         if existing_entry:
             logger.warning(
@@ -153,12 +168,6 @@ async def process_tracked_event(tracked_op: TrackedAny, attempts: int = 0) -> li
                 f"Process time already set for {tracked_op.short_id} already processed.",
                 extra={"notification": False},
             )
-            return ledger_entries
-
-        if isinstance(tracked_op, AccountUpdate2):
-            v4vconfig = V4VConfig()
-            if v4vconfig.server_accname == tracked_op.account:
-                v4vconfig.fetch()
             return ledger_entries
 
         if isinstance(tracked_op, AccountWitnessVote):

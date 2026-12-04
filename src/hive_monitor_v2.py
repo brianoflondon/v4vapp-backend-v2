@@ -787,12 +787,20 @@ async def all_ops_loop(
                         db_store = True
 
                 elif isinstance(op, AccountUpdate2):
-                    if op.is_watched:
+                    # The server account update is the config change. Store it
+                    # even when the account is not on the general watch list so
+                    # db_monitor applies the same payload. Do not fetch() here:
+                    # that read can still be the previous metadata, and it
+                    # blocks the stream while Hive is retried.
+                    server_update = bool(
+                        v4v_config.server_accname and op.account == v4v_config.server_accname
+                    )
+                    if server_update:
+                        v4v_config.apply_posting_metadata(op.posting_json_metadata)
+                    if op.is_watched or server_update:
                         log_it = True
                         notification = True
                         db_store = True
-                        if v4v_config.server_accname == op.account:
-                            v4v_config.fetch()
                 else:
                     # If the op is not in the list of tracked ops, skip it
                     continue
