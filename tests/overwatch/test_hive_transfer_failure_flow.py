@@ -25,7 +25,12 @@ from v4vapp_backend_v2.process.overwatch_flows import (
     HIVE_TRANSFER_FAILURE_FLOW,
     HIVE_TRANSFER_PAYWITHSATS_FLOW,
 )
-from v4vapp_backend_v2.process.process_overwatch import FlowEvent, FlowStatus, Overwatch
+from v4vapp_backend_v2.process.process_overwatch import (
+    PAUSED_HIVE_CONVERSION_MEMO,
+    FlowEvent,
+    FlowStatus,
+    Overwatch,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -38,8 +43,9 @@ def _op_event(
     op_type: str,
     group_id: str = "gid_trigger",
     short_id: str = "5691_010648_23",
+    memo: str | None = None,
 ) -> FlowEvent:
-    return FlowEvent(
+    event = FlowEvent(
         event_type="op",
         timestamp=_TS,
         group_id=group_id,
@@ -47,6 +53,9 @@ def _op_event(
         op_type=op_type,
         group="primary",
     )
+    if memo is not None:
+        event.op = type("FakeMemoOp", (), {"memo": memo, "user_memo": ""})()
+    return event
 
 
 def _ledger_event(
@@ -284,3 +293,84 @@ class TestHiveTransferFailureOverwatch:
         assert len(ow.completed_flows) == 1
         assert len(ow.active_flows) == 0
         assert ow.completed_flows[0].flow_definition.name == "hive_transfer_failure"
+
+    @pytest.mark.asyncio
+    async def test_paused_conversion_refund_drops_keepsats_candidates(self):
+        """A closed-gateway refund is finished. Drop the Keepsats supersets
+        immediately so the next transaction cannot attach to them and stall."""
+        ow = _register_transfer_flows()
+        await ow._try_create_flow(_op_event("transfer"), _fake_op())
+        await ow._dispatch(_ledger_event(LedgerType.CUSTOMER_HIVE_IN))
+        refund_memo = (
+            f"{PAUSED_HIVE_CONVERSION_MEMO} | § 5691_010648_23 | Thank you for using v4v.app"
+        )
+        await ow._dispatch(
+            _op_event(
+                "transfer",
+                group_id="gid_refund",
+                short_id="5691_010648_24",
+                memo=refund_memo,
+            )
+        )
+        await ow._dispatch(
+            _ledger_event(
+                LedgerType.CUSTOMER_HIVE_OUT,
+                group_id="gid_refund",
+                short_id="5691_010648_24",
+            )
+        )
+
+        names = {flow.flow_definition.name for flow in ow.flow_instances}
+        assert names == {"hive_transfer_failure"}
+        assert ow.completed_flows[0].status == FlowStatus.COMPLETED
+        assert ow.active_flows == []
+
+    @pytest.mark.asyncio
+    async def test_deposit_memo_with_pause_sentence_still_gets_grace(self):
+        """The customer's deposit memo is not the pause refund."""
+        ow = _register_transfer_flows()
+        deposit = _op_event("transfer", memo=PAUSED_HIVE_CONVERSION_MEMO)
+        await ow._try_create_flow(deposit, _fake_op())
+        await ow._dispatch(_ledger_event(LedgerType.CUSTOMER_HIVE_IN))
+        await ow._dispatch(_op_event("transfer", group_id="gid_refund", short_id="5691_010648_24"))
+        await ow._dispatch(
+            _ledger_event(
+                LedgerType.CUSTOMER_HIVE_OUT,
+                group_id="gid_refund",
+                short_id="5691_010648_24",
+            )
+        )
+
+        superset_names = {
+            flow.flow_definition.name
+            for flow in ow.active_flows
+            if flow.superset_grace_expires is not None
+        }
+        assert superset_names == {"hive_to_keepsats", "hive_to_keepsats_external"}
+
+    @pytest.mark.asyncio
+    async def test_paused_refund_keeps_a_candidate_that_already_converted(self):
+        """A hold recorded before the refund is a real conversion stage."""
+        ow = _register_transfer_flows()
+        await ow._try_create_flow(_op_event("transfer"), _fake_op())
+        await ow._dispatch(_ledger_event(LedgerType.CUSTOMER_HIVE_IN))
+        await ow._dispatch(_ledger_event(LedgerType.HOLD_KEEPSATS))
+        await ow._dispatch(
+            _op_event(
+                "transfer",
+                group_id="gid_refund",
+                short_id="5691_010648_24",
+                memo=PAUSED_HIVE_CONVERSION_MEMO,
+            )
+        )
+        await ow._dispatch(
+            _ledger_event(
+                LedgerType.CUSTOMER_HIVE_OUT,
+                group_id="gid_refund",
+                short_id="5691_010648_24",
+            )
+        )
+
+        kept = {flow.flow_definition.name for flow in ow.active_flows}
+        assert "hive_to_keepsats" in kept
+        assert "hive_to_keepsats_external" in kept

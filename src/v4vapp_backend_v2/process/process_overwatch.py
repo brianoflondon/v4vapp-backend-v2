@@ -47,6 +47,11 @@ from v4vapp_backend_v2.process.processing_pause import is_processing_paused
 
 ICON = "🌟"
 
+# Customer memo from block_hive_conversion_if_closed. Kept here as text so
+# overwatch does not import the conversion module. A refund carrying this
+# memo is finished: the Keepsats flows will not receive later stages.
+PAUSED_HIVE_CONVERSION_MEMO = "Conversions to Lightning Sats are temporarily paused"
+
 # Redis key prefixes / TTLs
 _REDIS_ACTIVE_KEY = "overwatch:flows:active"
 _REDIS_COMPLETED_PREFIX = "overwatch:flows:completed:"
@@ -665,6 +670,41 @@ class FlowInstance(BaseModel):
             "event_count": len(self.events),
             "duration": self.duration,
         }
+
+
+def _paused_conversion_text(event: FlowEvent) -> str:
+    """Memo and description text that can carry the closed-gateway sentence."""
+    parts: list[str] = []
+    for source in (event.op, event.ledger_entry):
+        if source is None:
+            continue
+        if isinstance(source, dict):
+            values = (source.get("memo"), source.get("user_memo"), source.get("description"))
+        else:
+            values = (
+                getattr(source, "memo", None),
+                getattr(source, "user_memo", None),
+                getattr(source, "description", None),
+            )
+        parts.extend(str(value) for value in values if value)
+    return " ".join(parts)
+
+
+def _is_paused_hive_conversion_refund(winner: FlowInstance) -> bool:
+    """True when hive_transfer_failure finished because conversions are paused.
+
+    The deposit that opened the flow can say anything. Only the later refund
+    transfer and its ledger lines carry the pause sentence.
+    """
+    if winner.flow_definition.name != "hive_transfer_failure":
+        return False
+    trigger_group_id = winner.trigger_group_id
+    for event in winner.events:
+        if trigger_group_id and event.group_id == trigger_group_id:
+            continue
+        if PAUSED_HIVE_CONVERSION_MEMO in _paused_conversion_text(event):
+            return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1402,6 +1442,13 @@ class Overwatch:
 
         winner_sigs = {_stage_sig(s) for s in winner_stages}
         winner_req_sigs = {_stage_sig(s) for s in winner.flow_definition.required_stages}
+        # A paused conversion refunds the Hive and stops. The Keepsats
+        # candidates are structural supersets of hive_transfer_failure, so
+        # the grace window would keep them open. Events from the next
+        # transaction then match their fee and conversion stages and the
+        # flows stall. Drop them as soon as the refund completes, unless
+        # they already hold a stage this refund cannot explain.
+        paused_refund = _is_paused_hive_conversion_refund(winner)
 
         for candidate in candidates:
             # (1) Keep only if a *required* candidate event is unexplained by
@@ -1427,6 +1474,9 @@ class Overwatch:
                 )
             )
 
+            paused_drop = paused_refund and not has_unique_events
+            if paused_drop:
+                winner_is_proper_subset = False
             if has_unique_events or winner_is_proper_subset:
                 reason = "has unique events" if has_unique_events else "is a superset flow"
                 # Start the superset grace period so the candidate gets
@@ -1447,10 +1497,14 @@ class Overwatch:
             candidate.status = FlowStatus.FAILED
             self.flow_instances.remove(candidate)
             await self._remove_active_flow(candidate)
+            remove_reason = (
+                "paused Hive to Lightning refund"
+                if paused_drop
+                else f"'{winner.flow_definition.name}' completed"
+            )
             logger.info(
                 f"{ICON} 🗑️ Removed candidate '{candidate.flow_definition.name}' "
-                f"({candidate.trigger_short_id}) — "
-                f"'{winner.flow_definition.name}' completed",
+                f"({candidate.trigger_short_id}) — {remove_reason}",
                 extra={"notification": False, **candidate.log_extra},
             )
 

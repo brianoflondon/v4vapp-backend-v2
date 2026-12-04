@@ -118,13 +118,13 @@ async def block_hive_conversion_if_closed(
                 nobroadcast=nobroadcast,
             )
             logger.warning(
-                f"{HIVE_TO_LIGHTNING_PAUSED_REASON} {tracked_op.short_id} {tracked_op.cust_id} {amount}f",
+                f"⚠️ {HIVE_TO_LIGHTNING_PAUSED_REASON} {tracked_op.short_id} {tracked_op.cust_id} {amount}",
                 extra={"notification": True, **tracked_op.log_extra},
             )
             await reply_with_hive(details=details, nobroadcast=nobroadcast)
         else:
             logger.warning(
-                f"{HIVE_TO_LIGHTNING_PAUSED_REASON} {tracked_op.short_id} {tracked_op.cust_id} (no Hive or HBD amount to return)",
+                f"⚠️ {HIVE_TO_LIGHTNING_PAUSED_REASON} {tracked_op.short_id} {tracked_op.cust_id} (no Hive or HBD amount to return)",
                 extra={"notification": True, **tracked_op.log_extra},
             )
         tracked_op.add_reply(
