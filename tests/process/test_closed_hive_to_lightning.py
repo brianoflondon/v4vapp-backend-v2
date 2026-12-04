@@ -1,6 +1,7 @@
-"""Hive → Lightning payments stop when closed_get_lnd is set.
+"""Hive and HBD conversions stop when closed_get_lnd is set.
 
-The reverse gateway flag, closed_get_hive, is not part of this check.
+The gate lives in conversion_hive_to_keepsats, which every Hive/HBD → sats
+path uses. Lightning → Hive is not part of this check.
 """
 
 from datetime import UTC, datetime
@@ -13,19 +14,18 @@ import pytest
 from nectar.amount import Amount
 
 from v4vapp_backend_v2.config.setup import InternalConfig
+from v4vapp_backend_v2.conversion.hive_to_keepsats import (
+    HIVE_TO_LIGHTNING_PAUSED_REASON,
+    HiveConversionPaused,
+    conversion_hive_to_keepsats,
+)
 from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConv
 from v4vapp_backend_v2.hive_models.op_transfer import Transfer
 from v4vapp_backend_v2.hive_models.return_details_class import ReturnAction
 from v4vapp_backend_v2.models.pay_req import PayReq
-from v4vapp_backend_v2.process.process_transfer import (
-    HIVE_TO_LIGHTNING_PAUSED_REASON,
-    follow_on_transfer,
-    memo_requests_lightning,
-)
+from v4vapp_backend_v2.process.process_transfer import follow_on_transfer
 
 INVOICE_MEMO = "lnbc2500n1pj9exampleexampleexampleexample"
-ADDRESS_MEMO = "alice@getalby.com"
-LNURL_MEMO = "LNURL1DP68GURN8GHJ7ARGD9H8V"
 
 
 class FakeLND:
@@ -71,11 +71,31 @@ def make_transfer(server_id: str, memo: str, amount: str) -> Transfer:
 
 
 @pytest.fixture
+def paused_refund(monkeypatch):
+    """Closed gateway, with the refund and any quote calculation stubbed."""
+    reply = AsyncMock(return_value={"trx_id": "refund"})
+    calc = AsyncMock(side_effect=AssertionError("conversion must not run"))
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.V4VConfig",
+        _closed_config(True),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.reply_with_hive",
+        reply,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.calc_hive_to_keepsats",
+        calc,
+    )
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
+    return SimpleNamespace(reply=reply, calc=calc)
+
+
+@pytest.fixture
 def follow_on_mocks(monkeypatch):
     decode = AsyncMock(return_value=None)
     send = AsyncMock()
     reply = AsyncMock(return_value={"trx_id": "refund"})
-    convert = AsyncMock()
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.process_transfer.perform_transfer_checks",
         AsyncMock(),
@@ -94,45 +114,35 @@ def follow_on_mocks(monkeypatch):
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.process_transfer.reply_with_hive",
-        reply,
+        AsyncMock(return_value={"trx_id": "other"}),
     )
     monkeypatch.setattr(
-        "v4vapp_backend_v2.process.process_transfer.conversion_hive_to_keepsats",
-        convert,
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.reply_with_hive",
+        reply,
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.process_transfer.LNDClient",
         FakeLND,
     )
-    return SimpleNamespace(decode=decode, send=send, reply=reply, convert=convert)
-
-
-def test_memo_requests_lightning_recognizes_invoice_address_and_lnurl():
-    for memo in (INVOICE_MEMO, ADDRESS_MEMO, LNURL_MEMO):
-        op = SimpleNamespace(d_memo=memo, memo=memo)
-        assert memo_requests_lightning(op)
-    plain = SimpleNamespace(d_memo="deposit #sats", memo="deposit #sats")
-    assert not memo_requests_lightning(plain)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
+    return SimpleNamespace(decode=decode, send=send, reply=reply)
 
 
 @pytest.mark.parametrize("amount", ["1.234 HIVE", "2.500 HBD"])
-@pytest.mark.parametrize("memo", [INVOICE_MEMO, ADDRESS_MEMO, LNURL_MEMO])
-async def test_closed_gateway_returns_hive_or_hbd(
-    configured, follow_on_mocks, monkeypatch, amount, memo
-):
-    monkeypatch.setattr(
-        "v4vapp_backend_v2.process.process_transfer.V4VConfig",
-        _closed_config(True),
-    )
-    op = make_transfer(configured.server_id, memo, amount)
+async def test_closed_gateway_refunds_from_conversion(configured, paused_refund, amount):
+    op = make_transfer(configured.server_id, "deposit #sats", amount)
 
-    await follow_on_transfer(op, nobroadcast=True)
+    with pytest.raises(HiveConversionPaused):
+        await conversion_hive_to_keepsats(
+            server_id=configured.server_id,
+            cust_id=op.cust_id,
+            tracked_op=op,
+            nobroadcast=True,
+        )
 
-    follow_on_mocks.decode.assert_not_called()
-    follow_on_mocks.send.assert_not_called()
-    follow_on_mocks.convert.assert_not_called()
-    follow_on_mocks.reply.assert_awaited_once()
-    details = follow_on_mocks.reply.await_args.kwargs["details"]
+    paused_refund.calc.assert_not_called()
+    paused_refund.reply.assert_awaited_once()
+    details = paused_refund.reply.await_args.kwargs["details"]
     assert details.action == ReturnAction.REFUND
     assert details.reason_str == HIVE_TO_LIGHTNING_PAUSED_REASON
     assert details.nobroadcast is True
@@ -141,53 +151,77 @@ async def test_closed_gateway_returns_hive_or_hbd(
     assert details.pay_to_cust_id == op.cust_id
 
 
-async def test_open_gateway_still_decodes_lightning(configured, follow_on_mocks, monkeypatch):
+async def test_closed_gateway_refunds_only_once(configured, paused_refund):
+    op = make_transfer(configured.server_id, "deposit #sats", "5.000 HIVE")
+    kwargs = {
+        "server_id": configured.server_id,
+        "cust_id": op.cust_id,
+        "tracked_op": op,
+        "nobroadcast": True,
+    }
+    with pytest.raises(HiveConversionPaused):
+        await conversion_hive_to_keepsats(**kwargs)
+    with pytest.raises(HiveConversionPaused):
+        await conversion_hive_to_keepsats(**kwargs)
+
+    paused_refund.reply.assert_awaited_once()
+    paused_refund.calc.assert_not_called()
+
+
+async def test_open_gateway_still_converts(configured, monkeypatch):
     monkeypatch.setattr(
-        "v4vapp_backend_v2.process.process_transfer.V4VConfig",
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.V4VConfig",
         _closed_config(False),
     )
-    op = make_transfer(configured.server_id, INVOICE_MEMO, "1.000 HIVE")
-
-    await follow_on_transfer(op, nobroadcast=True)
-
-    follow_on_mocks.decode.assert_awaited_once()
-    follow_on_mocks.reply.assert_not_called()
-    follow_on_mocks.send.assert_not_called()
-
-
-async def test_closed_gateway_still_accepts_keepsats_deposit(
-    configured, follow_on_mocks, monkeypatch
-):
+    calc = AsyncMock(side_effect=RuntimeError("gate is open"))
     monkeypatch.setattr(
-        "v4vapp_backend_v2.process.process_transfer.V4VConfig",
-        _closed_config(True),
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.calc_hive_to_keepsats",
+        calc,
+    )
+    reply = AsyncMock()
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.hive_to_keepsats.reply_with_hive",
+        reply,
     )
     op = make_transfer(configured.server_id, "deposit #sats", "3.000 HIVE")
 
+    with pytest.raises(RuntimeError, match="gate is open"):
+        await conversion_hive_to_keepsats(
+            server_id=configured.server_id,
+            cust_id=op.cust_id,
+            tracked_op=op,
+            nobroadcast=True,
+        )
+
+    calc.assert_awaited_once()
+    reply.assert_not_called()
+
+
+async def test_follow_on_keepsats_deposit_is_refunded(configured, follow_on_mocks, paused_refund):
+    op = make_transfer(configured.server_id, "v4vapp-test Deposit to #SATS", "5.000 HIVE")
+
     await follow_on_transfer(op, nobroadcast=True)
 
-    follow_on_mocks.convert.assert_awaited_once()
+    paused_refund.calc.assert_not_called()
     follow_on_mocks.decode.assert_not_called()
-    follow_on_mocks.reply.assert_not_called()
     follow_on_mocks.send.assert_not_called()
+    paused_refund.reply.assert_awaited_once()
+    details = paused_refund.reply.await_args.kwargs["details"]
+    assert details.reason_str == HIVE_TO_LIGHTNING_PAUSED_REASON
+    assert str(details.amount) == "5.000 HIVE"
 
 
-async def test_closed_gateway_refunds_when_decode_finds_an_invoice(
-    configured, follow_on_mocks, monkeypatch
+async def test_follow_on_does_not_pay_lightning_when_closed(
+    configured, follow_on_mocks, paused_refund
 ):
-    """A memo that does not look like Lightning still refunds if decode returns a payment request."""
-    monkeypatch.setattr(
-        "v4vapp_backend_v2.process.process_transfer.V4VConfig",
-        _closed_config(True),
-    )
     follow_on_mocks.decode.return_value = PayReq.model_construct()
-    op = make_transfer(configured.server_id, "please pay this", "4.000 HBD")
+    op = make_transfer(configured.server_id, INVOICE_MEMO, "4.000 HBD")
 
     await follow_on_transfer(op, nobroadcast=True)
 
     follow_on_mocks.decode.assert_awaited_once()
     follow_on_mocks.send.assert_not_called()
-    details = follow_on_mocks.reply.await_args.kwargs["details"]
+    paused_refund.calc.assert_not_called()
+    details = paused_refund.reply.await_args.kwargs["details"]
     assert details.reason_str == HIVE_TO_LIGHTNING_PAUSED_REASON
     assert details.amount.symbol == "HBD"
-    assert str(details.amount) == str(op.amount)

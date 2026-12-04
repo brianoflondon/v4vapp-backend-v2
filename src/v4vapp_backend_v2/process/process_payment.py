@@ -14,7 +14,10 @@ from v4vapp_backend_v2.accounting.ledger_entry_class import (
 from v4vapp_backend_v2.actions.tracked_any import TrackedAny
 from v4vapp_backend_v2.actions.tracked_models import ReplyType, TrackedBaseModel
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
-from v4vapp_backend_v2.conversion.hive_to_keepsats import conversion_hive_to_keepsats
+from v4vapp_backend_v2.conversion.hive_to_keepsats import (
+    HiveConversionPaused,
+    conversion_hive_to_keepsats,
+)
 from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConversion
 from v4vapp_backend_v2.helpers.crypto_prices import QuoteResponse
 from v4vapp_backend_v2.helpers.currency_class import Currency
@@ -74,8 +77,7 @@ async def process_payment_success(
     #     )
     # Find existing ledger entries for this payment
     existing_ledger_entries = (
-        await LedgerEntry
-        .collection()
+        await LedgerEntry.collection()
         .find(filter={"group_id": {"$regex": f"{payment.group_id}"}})
         .to_list()
     )
@@ -113,6 +115,13 @@ async def process_payment_success(
                 value_sat_rounded=payment.value_sat_rounded,
                 fee_sat_rounded=payment.fee_sat_rounded,
             )
+        except HiveConversionPaused:
+            # The Hive or HBD was returned. Do not book the Lightning payment as a conversion.
+            logger.warning(
+                f"Hive to Lightning conversions are paused; not booking payment {payment.short_id}",
+                extra={"notification": True, **getattr(initiating_op, "log_extra", {})},
+            )
+            return []
         except Exception as e:
             raise HiveToLightningError(f"Failed to convert Hive to Keepsats for payment: {e}")
 
