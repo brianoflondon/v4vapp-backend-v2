@@ -4969,7 +4969,7 @@ wheels = [
 
 [[package]]
 name = "v4vapp-backend-v2"
-version = "2.19.1"
+version = "2.20.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiocache" },
