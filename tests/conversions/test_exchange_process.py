@@ -13,6 +13,23 @@ from v4vapp_backend_v2.helpers.currency_class import Currency
 
 
 @pytest.fixture(autouse=True)
+def _queue_hold_follows_config(monkeypatch: pytest.MonkeyPatch):
+    """Keep these tests on the config flag. The live reader is covered separately."""
+
+    async def _from_fallback(fallback=None):
+        if fallback is None:
+            from v4vapp_backend_v2.process.exchange_hold import config_hold_trades
+
+            return config_hold_trades(), "config"
+        return bool(fallback), "config"
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.read_exchange_hold",
+        _from_fallback,
+    )
+
+
+@pytest.fixture(autouse=True)
 def set_base_config_path(monkeypatch: pytest.MonkeyPatch):
     # reuse the same config fixture pattern from other tests
     from pathlib import Path

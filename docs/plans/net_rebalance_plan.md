@@ -8,7 +8,7 @@
 
 ## Status (2026-12-06)
 
-HIVE/BTC customer orders on Binance net on the live path. `rebalance_queue_task` passes `net=True` for that pair only. While `hold_trades` is on, the automatic path still saves the pending row and does not send. The admin Pending Rebalances card can send one confirmed net order during the halt. That button does not run on page load.
+HIVE/BTC customer orders on Binance net on the live path. `rebalance_queue_task` passes `net=True` for that pair only. While the live hold is on, the automatic path still saves the pending row and does not send. The admin sidebar switch copies `hold_trades` from the config file into Redis at startup and can release that hold while the process is running. Releasing it tries the HIVE/BTC net immediately. The switch does not edit the config file. A later restart follows the file again and does not send an order by itself. The Pending Rebalances card can still send one confirmed net order during the halt. That button does not run on page load.
 
 DASH/BTC still trades each side on its own. Magi is comparison-only and does not receive rebalance orders. Both need a fresh check before they are used for live rebalancing. `binance_monitor` testnet target buys stay on the single-side path and must not pass `net=True`.
 

@@ -27,8 +27,13 @@ from v4vapp_backend_v2.admin import __version__
 from v4vapp_backend_v2.admin.navigation import NavigationManager
 from v4vapp_backend_v2.admin.routers import dashboard_api, v4vconfig
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
+from v4vapp_backend_v2.conversion.exchange_process import (
+    exchange_hold_status,
+    set_exchange_hold,
+)
 from v4vapp_backend_v2.database.db_pymongo import DBConn
 from v4vapp_backend_v2.hive.v4v_config import V4VConfig
+from v4vapp_backend_v2.process.exchange_hold import seed_exchange_hold_from_config
 from v4vapp_backend_v2.process.hold_release_keepsats import (
     archive_old_hold_release_keepsats_entries,
 )
@@ -56,6 +61,8 @@ async def lifespan(app: FastAPI):
     _ = V4VConfig()
     db_conn = DBConn()
     await db_conn.setup_database()
+    # Restart follows the config file. The switch does not rewrite it.
+    await seed_exchange_hold_from_config()
     logger.info("Admin Interface and API started", extra={"notification": False})
     yield
 
@@ -382,6 +389,47 @@ class AdminApp:
                     extra={"notification": True},
                 )
                 raise HTTPException(status_code=500, detail=f"Could not update processing pause: {exc}")
+            return JSONResponse({"success": True, **state})
+
+        @self.app.get("/admin/api/exchange-hold")
+        async def get_exchange_hold_state(request: Request) -> JSONResponse:
+            """Live hold flag. ``preview=1`` also reads the HIVE/BTC net."""
+            include_net = request.query_params.get("preview") == "1"
+            try:
+                return JSONResponse(await exchange_hold_status(include_net=include_net))
+            except Exception as exc:
+                logger.exception(
+                    "Error reading the exchange hold flag: %s",
+                    exc,
+                    extra={"notification": False},
+                )
+                raise HTTPException(status_code=500, detail=f"Could not read exchange hold: {exc}")
+
+        @self.app.post("/admin/api/exchange-hold")
+        async def set_exchange_hold_state(request: Request) -> JSONResponse:
+            """Set the live hold. Releasing it tries one HIVE/BTC net.
+
+            This does not edit the config file. A later restart copies
+            ``hold_trades`` again and does not send an order by itself.
+            """
+            try:
+                body = await request.json()
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Expected JSON: {exc}")
+            hold = body.get("hold") if isinstance(body, dict) else None
+            if not isinstance(hold, bool):
+                raise HTTPException(status_code=400, detail="hold must be true or false")
+            try:
+                state = await set_exchange_hold(hold)
+            except Exception as exc:
+                logger.exception(
+                    "Error updating the exchange hold flag: %s",
+                    exc,
+                    extra={"notification": True},
+                )
+                raise HTTPException(
+                    status_code=500, detail=f"Could not update exchange hold: {exc}"
+                )
             return JSONResponse({"success": True, **state})
 
         @self.app.get("/admin/api/gateway-closed")

@@ -26,6 +26,12 @@ from v4vapp_backend_v2.conversion.exchange_rebalance import (
 from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConv, CryptoConversion
 from v4vapp_backend_v2.helpers.crypto_prices import AllQuotes, QuoteResponse
 from v4vapp_backend_v2.helpers.currency_class import Currency
+from v4vapp_backend_v2.process.exchange_hold import (
+    config_hold_trades,
+    config_no_trade,
+    read_exchange_hold,
+    write_exchange_hold,
+)
 
 
 class RebalanceTrackedOp(Protocol):
@@ -69,7 +75,6 @@ async def rebalance_queue_task(
             )
             return
 
-        hold = provider_config.active_network.hold_trades
         # HIVE/BTC customer orders on Binance net buy against sell.
         # DASH/BTC still trades each side on its own. Magi is comparison-only
         # and must not receive these orders. Revisit both before either is
@@ -81,6 +86,12 @@ async def rebalance_queue_task(
             f"{hive_qty} {base_asset} for tracked operation {tracked_op.short_id}",
         )
         await asyncio.sleep(10)
+        # Read the live flag after the delay. Releasing the hold during this
+        # wait has to be visible here. The pair lock covers a drain that is
+        # already sending the same net.
+        hold, _source = await read_exchange_hold(
+            fallback=bool(provider_config.active_network.hold_trades)
+        )
         exchange_adapter = get_exchange_adapter()
         rebalance_result = await add_pending_rebalance(
             exchange_adapter=exchange_adapter,
@@ -153,8 +164,12 @@ class _ManualNetOp:
         self.log_extra = {"manual_net": True}
 
 
-def automatic_trading_state() -> str:
-    """held, open, no_trade, or unknown when config has not been loaded."""
+async def automatic_trading_state() -> str:
+    """held, open, no_trade, or unknown when config has not been loaded.
+
+    ``no_trade`` still comes from the config file. Hold follows the Redis
+    flag, and the config value only when that flag is missing or unreadable.
+    """
     instance = getattr(InternalConfig, "_instance", None)
     if instance is None:
         return "unknown"
@@ -165,7 +180,8 @@ def automatic_trading_state() -> str:
         return "unknown"
     if getattr(network, "no_trade", False):
         return "no_trade"
-    if getattr(network, "hold_trades", False):
+    hold, _source = await read_exchange_hold(fallback=bool(getattr(network, "hold_trades", False)))
+    if hold:
         return "held"
     return "open"
 
@@ -187,7 +203,7 @@ async def execute_manual_net_trade(
     if confirm_qty <= Decimal(0):
         raise ManualNetRefusal(400, "Net quantity must be greater than zero.")
 
-    trading = automatic_trading_state()
+    trading = await automatic_trading_state()
     if trading == "no_trade":
         raise ManualNetRefusal(400, "Trading is disabled (no_trade). No net order was sent.")
 
@@ -248,6 +264,157 @@ async def execute_manual_net_trade(
         )
         result.error = "accounting_error"
     return result
+
+
+async def _hive_btc_net_preview() -> dict[str, Any]:
+    """Live HIVE/BTC net for the release dialog. Does not send an order."""
+    try:
+        exchange_adapter = get_exchange_adapter()
+        position = await get_net_position(
+            exchange_adapter=exchange_adapter,
+            base_asset="HIVE",
+            quote_asset="BTC",
+        )
+    except Exception as exc:
+        logger.warning(
+            f"{ICON} Could not read the HIVE/BTC net: {exc}",
+            extra={"notification": False},
+        )
+        return {
+            "exchange": None,
+            "direction": None,
+            "qty": "0",
+            "can_execute": False,
+            "reason": f"Could not read the HIVE/BTC net: {exc}",
+            "base_asset": "HIVE",
+            "quote_asset": "BTC",
+        }
+    direction = position.net_direction.value if position.net_direction else None
+    return {
+        "exchange": position.exchange,
+        "direction": direction,
+        "qty": str(position.abs_net_qty),
+        "can_execute": bool(position.can_execute and position.net_direction is not None),
+        "reason": position.reason,
+        "base_asset": "HIVE",
+        "quote_asset": "BTC",
+    }
+
+
+async def exchange_hold_status(*, include_net: bool = False) -> dict[str, Any]:
+    """Live hold flag. The net preview is optional because it calls the exchange."""
+    hold, source = await read_exchange_hold()
+    status: dict[str, Any] = {
+        "hold": hold,
+        "source": source,
+        "config_hold": config_hold_trades(),
+        "no_trade": config_no_trade(),
+        "net": None,
+    }
+    if include_net:
+        status["net"] = await _hive_btc_net_preview()
+    return status
+
+
+def _open_without_order(reason: str) -> str:
+    if "No order was sent" in reason:
+        return reason
+    return f"{reason} No order was sent. Trading stays open."
+
+
+async def _drain_hive_btc_net() -> dict[str, Any]:
+    """Send the HIVE/BTC net once. DASH is left for its own single-side path.
+
+    The live flag is already false. ``no_trade`` and a below-minimum net do
+    not send. The flag stays off either way.
+    """
+    if config_no_trade():
+        return {
+            "traded": False,
+            "trade_reason": _open_without_order("Trading is disabled (no_trade)."),
+        }
+    try:
+        exchange_adapter = get_exchange_adapter()
+        position = await get_net_position(
+            exchange_adapter=exchange_adapter,
+            base_asset="HIVE",
+            quote_asset="BTC",
+        )
+    except Exception as exc:
+        logger.warning(
+            f"{ICON} Exchange hold released but the HIVE/BTC net could not be read: {exc}",
+            extra={"notification": True, "exchange_hold": False},
+        )
+        return {
+            "traded": False,
+            "trade_reason": _open_without_order(f"Could not read the HIVE/BTC net: {exc}"),
+        }
+    if (
+        not position.can_execute
+        or position.net_direction is None
+        or position.abs_net_qty <= Decimal(0)
+    ):
+        reason = position.reason or "Net is below the exchange minimum."
+        return {"traded": False, "trade_reason": _open_without_order(reason)}
+    try:
+        result = await execute_manual_net_trade(
+            base_asset="HIVE",
+            quote_asset="BTC",
+            exchange=exchange_adapter.exchange_name,
+            confirm_qty=position.abs_net_qty,
+        )
+    except ManualNetRefusal as exc:
+        return {"traded": False, "trade_reason": _open_without_order(exc.detail)}
+    except Exception as exc:
+        logger.exception(
+            f"{ICON} Exchange hold released but the HIVE/BTC net was not sent: {exc}",
+            extra={"notification": True, "exchange_hold": False},
+        )
+        return {
+            "traded": False,
+            "trade_reason": _open_without_order("Net order was not sent."),
+        }
+    reason = result.reason or "HIVE/BTC net sent."
+    if result.error:
+        reason = f"{reason} Accounting: {result.error}."
+    return {"traded": True, "trade_reason": reason}
+
+
+async def set_exchange_hold(hold: bool) -> dict[str, Any]:
+    """Write the live flag. Releasing a hold tries one HIVE/BTC net.
+
+    The config file is not changed. Posting false when trading is already
+    open does not send another order. Turning the hold on does not trade.
+    Redis is cleared before the order so a customer order already waiting
+    in ``rebalance_queue_task`` also sees trading as open.
+    """
+    current, _source = await read_exchange_hold()
+    await write_exchange_hold(hold)
+    status = await exchange_hold_status()
+    status["traded"] = False
+    status["trade_reason"] = None
+    if hold:
+        logger.warning(
+            "Exchange hold turned on. Rebalance trades will accumulate and will not be sent.",
+            extra={"notification": True, "exchange_hold": True},
+        )
+        return status
+    if not current:
+        status["trade_reason"] = "Trading was already open. No net order was sent."
+        return status
+    trade = await _drain_hive_btc_net()
+    status["traded"] = trade["traded"]
+    status["trade_reason"] = trade["trade_reason"]
+    status["net"] = await _hive_btc_net_preview()
+    logger.warning(
+        f"Exchange hold released. {trade['trade_reason']}",
+        extra={
+            "notification": True,
+            "exchange_hold": False,
+            "traded": trade["traded"],
+        },
+    )
+    return status
 
 
 def _order_base_asset(order_result: ExchangeOrderResult) -> str:

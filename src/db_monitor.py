@@ -44,6 +44,7 @@ from v4vapp_backend_v2.magi.magi_classes import (
     MagiIdentityInconsistency,
     assert_magi_identity_ready,
 )
+from v4vapp_backend_v2.process.exchange_hold import seed_exchange_hold_from_config
 from v4vapp_backend_v2.process.lock_str_class import CustIDLockException, LockStr
 from v4vapp_backend_v2.process.overwatch_flows import FLOW_DEFINITIONS
 from v4vapp_backend_v2.process.process_overwatch import Overwatch
@@ -757,6 +758,8 @@ async def main_async_start(use_resume: bool = True, use_overwatch: bool = False)
         # Read the pause flag before any change stream opens. A flag that is
         # already set keeps the streams from pulling events that should wait.
         await apply_pause_flag_from_redis(reason="startup")
+        # A restart follows config hold_trades and does not send an order.
+        await seed_exchange_hold_from_config()
         # Start streams once and wait for shutdown_event; then cancel streams
         tasks = []
         tasks.append(asyncio.create_task(status_api.start(), name="status_api"))

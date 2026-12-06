@@ -351,6 +351,7 @@ def test_dashboard_template_puts_rebalances_above_the_moved_links():
     assert "even while automatic trading is held" in html
     assert "DASH/BTC still trades each side" in html
     assert "Magi is comparison-only" in html
+    assert "Releasing the exchange hold in the sidebar" in html
 
 
 @pytest.mark.asyncio
@@ -429,9 +430,13 @@ def _patch_manual_net(
         return RebalanceResult(executed=True, reason="sent", pending_qty=Decimal(0))
 
     accounting = AsyncMock()
+
+    async def fake_state():
+        return trading
+
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.exchange_process.automatic_trading_state",
-        lambda: trading,
+        fake_state,
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.exchange_process.get_exchange_adapter",

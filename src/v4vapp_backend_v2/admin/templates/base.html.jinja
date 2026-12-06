@@ -87,6 +87,18 @@
                         </div>
                     </div>
 
+                    <div class="px-3 mb-4" id="exchange-hold-wrap">
+                        <div class="bg-white text-dark p-2 rounded" id="exchange-hold-box">
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input" type="checkbox" role="switch"
+                                    id="exchange-hold-toggle" disabled>
+                                <label class="form-check-label" for="exchange-hold-toggle"
+                                    id="exchange-hold-label">Exchange</label>
+                            </div>
+                            <small class="text-muted d-block mt-1" id="exchange-hold-detail">Checking…</small>
+                        </div>
+                    </div>
+
                     {# Filled only when Hive→Lightning or Lightning→Hive is closed. #}
                     <div class="px-3 mb-4 d-none" id="gateway-closed-wrap"></div>
 
@@ -186,6 +198,12 @@
                     <strong>Processing is paused.</strong>
                     Hive, Lightning, and other database changes are waiting.
                     Turn processing back on under Sanity Checks to continue.
+                </div>
+
+                <div id="exchange-hold-banner" class="alert alert-warning no-auto-dismiss d-none" role="alert">
+                    <strong>Exchange trading is held.</strong>
+                    Rebalance orders accumulate and are not sent.
+                    Release the hold under Sanity Checks to send the HIVE/BTC net.
                 </div>
 
                 <!-- Flash messages -->
@@ -346,6 +364,32 @@
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" class="btn btn-danger" id="processing-pause-confirm">
                         Pause processing
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="exchangeHoldModal" tabindex="-1" aria-labelledby="exchangeHoldModalLabel"
+        aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="exchangeHoldModalLabel">Release the exchange hold?</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="exchange-hold-modal-body">
+                        This turns trading back on and sends the HIVE/BTC net to Binance now.
+                        The switch does not change the config file.
+                        A later restart follows hold_trades in that file and does not send an order by itself.
+                    </p>
+                    <p class="mb-0">DASH is not sent by this switch. Turning the hold back on does not trade.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-warning" id="exchange-hold-confirm">
+                        Release and net
                     </button>
                 </div>
             </div>
@@ -598,6 +642,164 @@
 
         refreshProcessingPause();
         setInterval(refreshProcessingPause, 5000);
+
+        // Exchange hold. Checked means trading is open. Releasing the hold sends the HIVE/BTC net.
+        var exchangeHoldBusy = false;
+        var exchangeHoldSnapshot = null;
+
+        function exchangeHoldRestartNote(data) {
+            if (data && data.config_hold) {
+                if (data.hold) {
+                    return ' Config hold_trades is on, so a restart stays held and does not send an order.';
+                }
+                return ' Config hold_trades is still on. A restart will hold again and will not send an order.';
+            }
+            return ' Config hold_trades is off. A restart follows that and does not send an order.';
+        }
+
+        function renderExchangeHold(data) {
+            exchangeHoldSnapshot = data;
+            var toggle = document.getElementById('exchange-hold-toggle');
+            var label = document.getElementById('exchange-hold-label');
+            var detail = document.getElementById('exchange-hold-detail');
+            var banner = document.getElementById('exchange-hold-banner');
+            var box = document.getElementById('exchange-hold-box');
+            if (!toggle || !label || !detail || !banner || !box) return;
+
+            var held = !!data.hold;
+            toggle.disabled = false;
+            toggle.checked = !held;
+            label.textContent = held ? 'Exchange held' : 'Exchange trading';
+            var note = held
+                ? 'Rebalance trades accumulate and are not sent. Release the hold to send the HIVE/BTC net now.'
+                : 'Customer HIVE/BTC orders trade the net.';
+            if (data.no_trade) {
+                note += ' no_trade is on, so releasing the hold does not send an order.';
+            }
+            note += exchangeHoldRestartNote(data);
+            if (data.trade_reason) {
+                note = data.trade_reason + ' ' + note;
+            }
+            detail.textContent = note;
+            banner.classList.toggle('d-none', !held);
+            box.classList.toggle('border', held || !!data.no_trade);
+            box.classList.toggle('border-warning', held && !data.no_trade);
+            box.classList.toggle('border-danger', !!data.no_trade);
+        }
+
+        function exchangeHoldNetSentence(data) {
+            if (data && data.no_trade) {
+                return 'Trading is disabled (no_trade). Releasing the hold does not send an order.';
+            }
+            var net = data && data.net;
+            if (!net || (net.reason && String(net.reason).indexOf('Could not read') === 0)) {
+                return 'The HIVE/BTC net could not be read, so no order is sent until it can.';
+            }
+            if (net.can_execute && net.direction && net.qty) {
+                return 'This sends a ' + net.direction + ' of ' + net.qty + ' HIVE to Binance now.';
+            }
+            var reason = (net && net.reason) ? net.reason : 'The net is below the minimum.';
+            return reason + ' No order is sent. Trading stays open, and the next customer HIVE/BTC order can try the net.';
+        }
+
+        function fillExchangeHoldModal(data) {
+            var body = document.getElementById('exchange-hold-modal-body');
+            if (!body) return;
+            body.textContent = 'This turns trading back on. ' + exchangeHoldNetSentence(data)
+                + ' The switch does not change the config file.'
+                + ' A later restart follows hold_trades in that file and does not send an order by itself.';
+        }
+
+        function refreshExchangeHold() {
+            if (exchangeHoldBusy) return;
+            var modalEl = document.getElementById('exchangeHoldModal');
+            if (modalEl && modalEl.classList.contains('show')) return;
+            fetch('/admin/api/exchange-hold')
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('status ' + resp.status);
+                    return resp.json();
+                })
+                .then(renderExchangeHold)
+                .catch(function () {
+                    var detail = document.getElementById('exchange-hold-detail');
+                    if (detail) detail.textContent = 'Could not read the exchange hold flag.';
+                });
+        }
+
+        function sendExchangeHold(hold) {
+            var toggle = document.getElementById('exchange-hold-toggle');
+            exchangeHoldBusy = true;
+            if (toggle) toggle.disabled = true;
+            fetch('/admin/api/exchange-hold', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ hold: hold })
+            })
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('status ' + resp.status);
+                    return resp.json();
+                })
+                .then(function (data) {
+                    exchangeHoldBusy = false;
+                    renderExchangeHold(data);
+                    if (hold) {
+                        showAlert('Exchange hold is on. Rebalance trades will accumulate.');
+                    } else if (data.traded) {
+                        showAlert('Exchange hold released. The HIVE/BTC net was sent.');
+                    } else {
+                        showAlert('Exchange hold released. No net order was sent.', 'warning');
+                    }
+                })
+                .catch(function (err) {
+                    exchangeHoldBusy = false;
+                    showAlert('Could not update the exchange hold: ' + err, 'danger');
+                    refreshExchangeHold();
+                });
+        }
+
+        var exchangeHoldToggle = document.getElementById('exchange-hold-toggle');
+        if (exchangeHoldToggle) {
+            exchangeHoldToggle.addEventListener('change', function () {
+                if (exchangeHoldBusy) return;
+                if (exchangeHoldToggle.checked) {
+                    exchangeHoldToggle.checked = false;
+                    exchangeHoldBusy = true;
+                    fetch('/admin/api/exchange-hold?preview=1')
+                        .then(function (resp) {
+                            if (!resp.ok) throw new Error('status ' + resp.status);
+                            return resp.json();
+                        })
+                        .then(function (data) {
+                            exchangeHoldSnapshot = data;
+                            fillExchangeHoldModal(data);
+                        })
+                        .catch(function () {
+                            fillExchangeHoldModal(exchangeHoldSnapshot);
+                        })
+                        .then(function () {
+                            exchangeHoldBusy = false;
+                            var modalEl = document.getElementById('exchangeHoldModal');
+                            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                        });
+                    return;
+                }
+                sendExchangeHold(true);
+            });
+        }
+
+        var exchangeHoldConfirm = document.getElementById('exchange-hold-confirm');
+        if (exchangeHoldConfirm) {
+            exchangeHoldConfirm.addEventListener('click', function () {
+                if (exchangeHoldBusy) return;
+                exchangeHoldBusy = true;
+                var modalEl = document.getElementById('exchangeHoldModal');
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                sendExchangeHold(false);
+            });
+        }
+
+        refreshExchangeHold();
+        setInterval(refreshExchangeHold, 5000);
 
         // Closed Hive↔Lightning switches. Hidden while both directions are open.
         function renderGatewayClosed(data) {

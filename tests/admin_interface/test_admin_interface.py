@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -743,6 +744,63 @@ class TestProcessingPause:
         assert "Hive → Lightning is closed" in content
         assert 'href="/admin/v4vconfig"' in content
         assert 'name="closed_get_lnd"' not in content
+
+
+class TestExchangeHold:
+    """Admin switch for the live exchange hold."""
+
+    def test_toggle_sits_under_the_processing_switch(self, admin_client):
+        response = admin_client.get("/admin/users")
+        assert response.status_code == 200
+        content = response.text
+        pause_at = content.index('id="processing-pause-wrap"')
+        hold_at = content.index('id="exchange-hold-wrap"')
+        assert hold_at > pause_at
+        assert "Release the exchange hold?" in content
+        assert "does not send an order by itself." in content
+
+    def test_get_exchange_hold(self, admin_client, mocker):
+        mocker.patch(
+            "v4vapp_backend_v2.admin.admin_app.exchange_hold_status",
+            new_callable=AsyncMock,
+            return_value={
+                "hold": True,
+                "source": "redis",
+                "config_hold": True,
+                "no_trade": False,
+                "net": None,
+            },
+        )
+        response = admin_client.get("/admin/api/exchange-hold")
+        assert response.status_code == 200
+        assert response.json()["hold"] is True
+        assert response.json()["source"] == "redis"
+
+    def test_get_preview_asks_for_the_net(self, admin_client, mocker):
+        mocked = mocker.patch(
+            "v4vapp_backend_v2.admin.admin_app.exchange_hold_status",
+            new_callable=AsyncMock,
+            return_value={"hold": True, "net": {"qty": "60", "can_execute": True}},
+        )
+        response = admin_client.get("/admin/api/exchange-hold?preview=1")
+        assert response.status_code == 200
+        mocked.assert_called_once_with(include_net=True)
+
+    def test_post_release_calls_the_hold_control(self, admin_client, mocker):
+        mocked = mocker.patch(
+            "v4vapp_backend_v2.admin.admin_app.set_exchange_hold",
+            new_callable=AsyncMock,
+            return_value={"hold": False, "traded": True, "trade_reason": "sent"},
+        )
+        response = admin_client.post("/admin/api/exchange-hold", json={"hold": False})
+        assert response.status_code == 200
+        assert response.json()["success"] is True
+        assert response.json()["traded"] is True
+        mocked.assert_called_once_with(False)
+
+    def test_post_rejects_a_non_boolean(self, admin_client):
+        response = admin_client.post("/admin/api/exchange-hold", json={"hold": "no"})
+        assert response.status_code == 400
 
 
 class TestAdminErrorHandling:

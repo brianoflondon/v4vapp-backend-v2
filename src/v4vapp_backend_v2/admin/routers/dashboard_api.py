@@ -1020,7 +1020,7 @@ async def dashboard_pending_rebalances() -> JSONResponse:
         logger.warning(f"Rebalance order lookup failed: {e}", extra={"notification": False})
         order_details = {}
     summary = summarize_pending_rebalances(records, order_details)
-    summary["automatic_trading"] = automatic_trading_state()
+    summary["automatic_trading"] = await automatic_trading_state()
     return JSONResponse(summary)
 
 
