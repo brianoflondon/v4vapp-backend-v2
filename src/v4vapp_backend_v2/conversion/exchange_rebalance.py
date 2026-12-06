@@ -9,16 +9,24 @@ This module provides functionality to:
 
 The rebalancing is decoupled from the main conversion flow - it runs as a
 background task that doesn't affect customer transactions.
+
+HIVE/BTC customer orders net buy against sell before an order is sent.
+DASH/BTC still trades each side on its own. Magi is comparison-only and does
+not receive these orders. Both need a fresh check before they are used for
+live rebalancing.
 """
 
-from datetime import UTC, datetime
+import asyncio
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import ClassVar
+from uuid import uuid4
 
 from bson.decimal128 import Decimal128
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pymongo.asynchronous.collection import AsyncCollection
+from pymongo.errors import DuplicateKeyError
 
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
 from v4vapp_backend_v2.conversion.exchange_protocol import (
@@ -34,6 +42,22 @@ from v4vapp_backend_v2.database.db_retry import mongo_call
 from v4vapp_backend_v2.helpers.general_purpose_funcs import convert_decimals_for_mongodb
 
 ICON = "⚖️"
+
+# Shown in the admin UI and returned by the manual net-trade endpoint.
+UNNETTED_PAIR_NOTE = (
+    "DASH/BTC still trades each side on its own when automatic trading is open. "
+    "Magi is comparison-only and does not receive rebalance orders. "
+    "Both need a fresh check before they are used for live rebalancing."
+)
+
+LOCK_COLLECTION = "rebalance_trade_locks"
+LOCK_TTL = timedelta(seconds=90)
+_lock_index_ready = False
+
+
+def customer_hive_btc(base_asset: str, quote_asset: str) -> bool:
+    """The only pair whose live path nets buy against sell."""
+    return base_asset.upper() == "HIVE" and quote_asset.upper() == "BTC"
 
 
 class RebalanceDirection(StrEnum):
@@ -259,13 +283,13 @@ class PendingRebalance(BaseModel):
             if executed_qty > Decimal(0):
                 ratio = remainder / (remainder + executed_qty)
                 self.pending_quote_value = self.pending_quote_value * ratio
+            # Keep the order list until the quantity is gone, so a leftover
+            # still shows on the admin card.
         else:
             self.pending_qty = Decimal(0)
             self.pending_quote_value = Decimal(0)
-
-        # Clear transaction tracking
-        self.transaction_ids = []
-        self.transaction_count = 0
+            self.transaction_ids = []
+            self.transaction_count = 0
 
     @property
     def symbol(self) -> str:
@@ -554,6 +578,7 @@ async def add_pending_rebalance(
     qty: Decimal,
     transaction_id: str,
     hold: bool = False,
+    net: bool = False,
 ) -> RebalanceResult:
     """
     Add a pending amount and attempt to execute if threshold is met.
@@ -565,6 +590,8 @@ async def add_pending_rebalance(
     4. Checks if threshold is met and executes if so
 
     When ``hold`` is True the amount is saved and no order is sent.
+    When ``net`` is True the saved buy and sell rows are offset and only the
+    difference is traded. DASH stays on the single-side path (``net`` false).
 
     Args:
         exchange_adapter: Exchange adapter implementing ExchangeProtocol
@@ -574,6 +601,7 @@ async def add_pending_rebalance(
         qty: Quantity of base asset to add
         transaction_id: Transaction ID for audit trail
         hold: When True, keep the amount pending and do not trade
+        net: When True, trade abs(sell - buy) instead of this side alone
 
     Returns:
         RebalanceResult with execution details
@@ -621,6 +649,26 @@ async def add_pending_rebalance(
                 pending_qty=pending.pending_qty,
                 pending_notional=pending.pending_quote_value,
             )
+
+        if net:
+            # The new quantity has to be on the row before the net is read,
+            # including when Binance rejects the order.
+            await pending.save()
+            result = await execute_net_rebalance(
+                exchange_adapter=exchange_adapter,
+                base_asset=base_asset,
+                quote_asset=quote_asset,
+                client_order_id=transaction_id,
+            )
+            if not result.executed and result.reason.startswith("Another net trade"):
+                await asyncio.sleep(0.5)
+                result = await execute_net_rebalance(
+                    exchange_adapter=exchange_adapter,
+                    base_asset=base_asset,
+                    quote_asset=quote_asset,
+                    client_order_id=transaction_id,
+                )
+            return result
 
         # Check if we can execute
         can_execute, reason = pending.can_execute()
@@ -804,9 +852,11 @@ async def force_execute_pending(
     direction: RebalanceDirection,
 ) -> RebalanceResult:
     """
-    Force execute a pending rebalance regardless of minimums.
+    Force execute one side regardless of minimums.
 
-    Use with caution - this will fail if the exchange rejects the order.
+    This stays a single-side override. It can still send while hold_trades is
+    on, and it does not net the other side. Use with caution: the exchange
+    rejects an order that is below its own minimum.
 
     Args:
         exchange_adapter: Exchange adapter
@@ -1002,90 +1052,328 @@ async def get_net_position(
     )
 
 
+def _lock_filter(base_asset: str, quote_asset: str, exchange: str) -> dict:
+    return {
+        "base_asset": base_asset.upper(),
+        "quote_asset": quote_asset.upper(),
+        "exchange": exchange,
+    }
+
+
+def _lock_collection():
+    return InternalConfig.db[LOCK_COLLECTION]
+
+
+async def _ensure_lock_index() -> None:
+    global _lock_index_ready
+    if _lock_index_ready:
+        return
+    collection = _lock_collection()
+    await mongo_call(
+        lambda: collection.create_index(
+            [("base_asset", 1), ("quote_asset", 1), ("exchange", 1)],
+            name="rebalance_pair_lock",
+            unique=True,
+        ),
+        notify_on_error=False,
+        context="rebalance lock index",
+    )
+    _lock_index_ready = True
+
+
+def lock_block_reason(document: dict | None, now: datetime) -> str | None:
+    """Why this pair cannot be claimed. None means the caller may take it."""
+    if document is None:
+        return None
+    in_flight = document.get("in_flight")
+    if in_flight:
+        order_id = in_flight.get("client_order_id") or "unknown"
+        return (
+            f"A net order may already have been sent ({order_id}). "
+            "Reconcile it before sending another."
+        )
+    expires_at = document.get("expires_at")
+    if expires_at is not None and expires_at >= now:
+        return "Another net trade is already in progress"
+    return None
+
+
+async def claim_rebalance_pair(
+    base_asset: str,
+    quote_asset: str,
+    exchange: str,
+    owner: str,
+) -> tuple[bool, str]:
+    """Claim one pair so Hive and Dash processes cannot send the same net."""
+    await _ensure_lock_index()
+    now = datetime.now(tz=UTC)
+    collection = _lock_collection()
+    filt = _lock_filter(base_asset, quote_asset, exchange)
+    expires_at = now + LOCK_TTL
+    try:
+        await mongo_call(
+            lambda: collection.insert_one(
+                {
+                    **filt,
+                    "owner": owner,
+                    "expires_at": expires_at,
+                    "in_flight": None,
+                }
+            ),
+            notify_on_error=False,
+            context="rebalance lock insert",
+        )
+        return True, ""
+    except DuplicateKeyError:
+        pass
+
+    taken = await mongo_call(
+        lambda: collection.find_one_and_update(
+            {**filt, "in_flight": None, "expires_at": {"$lt": now}},
+            {"$set": {"owner": owner, "expires_at": expires_at}},
+        ),
+        notify_on_error=False,
+        context="rebalance lock takeover",
+    )
+    if taken is not None:
+        return True, ""
+    document = await mongo_call(
+        lambda: collection.find_one(filt),
+        notify_on_error=False,
+        context="rebalance lock read",
+    )
+    return False, lock_block_reason(document, now) or "Another net trade is already in progress"
+
+
+async def mark_rebalance_in_flight(
+    base_asset: str,
+    quote_asset: str,
+    exchange: str,
+    owner: str,
+    client_order_id: str,
+    direction: RebalanceDirection,
+    qty: Decimal,
+) -> None:
+    """Record the order before Binance is called. A crash then blocks a second send."""
+    collection = _lock_collection()
+    result = await mongo_call(
+        lambda: collection.update_one(
+            {**_lock_filter(base_asset, quote_asset, exchange), "owner": owner, "in_flight": None},
+            {
+                "$set": {
+                    "in_flight": {
+                        "client_order_id": client_order_id,
+                        "direction": direction.value,
+                        "qty": str(qty),
+                        "started_at": datetime.now(tz=UTC),
+                    }
+                }
+            },
+        ),
+        notify_on_error=False,
+        context="rebalance lock in-flight",
+    )
+    if getattr(result, "modified_count", 0) != 1:
+        raise RuntimeError("Lost the rebalance lock before the order was sent")
+
+
+async def clear_rebalance_in_flight(
+    base_asset: str,
+    quote_asset: str,
+    exchange: str,
+    owner: str,
+) -> None:
+    collection = _lock_collection()
+    await mongo_call(
+        lambda: collection.update_one(
+            {**_lock_filter(base_asset, quote_asset, exchange), "owner": owner},
+            {"$set": {"in_flight": None}},
+        ),
+        notify_on_error=False,
+        context="rebalance lock clear",
+    )
+
+
+async def release_rebalance_pair(
+    base_asset: str,
+    quote_asset: str,
+    exchange: str,
+    owner: str,
+) -> None:
+    """Drop the claim when no order is in flight. An in-flight marker stays put."""
+    collection = _lock_collection()
+    now = datetime.now(tz=UTC)
+    await mongo_call(
+        lambda: collection.update_one(
+            {
+                **_lock_filter(base_asset, quote_asset, exchange),
+                "owner": owner,
+                "in_flight": None,
+            },
+            {"$set": {"owner": "", "expires_at": now}},
+        ),
+        notify_on_error=False,
+        context="rebalance lock release",
+    )
+
+
 async def execute_net_rebalance(
     exchange_adapter: BaseExchangeAdapter,
     base_asset: str,
     quote_asset: str,
+    client_order_id: str | None = None,
 ) -> RebalanceResult:
+    """Trade abs(sell − buy) for one pair when that net meets both minimums.
+
+    Claims the pair in Mongo first so two processes cannot send the same net.
+    The in-flight marker is written before the order. It is cleared when the
+    exchange rejects the size, and left in place if the order may have been sent.
     """
-    Calculate net position and execute a trade if thresholds are met.
-
-    This is the preferred way to execute rebalancing as it nets buy and sell
-    sides before executing, minimizing unnecessary trades.
-
-    Args:
-        exchange_adapter: Exchange adapter
-        base_asset: Base asset (e.g., 'HIVE')
-        quote_asset: Quote asset (e.g., 'BTC')
-
-    Returns:
-        RebalanceResult with execution details
-    """
-    net_position = await get_net_position(
-        exchange_adapter=exchange_adapter,
-        base_asset=base_asset,
-        quote_asset=quote_asset,
-    )
-
-    logger.debug(
-        f"{ICON} Net position: sell={net_position.sell_pending_qty} "
-        f"buy={net_position.buy_pending_qty} "
-        f"net={net_position.net_qty} {base_asset} "
-        f"direction={net_position.net_direction}"
-    )
-
-    if not net_position.can_execute:
-        if net_position.net_direction is not None:
-            await _log_magi_shadow(
-                base_asset=base_asset,
-                quote_asset=quote_asset,
-                direction=net_position.net_direction,
-                qty=net_position.abs_net_qty,
-                stage="below_minimum",
-                reason=net_position.reason,
-                min_qty=net_position.min_qty_threshold,
-                min_notional=net_position.min_notional_threshold,
-                transaction_id=None,
-                exchange=net_position.exchange,
-            )
+    owner = uuid4().hex
+    exchange = exchange_adapter.exchange_name
+    claimed, block_reason = await claim_rebalance_pair(base_asset, quote_asset, exchange, owner)
+    if not claimed:
         return RebalanceResult(
             executed=False,
-            reason=net_position.reason,
-            pending_qty=net_position.abs_net_qty,
-            pending_notional=abs(
-                net_position.sell_pending_notional - net_position.buy_pending_notional
-            ),
-        )
-
-    # At this point net_direction must be set (can_execute=True implies non-zero net)
-    if net_position.net_direction is None:
-        return RebalanceResult(
-            executed=False,
-            reason="No net direction (balanced position)",
+            reason=block_reason,
             pending_qty=Decimal(0),
             pending_notional=Decimal(0),
         )
 
-    net_direction = net_position.net_direction
-
-    # Execute the net trade
-    traded = False
+    sent = False
     try:
-        abs_net_qty = net_position.abs_net_qty
+        net_position = await get_net_position(
+            exchange_adapter=exchange_adapter,
+            base_asset=base_asset,
+            quote_asset=quote_asset,
+        )
+        logger.debug(
+            f"{ICON} Net position: sell={net_position.sell_pending_qty} "
+            f"buy={net_position.buy_pending_qty} "
+            f"net={net_position.net_qty} {base_asset} "
+            f"direction={net_position.net_direction}"
+        )
 
-        if net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE:
-            order_result = exchange_adapter.market_sell(
+        if not net_position.can_execute:
+            if net_position.net_direction is not None:
+                await _log_magi_shadow(
+                    base_asset=base_asset,
+                    quote_asset=quote_asset,
+                    direction=net_position.net_direction,
+                    qty=net_position.abs_net_qty,
+                    stage="below_minimum",
+                    reason=net_position.reason,
+                    min_qty=net_position.min_qty_threshold,
+                    min_notional=net_position.min_notional_threshold,
+                    transaction_id=client_order_id,
+                    exchange=net_position.exchange,
+                )
+            return RebalanceResult(
+                executed=False,
+                reason=net_position.reason,
+                pending_qty=net_position.abs_net_qty,
+                pending_notional=abs(
+                    net_position.sell_pending_notional - net_position.buy_pending_notional
+                ),
+            )
+
+        if net_position.net_direction is None:
+            return RebalanceResult(
+                executed=False,
+                reason="No net direction (balanced position)",
+                pending_qty=Decimal(0),
+                pending_notional=Decimal(0),
+            )
+
+        net_direction = net_position.net_direction
+        abs_net_qty = net_position.abs_net_qty
+        order_id = client_order_id or f"net-{owner[:12]}"
+        try:
+            await mark_rebalance_in_flight(
+                base_asset,
+                quote_asset,
+                exchange,
+                owner,
+                order_id,
+                net_direction,
+                abs_net_qty,
+            )
+        except RuntimeError as exc:
+            return RebalanceResult(
+                executed=False,
+                reason=str(exc),
+                pending_qty=abs_net_qty,
+            )
+
+        try:
+            if net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE:
+                order_result = exchange_adapter.market_sell(
+                    base_asset=base_asset,
+                    quote_asset=quote_asset,
+                    quantity=abs_net_qty,
+                    client_order_id=order_id,
+                )
+            else:
+                order_result = exchange_adapter.market_buy(
+                    base_asset=base_asset,
+                    quote_asset=quote_asset,
+                    quantity=abs_net_qty,
+                    client_order_id=order_id,
+                )
+        except ExchangeBelowMinimumError as exc:
+            await clear_rebalance_in_flight(base_asset, quote_asset, exchange, owner)
+            logger.warning(f"{ICON} Net rebalance below minimum: {exc}")
+            await _log_magi_shadow(
                 base_asset=base_asset,
                 quote_asset=quote_asset,
-                quantity=abs_net_qty,
+                direction=net_direction,
+                qty=abs_net_qty,
+                stage="binance_rejected",
+                reason=str(exc),
+                min_qty=net_position.min_qty_threshold,
+                min_notional=net_position.min_notional_threshold,
+                transaction_id=order_id,
+                exchange=exchange,
+                binance_error=str(exc),
             )
-        else:
-            order_result = exchange_adapter.market_buy(
+            return RebalanceResult(
+                executed=False,
+                reason=str(exc),
+                error=str(exc),
+                pending_qty=abs_net_qty,
+            )
+        except Exception as exc:
+            # The marker stays. A connection error can mean the order was sent.
+            if isinstance(exc, ExchangeConnectionError):
+                reason = "Exchange connection error"
+                logger.error(f"{ICON} Exchange connection error during net rebalance: {exc}")
+            else:
+                reason = "Unexpected error"
+                logger.error(
+                    f"{ICON} Unexpected error during net rebalance: {exc}",
+                    exc_info=True,
+                )
+            await _log_magi_shadow(
                 base_asset=base_asset,
                 quote_asset=quote_asset,
-                quantity=abs_net_qty,
+                direction=net_direction,
+                qty=abs_net_qty,
+                stage="binance_rejected",
+                reason=reason,
+                min_qty=net_position.min_qty_threshold,
+                min_notional=net_position.min_notional_threshold,
+                transaction_id=order_id,
+                exchange=exchange,
+                binance_error=str(exc),
             )
-        traded = True
+            return RebalanceResult(
+                executed=False,
+                reason=reason,
+                error=str(exc),
+                pending_qty=abs_net_qty,
+            )
+
+        sent = True
         await _log_magi_shadow(
             base_asset=base_asset,
             quote_asset=quote_asset,
@@ -1095,98 +1383,59 @@ async def execute_net_rebalance(
             reason=net_position.reason,
             min_qty=net_position.min_qty_threshold,
             min_notional=net_position.min_notional_threshold,
-            transaction_id=None,
-            exchange=exchange_adapter.exchange_name,
+            transaction_id=order_id,
+            exchange=exchange,
             binance_order=order_result,
         )
-
         logger.info(order_result.log_str, extra={"notification": True, **order_result.log_extra})
 
-        # Update both pending records to reflect the netting
-        await _update_pending_after_net_execution(
-            base_asset=base_asset,
-            quote_asset=quote_asset,
-            exchange=exchange_adapter.exchange_name,
-            executed_qty=order_result.executed_qty,
-            net_direction=net_direction,
-        )
+        try:
+            remainder = await _update_pending_after_net_execution(
+                base_asset=base_asset,
+                quote_asset=quote_asset,
+                exchange=exchange,
+                executed_qty=order_result.executed_qty,
+                net_direction=net_direction,
+            )
+        except Exception as exc:
+            logger.error(
+                f"{ICON} Net order was sent but the pending rows were not updated: {exc}",
+                exc_info=True,
+            )
+            return RebalanceResult(
+                executed=True,
+                reason="Net order was sent but the pending rows were not updated",
+                error="pending_update_failed",
+                pending_qty=abs_net_qty,
+                order_result=order_result,
+            )
 
+        await clear_rebalance_in_flight(base_asset, quote_asset, exchange, owner)
+        sent = False
         result = RebalanceResult(
             executed=True,
-            reason=f"Net rebalance executed: {net_direction.value} {order_result.executed_qty} {base_asset}",
-            pending_qty=Decimal(0),
+            reason=(
+                f"Net rebalance executed: {net_direction.value} "
+                f"{order_result.executed_qty} {base_asset}"
+            ),
+            pending_qty=remainder,
             pending_notional=Decimal(0),
             order_result=order_result,
         )
-        await result.save()
+        try:
+            await result.save()
+        except Exception as exc:
+            logger.error(f"{ICON} Net order was sent but the result was not saved: {exc}")
         return result
-
-    except ExchangeBelowMinimumError as e:
-        logger.warning(f"{ICON} Net rebalance below minimum: {e}")
-        if not traded:
-            await _log_magi_shadow(
-                base_asset=base_asset,
-                quote_asset=quote_asset,
-                direction=net_direction,
-                qty=net_position.abs_net_qty,
-                stage="binance_rejected",
-                reason=str(e),
-                min_qty=net_position.min_qty_threshold,
-                min_notional=net_position.min_notional_threshold,
-                transaction_id=None,
-                exchange=exchange_adapter.exchange_name,
-                binance_error=str(e),
-            )
-        return RebalanceResult(
-            executed=False,
-            reason=str(e),
-            error=str(e),
-            pending_qty=net_position.abs_net_qty,
-        )
-    except ExchangeConnectionError as e:
-        logger.error(f"{ICON} Exchange connection error during net rebalance: {e}")
-        if not traded:
-            await _log_magi_shadow(
-                base_asset=base_asset,
-                quote_asset=quote_asset,
-                direction=net_direction,
-                qty=net_position.abs_net_qty,
-                stage="binance_rejected",
-                reason="Exchange connection error",
-                min_qty=net_position.min_qty_threshold,
-                min_notional=net_position.min_notional_threshold,
-                transaction_id=None,
-                exchange=exchange_adapter.exchange_name,
-                binance_error=str(e),
-            )
-        return RebalanceResult(
-            executed=False,
-            reason="Exchange connection error",
-            error=str(e),
-            pending_qty=net_position.abs_net_qty,
-        )
-    except Exception as e:
-        logger.error(f"{ICON} Unexpected error during net rebalance: {e}", exc_info=True)
-        if not traded:
-            await _log_magi_shadow(
-                base_asset=base_asset,
-                quote_asset=quote_asset,
-                direction=net_direction,
-                qty=net_position.abs_net_qty,
-                stage="binance_rejected",
-                reason="Unexpected error",
-                min_qty=net_position.min_qty_threshold,
-                min_notional=net_position.min_notional_threshold,
-                transaction_id=None,
-                exchange=exchange_adapter.exchange_name,
-                binance_error=str(e),
-            )
-        return RebalanceResult(
-            executed=False,
-            reason="Unexpected error",
-            error=str(e),
-            pending_qty=net_position.abs_net_qty,
-        )
+    finally:
+        if not sent:
+            try:
+                await release_rebalance_pair(base_asset, quote_asset, exchange, owner)
+            except Exception as exc:
+                logger.warning(
+                    f"{ICON} Could not release rebalance lock: {exc}",
+                    extra={"notification": False},
+                )
 
 
 async def _update_pending_after_net_execution(
@@ -1195,7 +1444,7 @@ async def _update_pending_after_net_execution(
     exchange: str,
     executed_qty: Decimal,
     net_direction: RebalanceDirection,
-) -> None:
+) -> Decimal:
     """
     Update both pending records after a net execution.
 
@@ -1251,3 +1500,7 @@ async def _update_pending_after_net_execution(
 
     await sell_pending.save()
     await buy_pending.save()
+    traded_side = (
+        sell_pending if net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE else buy_pending
+    )
+    return traded_side.pending_qty

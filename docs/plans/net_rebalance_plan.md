@@ -3,10 +3,16 @@
 | Field | Value |
 |---|---|
 | **Date** | 2026-11-19 |
-| **Status** | Advice |
+| **Status** | HIVE/BTC live path wired on `feat/net-rebalance`. Not merged. |
 | **Primary code** | `src/v4vapp_backend_v2/conversion/exchange_rebalance.py`, `src/v4vapp_backend_v2/conversion/exchange_process.py` |
 
-Netting is already written and tested. The live path never calls it. Each new customer order is added to one side, and that side trades alone once it clears 50 HIVE (or 0.5 DASH) and the sats minimum.
+## Status (2026-12-06)
+
+HIVE/BTC customer orders on Binance net on the live path. `rebalance_queue_task` passes `net=True` for that pair only. While `hold_trades` is on, the automatic path still saves the pending row and does not send. The admin Pending Rebalances card can send one confirmed net order during the halt. That button does not run on page load.
+
+DASH/BTC still trades each side on its own. Magi is comparison-only and does not receive rebalance orders. Both need a fresh check before they are used for live rebalancing. `binance_monitor` testnet target buys stay on the single-side path and must not pass `net=True`.
+
+The sections below are the original advice. The live HIVE/BTC path now follows them.
 
 ## The rule
 

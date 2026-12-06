@@ -2,6 +2,7 @@ import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Protocol
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from v4vapp_backend_v2.accounting.ledger_account_classes import AssetAccount, ExpenseAccount
@@ -13,9 +14,14 @@ from v4vapp_backend_v2.conversion.exchange_protocol import (
     get_exchange_adapter,
 )
 from v4vapp_backend_v2.conversion.exchange_rebalance import (
+    ICON,
+    UNNETTED_PAIR_NOTE,
     RebalanceDirection,
     RebalanceResult,
     add_pending_rebalance,
+    customer_hive_btc,
+    execute_net_rebalance,
+    get_net_position,
 )
 from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConv, CryptoConversion
 from v4vapp_backend_v2.helpers.crypto_prices import AllQuotes, QuoteResponse
@@ -64,6 +70,11 @@ async def rebalance_queue_task(
             return
 
         hold = provider_config.active_network.hold_trades
+        # HIVE/BTC customer orders on Binance net buy against sell.
+        # DASH/BTC still trades each side on its own. Magi is comparison-only
+        # and must not receive these orders. Revisit both before either is
+        # used for live rebalancing.
+        net = customer_hive_btc(base_asset, quote_asset) and provider_name == "binance"
 
         logger.info(
             f"Queuing rebalance task with delay: {direction.value} {currency} "
@@ -79,6 +90,7 @@ async def rebalance_queue_task(
             qty=hive_qty,
             transaction_id=str(tracked_op.short_id),
             hold=hold,
+            net=net,
         )
         logger.info(
             f"{tracked_op.short_id} {rebalance_result.log_str}",
@@ -120,6 +132,122 @@ async def rebalance_queue_task(
             f"Unexpected rebalance queuing failed: {e}",
             extra={"error": str(e), "group_id": tracked_op.group_id},
         )
+
+
+class ManualNetRefusal(Exception):
+    """The operator net trade was refused before or instead of a fill."""
+
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+class _ManualNetOp:
+    """Ledger tag for a net order the operator sent by hand."""
+
+    def __init__(self, order_id: str):
+        self.short_id = order_id
+        self.group_id = order_id
+        self.cust_id = "treasury"
+        self.log_extra = {"manual_net": True}
+
+
+def automatic_trading_state() -> str:
+    """held, open, no_trade, or unknown when config has not been loaded."""
+    instance = getattr(InternalConfig, "_instance", None)
+    if instance is None:
+        return "unknown"
+    try:
+        provider = instance.config.exchange_config.get_provider()
+        network = provider.active_network
+    except Exception:
+        return "unknown"
+    if getattr(network, "no_trade", False):
+        return "no_trade"
+    if getattr(network, "hold_trades", False):
+        return "held"
+    return "open"
+
+
+async def execute_manual_net_trade(
+    *,
+    base_asset: str,
+    quote_asset: str,
+    exchange: str,
+    confirm_qty: Decimal,
+) -> RebalanceResult:
+    """Send one HIVE/BTC net order. Allowed while hold_trades is on.
+
+    ``no_trade`` still refuses. The confirmed quantity has to match the net
+    read just before the order, so a stale page cannot send the old amount.
+    """
+    if not customer_hive_btc(base_asset, quote_asset):
+        raise ManualNetRefusal(400, UNNETTED_PAIR_NOTE)
+    if confirm_qty <= Decimal(0):
+        raise ManualNetRefusal(400, "Net quantity must be greater than zero.")
+
+    trading = automatic_trading_state()
+    if trading == "no_trade":
+        raise ManualNetRefusal(400, "Trading is disabled (no_trade). No net order was sent.")
+
+    exchange_adapter = get_exchange_adapter()
+    if exchange_adapter.exchange_name != exchange:
+        raise ManualNetRefusal(
+            400,
+            f"This row is on {exchange}, but the live adapter is {exchange_adapter.exchange_name}.",
+        )
+
+    net_position = await get_net_position(
+        exchange_adapter=exchange_adapter,
+        base_asset=base_asset,
+        quote_asset=quote_asset,
+    )
+    if confirm_qty != net_position.abs_net_qty:
+        raise ManualNetRefusal(
+            409,
+            "The net quantity changed. Reload and confirm the new amount.",
+        )
+    if not net_position.can_execute or net_position.net_direction is None:
+        raise ManualNetRefusal(400, net_position.reason or "Net is below the exchange minimum.")
+
+    client_order_id = "net" + uuid4().hex[:16]
+    logger.warning(
+        f"{ICON} Manual net {net_position.net_direction.value} {confirm_qty} "
+        f"{base_asset}/{quote_asset} while automatic trading is {trading}",
+        extra={
+            "notification": True,
+            "manual_net": True,
+            "automatic_trading": trading,
+            "base_asset": base_asset,
+            "quote_asset": quote_asset,
+            "qty": str(confirm_qty),
+            "client_order_id": client_order_id,
+            "direction": net_position.net_direction.value,
+        },
+    )
+    result = await execute_net_rebalance(
+        exchange_adapter=exchange_adapter,
+        base_asset=base_asset,
+        quote_asset=quote_asset,
+        client_order_id=client_order_id,
+    )
+    if not result.executed:
+        status = 409 if result.reason.startswith(("Another net trade", "A net order")) else 400
+        raise ManualNetRefusal(status, result.reason or "Net order was not sent.")
+
+    if result.order_result is not None and not result.order_result.client_order_id:
+        result.order_result.client_order_id = client_order_id
+    tracked_op = _ManualNetOp(client_order_id)
+    try:
+        await exchange_accounting(result, tracked_op=tracked_op)
+    except Exception as exc:
+        logger.error(
+            f"{ICON} Manual net filled but accounting failed: {exc}",
+            extra={"notification": True, "manual_net": True, "client_order_id": client_order_id},
+        )
+        result.error = "accounting_error"
+    return result
 
 
 def _order_base_asset(order_result: ExchangeOrderResult) -> str:

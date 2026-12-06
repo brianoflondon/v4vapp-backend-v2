@@ -246,3 +246,39 @@ async def test_rebalance_queue_task_passes_dash_pair(monkeypatch):
     assert captured["qty"] == Decimal("1.25")
     assert captured["direction"] is RebalanceDirection.SELL_BASE_FOR_QUOTE
     assert captured["hold"] is False
+    assert captured["net"] is False
+
+
+@pytest.mark.asyncio
+async def test_rebalance_queue_task_nets_hive_btc(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from v4vapp_backend_v2.conversion.exchange_process import rebalance_queue_task
+    from v4vapp_backend_v2.conversion.exchange_rebalance import RebalanceDirection
+
+    captured: dict = {}
+
+    async def fake_pending(**kwargs):
+        captured.update(kwargs)
+        return RebalanceResult(executed=False, reason="below min")
+
+    monkeypatch.setattr("v4vapp_backend_v2.conversion.exchange_process.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.add_pending_rebalance",
+        fake_pending,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.get_exchange_adapter",
+        lambda: object(),
+    )
+    tracked = MagicMock(short_id="inv1", cust_id="server", group_id="inv1", log_extra={})
+    await rebalance_queue_task(
+        direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+        currency=Currency.HIVE,
+        hive_qty=Decimal(60),
+        tracked_op=tracked,
+        base_asset="HIVE",
+        quote_asset="BTC",
+    )
+    assert captured["net"] is True
+    assert captured["hold"] is False

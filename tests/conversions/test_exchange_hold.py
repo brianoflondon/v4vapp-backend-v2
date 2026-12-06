@@ -119,10 +119,12 @@ class _RecordingAdapter(_RefuseTradeAdapter):
     def __init__(self):
         super().__init__()
         self.sold: list[Decimal] = []
+        self.client_order_ids: list[str | None] = []
 
     def market_sell(self, base_asset, quote_asset, quantity, client_order_id=None):
         self.sell_calls += 1
         self.sold.append(quantity)
+        self.client_order_ids.append(client_order_id)
         return _filled_order("SELL", quantity)
 
 
@@ -257,6 +259,7 @@ async def test_hold_false_still_reaches_market_sell(monkeypatch, caplog):
         "v4vapp_backend_v2.conversion.exchange_rebalance.log_magi_rebalance_shadow",
         noop_magi,
     )
+    _patch_rebalance_locks(monkeypatch)
 
     await rebalance_queue_task(
         direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
@@ -267,6 +270,7 @@ async def test_hold_false_still_reaches_market_sell(monkeypatch, caplog):
 
     assert seen_hold == [False]
     assert adapter.sell_calls == 1
+    assert adapter.client_order_ids == ["tx-live"]
     assert adapter.sold == [Decimal(100)]
     assert adapter.buy_calls == 0
     accounting.assert_awaited_once()
@@ -313,6 +317,7 @@ async def test_magi_default_ignores_binance_hold(monkeypatch):
     )
 
     assert captured["hold"] is False
+    assert captured["net"] is False
 
 
 @pytest.mark.asyncio
@@ -342,6 +347,31 @@ async def test_no_trade_returns_without_pending(monkeypatch):
     )
 
     assert called is False
+
+
+def _patch_rebalance_locks(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def claim(*args, **kwargs):
+        return True, ""
+
+    async def noop(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_rebalance.claim_rebalance_pair",
+        claim,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_rebalance.mark_rebalance_in_flight",
+        noop,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_rebalance.clear_rebalance_in_flight",
+        noop,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_rebalance.release_rebalance_pair",
+        noop,
+    )
 
 
 def test_hold_trades_defaults_false():

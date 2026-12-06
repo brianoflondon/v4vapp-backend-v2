@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from v4vapp_backend_v2.accounting.account_balances import one_account_balance
 from v4vapp_backend_v2.accounting.ledger_account_classes import AssetAccount
@@ -33,13 +34,22 @@ from v4vapp_backend_v2.accounting.sanity_checks import (
 from v4vapp_backend_v2.accounting.trading_pnl import generate_trading_pnl_report
 from v4vapp_backend_v2.admin.routers.transaction_reports import load_recent_report_cards
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
+from v4vapp_backend_v2.conversion.exchange_process import (
+    ManualNetRefusal,
+    automatic_trading_state,
+    execute_manual_net_trade,
+)
 from v4vapp_backend_v2.conversion.exchange_protocol import (
     ExchangeConnectionError,
     format_base_asset,
     format_quote_asset,
     get_exchange_adapter,
 )
-from v4vapp_backend_v2.conversion.exchange_rebalance import PendingRebalance
+from v4vapp_backend_v2.conversion.exchange_rebalance import (
+    UNNETTED_PAIR_NOTE,
+    PendingRebalance,
+    customer_hive_btc,
+)
 from v4vapp_backend_v2.dash.amounts import DUFFS_PER_DASH
 from v4vapp_backend_v2.dash.settings import dash_connection
 from v4vapp_backend_v2.database.db_tools import convert_decimal128_to_decimal
@@ -808,14 +818,81 @@ def _merged_side(records: list[PendingRebalance]) -> PendingRebalance | None:
     )
 
 
+def _net_preview(
+    buy_record: PendingRebalance | None,
+    sell_record: PendingRebalance | None,
+    base_asset: str,
+    quote_asset: str,
+) -> dict[str, Any]:
+    """Preview of abs(sell − buy). The button uses this; the server rechecks it."""
+    sell_qty = sell_record.pending_qty if sell_record is not None else Decimal(0)
+    buy_qty = buy_record.pending_qty if buy_record is not None else Decimal(0)
+    net_qty = sell_qty - buy_qty
+    abs_net = abs(net_qty)
+    wired = customer_hive_btc(base_asset, quote_asset)
+    min_qty = Decimal(0)
+    min_notional = Decimal(0)
+    for record in (buy_record, sell_record):
+        if record is None:
+            continue
+        min_qty = max(min_qty, record.min_qty_threshold)
+        min_notional = max(min_notional, record.min_notional_threshold)
+
+    heavier = sell_record if sell_qty >= buy_qty else buy_record
+    if heavier is not None and heavier.pending_qty > 0:
+        price = heavier.pending_quote_value / heavier.pending_qty
+        net_notional = abs_net * price
+    else:
+        net_notional = Decimal(0)
+
+    if net_qty > 0:
+        direction = "sell"
+    elif net_qty < 0:
+        direction = "buy"
+    else:
+        direction = None
+
+    if not wired:
+        reason = UNNETTED_PAIR_NOTE
+        can_execute = False
+    elif direction is None:
+        reason = "Balanced: no net position to execute"
+        can_execute = False
+    elif min_qty <= 0:
+        reason = "Stored minimums are missing. Reload after the exchange minimum is known."
+        can_execute = False
+    elif abs_net < min_qty:
+        reason = f"Net qty {abs_net} below minimum {min_qty}"
+        can_execute = False
+    elif min_notional > 0 and net_notional < min_notional:
+        reason = f"Net notional below minimum {min_notional}"
+        can_execute = False
+    else:
+        reason = f"Ready to {direction} {abs_net} {base_asset}"
+        can_execute = True
+
+    return {
+        "wired": wired,
+        "direction": direction,
+        "net_qty": str(abs_net),
+        "net_qty_fmt": format_base_asset(abs_net, base_asset),
+        "min_qty_fmt": format_base_asset(min_qty, base_asset) if min_qty > 0 else "—",
+        "can_execute": can_execute,
+        "reason": reason,
+        "note": None if wired else UNNETTED_PAIR_NOTE,
+    }
+
+
 def summarize_pending_rebalances(
     records: list[PendingRebalance],
     order_details: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Group pending rebalances into buy and sell sums with progress to the next order.
+    """Group pending rebalances into buy and sell sums, plus a HIVE/BTC net preview.
 
-    A side executes on its own once its quantity and notional both reach the
-    minimums stored on the pending record.
+    Per-side progress is unchanged. A side's own quantity and notional are
+    compared with the minimums stored on that side. The net preview is separate:
+    HIVE/BTC trades abs(sell − buy), and only from a confirmed manual order
+    while trading is held. DASH stays on its own sides.
     """
     grouped: dict[tuple[str, str, str], dict[str, list[PendingRebalance]]] = {}
     for record in records:
@@ -846,6 +923,7 @@ def summarize_pending_rebalances(
             "symbol": f"{base_asset}/{quote_asset}",
             "buy": buy,
             "sell": sell,
+            "net": _net_preview(buy_record, sell_record, base_asset, quote_asset),
         }
         pairs.append(pair)
         for side in (buy, sell):
@@ -941,7 +1019,64 @@ async def dashboard_pending_rebalances() -> JSONResponse:
     except Exception as e:
         logger.warning(f"Rebalance order lookup failed: {e}", extra={"notification": False})
         order_details = {}
-    return JSONResponse(summarize_pending_rebalances(records, order_details))
+    summary = summarize_pending_rebalances(records, order_details)
+    summary["automatic_trading"] = automatic_trading_state()
+    return JSONResponse(summary)
+
+
+class NetTradeBody(BaseModel):
+    base_asset: str
+    quote_asset: str
+    exchange: str
+    confirm_qty: str
+
+
+@router.post("/pending-rebalances/net-trade")
+async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
+    """Send one confirmed HIVE/BTC net order. This does not run on page load.
+
+    Allowed while hold_trades is on. Refused for no_trade, for any pair other
+    than HIVE/BTC, and when confirm_qty no longer matches the net.
+    """
+    try:
+        confirm_qty = Decimal(body.confirm_qty)
+    except Exception:
+        return JSONResponse(
+            {"ok": False, "detail": "confirm_qty is not a number"},
+            status_code=400,
+        )
+    try:
+        result = await execute_manual_net_trade(
+            base_asset=body.base_asset,
+            quote_asset=body.quote_asset,
+            exchange=body.exchange,
+            confirm_qty=confirm_qty,
+        )
+    except ManualNetRefusal as exc:
+        return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
+    except Exception as exc:
+        logger.warning(
+            f"Manual net trade failed: {exc}",
+            extra={"notification": False},
+        )
+        return JSONResponse(
+            {"ok": False, "detail": "Net order was not sent."},
+            status_code=500,
+        )
+
+    order = result.order_result
+    return JSONResponse(
+        {
+            "ok": True,
+            "executed": True,
+            "reason": result.reason,
+            "pending_qty": str(result.pending_qty),
+            "order_id": order.order_id if order is not None else None,
+            "side": order.side if order is not None else None,
+            "executed_qty": str(order.executed_qty) if order is not None else None,
+            "accounting_error": result.error,
+        }
+    )
 
 
 _RECENT_REPORT_FIELDS = (
