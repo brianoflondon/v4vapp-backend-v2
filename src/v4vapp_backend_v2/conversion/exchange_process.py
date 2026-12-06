@@ -2,6 +2,7 @@ import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from v4vapp_backend_v2.accounting.ledger_account_classes import AssetAccount, ExpenseAccount
 from v4vapp_backend_v2.accounting.ledger_entry_class import LedgerEntry
@@ -62,6 +63,8 @@ async def rebalance_queue_task(
             )
             return
 
+        hold = provider_config.active_network.hold_trades
+
         logger.info(
             f"Queuing rebalance task with delay: {direction.value} {currency} "
             f"{hive_qty} {base_asset} for tracked operation {tracked_op.short_id}",
@@ -75,6 +78,7 @@ async def rebalance_queue_task(
             direction=direction,
             qty=hive_qty,
             transaction_id=str(tracked_op.short_id),
+            hold=hold,
         )
         logger.info(
             f"{tracked_op.short_id} {rebalance_result.log_str}",
@@ -86,6 +90,23 @@ async def rebalance_queue_task(
                 **tracked_op.log_extra,
             },
         )
+        if hold:
+            logger.warning(
+                f"{tracked_op.short_id} HELD {direction.value} {hive_qty} {base_asset} "
+                f"cust_id={tracked_op.cust_id} group_id={tracked_op.group_id}",
+                extra={
+                    "notification": True,
+                    "held": True,
+                    "short_id": tracked_op.short_id,
+                    "direction": direction.value,
+                    "qty": str(hive_qty),
+                    "base_asset": base_asset,
+                    "cust_id": tracked_op.cust_id,
+                    "group_id": tracked_op.group_id,
+                    "attempt_time_il": datetime.now(ZoneInfo("Asia/Jerusalem")).isoformat(),
+                    **tracked_op.log_extra,
+                },
+            )
 
         if rebalance_result.error:
             return

@@ -553,6 +553,7 @@ async def add_pending_rebalance(
     direction: RebalanceDirection,
     qty: Decimal,
     transaction_id: str,
+    hold: bool = False,
 ) -> RebalanceResult:
     """
     Add a pending amount and attempt to execute if threshold is met.
@@ -563,6 +564,8 @@ async def add_pending_rebalance(
     3. Adds the new pending amount
     4. Checks if threshold is met and executes if so
 
+    When ``hold`` is True the amount is saved and no order is sent.
+
     Args:
         exchange_adapter: Exchange adapter implementing ExchangeProtocol
         base_asset: Base asset (e.g., 'HIVE')
@@ -570,6 +573,7 @@ async def add_pending_rebalance(
         direction: Trade direction (SELL_BASE_FOR_QUOTE or BUY_BASE_WITH_QUOTE)
         qty: Quantity of base asset to add
         transaction_id: Transaction ID for audit trail
+        hold: When True, keep the amount pending and do not trade
 
     Returns:
         RebalanceResult with execution details
@@ -608,6 +612,15 @@ async def add_pending_rebalance(
         # Add the pending amount
         pending.add_pending(qty=qty, quote_value=quote_value, transaction_id=transaction_id)
         logger.debug(pending.log_str, extra={"notification": True, **pending.log_extra})
+
+        if hold:
+            await pending.save()
+            return RebalanceResult(
+                executed=False,
+                reason="HELD: trading paused (hold_trades), nothing executed",
+                pending_qty=pending.pending_qty,
+                pending_notional=pending.pending_quote_value,
+            )
 
         # Check if we can execute
         can_execute, reason = pending.can_execute()
