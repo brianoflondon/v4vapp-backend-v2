@@ -7,7 +7,10 @@ instead of market orders. The Convert API provides:
   - Potentially lower minimums than spot market orders
   - Fees hidden in the conversion rate (treated as zero explicit fees)
 
-NOTE: The Convert API does NOT support testnet. All operations are live.
+NOTE: The Convert API is mainnet-only. When this adapter is constructed with
+testnet=True it keeps the Convert call path (same name, minimum floors, and
+order result) but places the order on the testnet spot book, which still
+lists HIVE/BTC. It does not call Convert and does not use mainnet keys.
 """
 
 import time
@@ -175,8 +178,9 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
     simpler, potentially lower-minimum swaps. Fees are embedded in the
     conversion rate and treated as zero explicit fees.
 
-    NOTE: The Convert API does NOT support testnet. The testnet parameter
-    is accepted for interface compatibility but will log a warning if True.
+    NOTE: Convert itself is mainnet-only. ``testnet=True`` still uses this
+    adapter, and ``market_sell`` / ``market_buy`` place the order on the
+    testnet spot book instead of calling Convert.
     """
 
     # How long to wait for order to reach SUCCESS status (seconds)
@@ -187,12 +191,50 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
     VALID_TIME_OPTIONS: ClassVar[list[str]] = ["10s", "30s", "1m", "2m"]
 
     def __init__(self, testnet: bool = False):
-        # Convert API does not support testnet - always use mainnet
+        super().__init__(testnet=testnet)
         if testnet:
-            logger.warning(
-                "Binance Convert API does not support testnet. Using mainnet credentials instead."
+            logger.info(
+                "Binance testnet is using the Convert adapter. Orders go to the "
+                "testnet spot book, not the Convert API.",
+                extra={"notification": False, "binance_testnet_spot": True},
             )
-        super().__init__(testnet=False)
+
+    def _refuse_convert_on_testnet(self) -> None:
+        """Convert endpoints are mainnet-only. Testnet must not reach them."""
+        if self.testnet:
+            raise ExchangeConnectionError(
+                "Binance Convert is mainnet-only. Testnet orders go through the spot book."
+            )
+
+    def _spot_backend(self):
+        """Spot adapter used only to execute a testnet order."""
+        from v4vapp_backend_v2.conversion.binance_adapter import BinanceAdapter
+
+        return BinanceAdapter(testnet=True)
+
+    def _execute_on_testnet_spot(
+        self,
+        side: str,
+        base_asset: str,
+        quote_asset: str,
+        quantity: Decimal,
+        client_order_id: str | None,
+    ) -> ExchangeOrderResult:
+        """Place the Convert-shaped order on the testnet spot book.
+
+        The returned ``exchange`` stays ``binance_convert`` so pending rows,
+        the net check, and the ledger sub match production.
+        """
+        logger.info(
+            f"Binance testnet spot {side} {quantity} {base_asset}/{quote_asset}",
+            extra={"notification": False, "binance_testnet_spot": True, "side": side},
+        )
+        spot = self._spot_backend()
+        if side == "SELL":
+            result = spot.market_sell(base_asset, quote_asset, quantity, client_order_id)
+        else:
+            result = spot.market_buy(base_asset, quote_asset, quantity, client_order_id)
+        return result.model_copy(update={"exchange": self.exchange_name})
 
     @property
     def exchange_name(self) -> str:
@@ -214,8 +256,9 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         """
         Get a Binance Spot client for Convert API calls.
 
-        Always uses mainnet since Convert API doesn't support testnet.
+        Mainnet only. Testnet orders never build a Convert client.
         """
+        self._refuse_convert_on_testnet()
         return get_client(testnet=False)
 
     @classmethod
@@ -254,6 +297,8 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             ExchangeMinimums with min_qty and min_notional from the Convert API
         """
+        if self.testnet:
+            return self._testnet_minimums(base_asset, quote_asset)
         try:
             client = self._get_client()
             pairs = client.list_all_convert_pairs(fromAsset=base_asset, toAsset=quote_asset)
@@ -304,6 +349,19 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         except RequestException as e:
             raise ExchangeConnectionError(f"Failed to get Convert pair info: {e}")
 
+    def _testnet_minimums(self, base_asset: str, quote_asset: str) -> ExchangeMinimums:
+        """Spot-book minima, with the same base-asset floor production uses."""
+        minimums = self._spot_backend().get_min_order_requirements(base_asset, quote_asset)
+        override = self.MIN_BASE_ASSET_OVERRIDE.get(base_asset.upper(), Decimal(0))
+        min_qty = minimums.min_qty
+        if override and min_qty < override:
+            min_qty = override
+        return ExchangeMinimums(
+            min_qty=min_qty,
+            min_notional=minimums.min_notional,
+            step_size=minimums.step_size,
+        )
+
     def get_balance(self, asset: str) -> Decimal:
         """
         Get available balance from Binance.
@@ -315,7 +373,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             Available balance as Decimal
         """
         try:
-            balances = get_balances([asset], testnet=False)
+            balances = get_balances([asset], testnet=self.testnet)
             return Decimal(str(balances.get(asset, 0)))
         except BinanceErrorBadConnection as e:
             raise ExchangeConnectionError(f"Failed to get Binance balance: {e}")
@@ -332,7 +390,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             Includes a 'SATS' key if 'BTC' is requested.
         """
         try:
-            raw = get_balances(assets, testnet=False)
+            raw = get_balances(assets, testnet=self.testnet)
             result = {k: Decimal(str(v)) for k, v in raw.items()}
             return result
         except BinanceErrorBadConnection as e:
@@ -354,7 +412,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         """
         symbol = self.build_symbol(base_asset, quote_asset)
         try:
-            return get_mid_price(symbol, testnet=False)
+            return get_mid_price(symbol, testnet=self.testnet)
         except BinanceErrorBadConnection as e:
             raise ExchangeConnectionError(f"Failed to get Binance price: {e}")
 
@@ -369,6 +427,8 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
     ) -> ConvertQuoteResult:
         """
         Request a conversion quote from Binance.
+
+        Refused on testnet. Testnet orders use ``market_sell`` / ``market_buy``.
 
         You must specify either from_amount or to_amount (not both).
 
@@ -388,6 +448,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             ExchangeBelowMinimumError: If the amount is too low
             ValueError: If neither from_amount nor to_amount is specified
         """
+        self._refuse_convert_on_testnet()
         if from_amount is None and to_amount is None:
             raise ValueError("Either from_amount or to_amount must be specified")
 
@@ -725,6 +786,10 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             ExchangeOrderResult with execution details
         """
+        if self.testnet:
+            return self._execute_on_testnet_spot(
+                "SELL", base_asset, quote_asset, quantity, client_order_id
+            )
         return self._execute_swap(
             from_asset=base_asset,
             to_asset=quote_asset,
@@ -760,6 +825,10 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             ExchangeOrderResult with execution details
         """
+        if self.testnet:
+            return self._execute_on_testnet_spot(
+                "BUY", base_asset, quote_asset, quantity, client_order_id
+            )
         # For a buy, we want to receive `quantity` of base_asset
         # So we request a quote: from=quote_asset, to=base_asset, toAmount=quantity
         quote = self.send_quote_request(

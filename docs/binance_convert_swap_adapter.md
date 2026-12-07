@@ -158,17 +158,13 @@ Both adapters build a `QuoteResponse` (trade_quote) reflecting the actual execut
 
 ---
 
-## Testnet Limitation
+## Testnet
 
-The Binance Convert API does **not** have a testnet/sandbox environment. The `BinanceSwapAdapter` constructor accepts `testnet=True` for interface compatibility but forces `testnet=False` internally and logs a warning:
+The Convert API is mainnet-only. When Binance `exchange_mode` is `testnet`, `get_exchange_adapter` still returns `BinanceSwapAdapter`. `market_sell` and `market_buy` then place the order on the testnet spot book (`HIVEBTC`), which still exists. The result keeps `exchange="binance_convert"` so pending rows, the net check, and the ledger sub match production.
 
-```python
-adapter = BinanceSwapAdapter(testnet=True)
-# WARNING: Binance Convert API does not support testnet.
-# Using mainnet credentials instead.
-```
+Testnet does not call `send_quote_request`, `accept_quote`, or any other Convert endpoint, and it does not use mainnet keys. Minimums come from the spot symbol, then the same HIVE 50 / DASH 0.5 floor is applied. A higher spot minimum is kept. Balances and prices are read from testnet. HIVE quantities are whole numbers on the spot book.
 
-All API calls go to the live Binance endpoint using mainnet credentials from config.
+The spot fill is kept, including its fee. Testnet often reports a zero commission, and the spot adapter then estimates 0.0075% of the base quantity. A fee above zero books an `EXCHANGE_FEES` line. Production Convert reports a zero fee because the cost is in the rate. `scripts/test_binance_swap.py` still constructs the adapter with `testnet=False` and trades on mainnet.
 
 ---
 

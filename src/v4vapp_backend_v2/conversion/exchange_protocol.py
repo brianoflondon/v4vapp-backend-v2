@@ -411,16 +411,13 @@ def get_exchange_adapter(provider_name: str | None = None) -> BaseExchangeAdapte
     provider = exchange_config.get_provider(provider_name)
     testnet = provider.use_testnet
 
-    # Return the appropriate adapter
-    if provider_name == "binance" and not testnet:
+    # Binance always uses the Convert adapter. On testnet that adapter places
+    # the order on the spot book, which still lists HIVE/BTC. Convert itself
+    # is mainnet-only and is not called.
+    if provider_name == "binance":
         from v4vapp_backend_v2.conversion.binance_swap_adapter import BinanceSwapAdapter
 
         return BinanceSwapAdapter(testnet=testnet)
-
-    elif provider_name == "binance" and testnet:
-        from v4vapp_backend_v2.conversion.binance_adapter import BinanceAdapter
-
-        return BinanceAdapter(testnet=testnet)
 
     elif provider_name == "magi":
         from v4vapp_backend_v2.conversion.magi_adapter import MagiAdapter

@@ -4,11 +4,10 @@ Binance exchange adapter implementing the ExchangeProtocol.
 This adapter wraps the binance_extras functions to provide a standardized
 interface for the rebalancing system.
 
-2026-02-13 - Binance removed  BTC/HIVE pair so this adapter is depreciated in favor of
-BinanceSwapAdapter which uses the new swap endpoints and supports the new swap pairs.
-The old BinanceAdapter code is left here for reference and potential future use if needed.
-
-BinanceSwapAdapter cannot be used on Testnet however.
+2026-02-13 - Binance removed the HIVE/BTC spot pair on mainnet. Production
+rebalances use BinanceSwapAdapter and the Convert API. The spot book still
+lists HIVE/BTC on testnet, so the swap adapter calls this adapter to place
+those testnet orders. Do not select this adapter directly for production.
 
 """
 
@@ -436,10 +435,6 @@ class BinanceAdapter(BaseExchangeAdapter):
         Returns:
             ExchangeOrderResult with execution details
         """
-        # February 2026 - Binance testnet no longer supports trading, so we raise an error if market_sell is called in testnet mode.
-        if self.testnet:
-            raise ExchangeConnectionError("Binance testnet does not support trading.")
-
         symbol = self.build_symbol(base_asset, quote_asset)
         # Round quantity to asset-specific decimal places
         rounded_qty = self.round_quantity(base_asset, quantity)
