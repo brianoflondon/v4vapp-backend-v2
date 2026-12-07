@@ -483,6 +483,25 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         "DASH": Decimal("0.5"),
     }
 
+    def _base_qty_floor(self, asset: str) -> Decimal:
+        """Base quantity required before a trade, from the active Binance network.
+
+        ``min_base_qty`` on that network replaces the built-in floor for each
+        asset it names. A missing config keeps HIVE at 50 and DASH at 0.5.
+        """
+        floors = {
+            key.upper(): Decimal(value) for key, value in self.MIN_BASE_ASSET_OVERRIDE.items()
+        }
+        try:
+            from v4vapp_backend_v2.config.setup import InternalConfig
+
+            configured = InternalConfig().binance_config.active_network.min_base_qty
+        except Exception:
+            configured = {}
+        for key, value in configured.items():
+            floors[str(key).upper()] = Decimal(value)
+        return floors.get(asset.upper(), Decimal(0))
+
     def _get_client(self) -> Client:
         """
         Get a Binance Spot client for Convert API calls.
@@ -541,7 +560,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
                 if pair.get("fromAsset") == base_asset and pair.get("toAsset") == quote_asset:
                     min_qty = Decimal(str(pair.get("fromAssetMinAmount", "0")))
                     # apply any configured override for the base asset
-                    override = self.MIN_BASE_ASSET_OVERRIDE.get(base_asset, Decimal(0))
+                    override = self._base_qty_floor(base_asset)
                     if override and min_qty < override:
                         min_qty = override
                     return ExchangeMinimums(
@@ -558,7 +577,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
                 if pair.get("fromAsset") == quote_asset and pair.get("toAsset") == base_asset:
                     min_qty = Decimal(str(pair.get("toAssetMinAmount", "0")))
                     # override is based on the base asset (still base_asset variable)
-                    override = self.MIN_BASE_ASSET_OVERRIDE.get(base_asset, Decimal(0))
+                    override = self._base_qty_floor(base_asset)
                     if override and min_qty < override:
                         min_qty = override
                     return ExchangeMinimums(
@@ -585,7 +604,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
     def _testnet_minimums(self, base_asset: str, quote_asset: str) -> ExchangeMinimums:
         """Spot-book minima, with the same base-asset floor production uses."""
         minimums = self._spot_backend().get_min_order_requirements(base_asset, quote_asset)
-        override = self.MIN_BASE_ASSET_OVERRIDE.get(base_asset.upper(), Decimal(0))
+        override = self._base_qty_floor(base_asset)
         min_qty = minimums.min_qty
         if override and min_qty < override:
             min_qty = override
@@ -610,7 +629,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         if base_px > 0 and minimums.min_notional > 0:
             needed = (minimums.min_notional / base_px).to_integral_value(rounding=ROUND_UP)
             min_qty = max(min_qty, needed)
-        override = self.MIN_BASE_ASSET_OVERRIDE.get(base, Decimal(0))
+        override = self._base_qty_floor(base)
         if override and min_qty < override:
             min_qty = override
         min_notional = minimums.min_notional / btc_px if btc_px > 0 else Decimal(0)
