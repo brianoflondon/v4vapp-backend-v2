@@ -10,12 +10,14 @@ instead of market orders. The Convert API provides:
 NOTE: The Convert API is mainnet-only. When this adapter is constructed with
 testnet=True it keeps the Convert call path (same name, minimum floors, and
 order result) but places the order on the testnet spot book, which still
-lists HIVE/BTC. It does not call Convert and does not use mainnet keys.
+lists HIVE/BTC. The current testnet book does not list HIVEBTC, so a HIVE/BTC
+order is two spot legs, HIVEUSDT and BTCUSDT, and the result is still one
+HIVE/BTC fill. It does not call Convert and does not use mainnet keys.
 """
 
 import time
 from datetime import UTC, datetime
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_UP, Decimal
 from typing import ClassVar
 
 import backoff
@@ -35,9 +37,19 @@ from v4vapp_backend_v2.conversion.exchange_protocol import (
 )
 from v4vapp_backend_v2.helpers.binance_extras import (
     BinanceErrorBadConnection,
+    BinanceErrorBelowMinimum,
     get_balances,
     get_client,
+    get_current_price,
     get_mid_price,
+    get_symbol_info,
+    sanitize_client_order_id,
+)
+from v4vapp_backend_v2.helpers.binance_extras import (
+    market_buy as spot_market_buy,
+)
+from v4vapp_backend_v2.helpers.binance_extras import (
+    market_sell as spot_market_sell,
 )
 from v4vapp_backend_v2.helpers.crypto_prices import QuoteResponse
 
@@ -229,12 +241,231 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             f"Binance testnet spot {side} {quantity} {base_asset}/{quote_asset}",
             extra={"notification": False, "binance_testnet_spot": True, "side": side},
         )
+        if self._needs_usdt_cross(base_asset, quote_asset):
+            return self._execute_usdt_cross(
+                side, base_asset, quote_asset, quantity, client_order_id
+            )
         spot = self._spot_backend()
         if side == "SELL":
             result = spot.market_sell(base_asset, quote_asset, quantity, client_order_id)
         else:
             result = spot.market_buy(base_asset, quote_asset, quantity, client_order_id)
         return result.model_copy(update={"exchange": self.exchange_name})
+
+    def _spot_symbol_listed(self, symbol: str) -> bool:
+        """True when the testnet book lists this symbol. Cached for the process."""
+        listed = getattr(self, "_listed_symbols", None)
+        if listed is None:
+            listed = {}
+            self._listed_symbols = listed
+        if symbol in listed:
+            return listed[symbol]
+        try:
+            get_symbol_info(symbol, testnet=True)
+        except BinanceErrorBadConnection as exc:
+            if "invalid symbol" in str(exc).lower():
+                listed[symbol] = False
+                return False
+            raise ExchangeConnectionError(
+                f"Failed to read Binance symbol {symbol}: {exc}"
+            ) from exc
+        listed[symbol] = True
+        return True
+
+    def _needs_usdt_cross(self, base_asset: str, quote_asset: str) -> bool:
+        """Testnet has no direct BTC book for this base, but it does have USDT."""
+        if not self.testnet or quote_asset.upper() != "BTC":
+            return False
+        if base_asset.upper() in {"BTC", "USDT"}:
+            return False
+        return not self._spot_symbol_listed(self.build_symbol(base_asset, quote_asset))
+
+    def _usdt_cross_price(self, base_asset: str) -> Decimal:
+        base = base_asset.upper()
+        try:
+            base_px = get_mid_price(f"{base}USDT", testnet=True)
+            btc_px = get_mid_price("BTCUSDT", testnet=True)
+        except BinanceErrorBadConnection as exc:
+            raise ExchangeConnectionError(f"Failed to price {base}/BTC via USDT: {exc}") from exc
+        if btc_px <= 0:
+            raise ExchangeConnectionError("BTCUSDT price is zero")
+        return base_px / btc_px
+
+    def _quote_asset_step(self, symbol: str) -> Decimal:
+        info = get_symbol_info(symbol, testnet=True)
+        precision = int(info.get("quoteAssetPrecision", info.get("quotePrecision", 8)))
+        return Decimal(10) ** -precision
+
+    @staticmethod
+    def _quantize(amount: Decimal, step: Decimal, rounding: str) -> Decimal:
+        if step <= 0:
+            return amount
+        units = (amount / step).to_integral_value(rounding=rounding)
+        return units * step
+
+    def _leg_client_order_id(self, client_order_id: str | None, suffix: str) -> str | None:
+        if not client_order_id:
+            return None
+        trimmed = sanitize_client_order_id(client_order_id, max_length=35) or "x"
+        return f"{trimmed}{suffix}"
+
+    def _cross_result(
+        self,
+        side: str,
+        base_asset: str,
+        quote_asset: str,
+        requested_qty: Decimal,
+        base_qty: Decimal,
+        btc_qty: Decimal,
+        client_order_id: str | None,
+        base_order,
+        btc_order,
+    ) -> ExchangeOrderResult:
+        avg_price = btc_qty / base_qty if base_qty > 0 else Decimal(0)
+        raw = {
+            "cross": "USDT",
+            "base_order": base_order.raw_response,
+            "btc_order": btc_order.raw_response,
+        }
+        trade_quote = self._spot_backend()._build_trade_quote(
+            base_asset=base_asset,
+            quote_asset=quote_asset,
+            avg_price=avg_price,
+            raw_response=raw,
+        )
+        return ExchangeOrderResult(
+            exchange=self.exchange_name,
+            symbol=self.build_symbol(base_asset, quote_asset),
+            order_id=f"{base_order.order_id}:{btc_order.order_id}",
+            client_order_id=client_order_id or "",
+            side=side,
+            status="FILLED",
+            requested_qty=requested_qty,
+            executed_qty=base_qty,
+            quote_qty=btc_qty,
+            avg_price=avg_price,
+            fee_msats=Decimal(0),
+            fee_original=Decimal(0),
+            fee_asset="",
+            raw_response=raw,
+            base_asset=base_asset,
+            quote_asset=quote_asset,
+            trade_quote=trade_quote,
+        )
+
+    def _spot_leg(self, call, filled):
+        """Run one spot call. A failure after ``filled`` names that order."""
+        try:
+            return call()
+        except BinanceErrorBelowMinimum as exc:
+            if filled is None:
+                raise ExchangeBelowMinimumError(str(exc)) from exc
+            raise ExchangeConnectionError(
+                f"Testnet USDT cross filled order {filled.order_id} then failed: {exc}. "
+                "That balance is already moved. Pending was not reduced."
+            ) from exc
+        except BinanceErrorBadConnection as exc:
+            if filled is None:
+                raise ExchangeConnectionError(
+                    f"Testnet USDT cross failed: {exc}. Pending was not reduced."
+                ) from exc
+            raise ExchangeConnectionError(
+                f"Testnet USDT cross filled order {filled.order_id} then failed: {exc}. "
+                "That balance is already moved. Pending was not reduced."
+            ) from exc
+
+    def _execute_usdt_cross(
+        self,
+        side: str,
+        base_asset: str,
+        quote_asset: str,
+        quantity: Decimal,
+        client_order_id: str | None,
+    ) -> ExchangeOrderResult:
+        """Sell or buy base for BTC using the base/USDT and BTC/USDT books.
+
+        One failed second leg leaves the first fill in place. The error says
+        so, and the caller keeps the pending quantity.
+        """
+        base = base_asset.upper()
+        base_symbol = f"{base}USDT"
+        rounded = self._spot_backend().round_quantity(base_asset, quantity)
+        if rounded <= 0:
+            raise ExchangeBelowMinimumError(
+                f"Quantity {quantity} rounds to {rounded} for {base_asset}"
+            )
+        try:
+            step = self._quote_asset_step("BTCUSDT")
+        except BinanceErrorBadConnection:
+            step = Decimal("0.00000001")
+        base_id = self._leg_client_order_id(client_order_id, "h")
+        btc_id = self._leg_client_order_id(client_order_id, "b")
+        logger.info(
+            f"Binance testnet {side} {rounded} {base}/BTC via {base_symbol} and BTCUSDT",
+            extra={"notification": False, "binance_testnet_spot": True, "side": side},
+        )
+        if side == "SELL":
+            base_order = self._spot_leg(
+                lambda: spot_market_sell(
+                    base_symbol, rounded, testnet=True, client_order_id=base_id
+                ),
+                filled=None,
+            )
+            usdt = self._quantize(base_order.cummulative_quote_qty, step, ROUND_DOWN)
+            if base_order.executed_qty <= 0 or usdt <= 0:
+                raise ExchangeConnectionError(
+                    f"Testnet cross sold {base} but received no USDT "
+                    f"(order {base_order.order_id}). Pending was not reduced."
+                )
+            btc_order = self._spot_leg(
+                lambda: spot_market_buy(
+                    "BTCUSDT",
+                    Decimal(0),
+                    testnet=True,
+                    client_order_id=btc_id,
+                    quote_quantity=usdt,
+                ),
+                filled=base_order,
+            )
+        else:
+            prices = get_current_price(base_symbol, testnet=True)
+            ask = Decimal(str(prices.get("ask_price") or prices.get("current_price") or "0"))
+            if ask <= 0:
+                raise ExchangeConnectionError(f"{base_symbol} ask price is zero")
+            usdt = self._quantize(rounded * ask * Decimal("1.01"), step, ROUND_UP)
+            btc_order = self._spot_leg(
+                lambda: spot_market_sell(
+                    "BTCUSDT",
+                    Decimal(0),
+                    testnet=True,
+                    client_order_id=btc_id,
+                    quote_quantity=usdt,
+                ),
+                filled=None,
+            )
+            base_order = self._spot_leg(
+                lambda: spot_market_buy(
+                    base_symbol, rounded, testnet=True, client_order_id=base_id
+                ),
+                filled=btc_order,
+            )
+        btc_qty = btc_order.executed_qty
+        base_qty = base_order.executed_qty
+        if base_qty <= 0 or btc_qty <= 0:
+            raise ExchangeConnectionError(
+                f"Testnet USDT cross returned no fill for {base}/BTC. Pending was not reduced."
+            )
+        return self._cross_result(
+            side,
+            base_asset,
+            quote_asset,
+            quantity,
+            base_qty,
+            btc_qty,
+            client_order_id,
+            base_order,
+            btc_order,
+        )
 
     @property
     def exchange_name(self) -> str:
@@ -298,6 +529,8 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             ExchangeMinimums with min_qty and min_notional from the Convert API
         """
         if self.testnet:
+            if self._needs_usdt_cross(base_asset, quote_asset):
+                return self._usdt_cross_minimums(base_asset)
             return self._testnet_minimums(base_asset, quote_asset)
         try:
             client = self._get_client()
@@ -362,6 +595,31 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             step_size=minimums.step_size,
         )
 
+    def _usdt_cross_minimums(self, base_asset: str) -> ExchangeMinimums:
+        """USDT-book minima, expressed as base quantity and BTC notional."""
+        minimums = self._spot_backend().get_min_order_requirements(base_asset, "USDT")
+        base = base_asset.upper()
+        try:
+            base_px = get_mid_price(f"{base}USDT", testnet=True)
+            btc_px = get_mid_price("BTCUSDT", testnet=True)
+        except BinanceErrorBadConnection as exc:
+            raise ExchangeConnectionError(
+                f"Failed to read USDT minimums for {base}: {exc}"
+            ) from exc
+        min_qty = minimums.min_qty
+        if base_px > 0 and minimums.min_notional > 0:
+            needed = (minimums.min_notional / base_px).to_integral_value(rounding=ROUND_UP)
+            min_qty = max(min_qty, needed)
+        override = self.MIN_BASE_ASSET_OVERRIDE.get(base, Decimal(0))
+        if override and min_qty < override:
+            min_qty = override
+        min_notional = minimums.min_notional / btc_px if btc_px > 0 else Decimal(0)
+        return ExchangeMinimums(
+            min_qty=min_qty,
+            min_notional=min_notional,
+            step_size=minimums.step_size,
+        )
+
     def get_balance(self, asset: str) -> Decimal:
         """
         Get available balance from Binance.
@@ -410,6 +668,8 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             Current mid-price as Decimal
         """
+        if self.testnet and self._needs_usdt_cross(base_asset, quote_asset):
+            return self._usdt_cross_price(base_asset)
         symbol = self.build_symbol(base_asset, quote_asset)
         try:
             return get_mid_price(symbol, testnet=self.testnet)

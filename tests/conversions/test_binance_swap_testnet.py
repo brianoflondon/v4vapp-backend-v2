@@ -12,6 +12,10 @@ from v4vapp_backend_v2.conversion.exchange_protocol import (
     ExchangeOrderResult,
     get_exchange_adapter,
 )
+from v4vapp_backend_v2.helpers.binance_extras import (
+    BinanceErrorBadConnection,
+    MarketOrderResult,
+)
 
 
 def _fill(exchange: str, side: str, qty: Decimal, client_order_id: str) -> ExchangeOrderResult:
@@ -73,6 +77,7 @@ def test_testnet_sell_and_buy_use_the_spot_book(monkeypatch):
 
     monkeypatch.setattr(BinanceAdapter, "market_sell", fake_sell)
     monkeypatch.setattr(BinanceAdapter, "market_buy", fake_buy)
+    monkeypatch.setattr(BinanceSwapAdapter, "_spot_symbol_listed", lambda self, symbol: True)
     adapter = BinanceSwapAdapter(testnet=True)
     monkeypatch.setattr(adapter, "send_quote_request", boom)
 
@@ -104,6 +109,7 @@ def test_testnet_minimums_keep_the_production_hive_floor(monkeypatch):
         )
 
     monkeypatch.setattr(BinanceAdapter, "get_min_order_requirements", fake_min)
+    monkeypatch.setattr(BinanceSwapAdapter, "_spot_symbol_listed", lambda self, symbol: True)
     adapter = BinanceSwapAdapter(testnet=True)
 
     hive = adapter.get_min_order_requirements("HIVE", "BTC")
@@ -135,6 +141,7 @@ def test_testnet_price_and_balance_read_the_spot_book(monkeypatch):
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.binance_swap_adapter.get_balances", fake_balances
     )
+    monkeypatch.setattr(BinanceSwapAdapter, "_spot_symbol_listed", lambda self, symbol: True)
     adapter = BinanceSwapAdapter(testnet=True)
     assert adapter.get_current_price("HIVE", "BTC") == Decimal("0.00001")
     assert adapter.get_balance("HIVE") == Decimal(2)
@@ -180,3 +187,163 @@ def test_spot_testnet_sell_reaches_the_order(monkeypatch):
     assert seen["symbol"] == "HIVEBTC"
     assert seen["quantity"] == Decimal(100)
     assert result.side == "SELL"
+
+
+def _spot_fill(symbol, side, executed, quote, order_id) -> MarketOrderResult:
+    avg = quote / executed if executed else Decimal(0)
+    return MarketOrderResult(
+        symbol=symbol,
+        order_id=order_id,
+        client_order_id="",
+        transact_time=0,
+        orig_qty=executed,
+        executed_qty=executed,
+        status="FILLED",
+        type="MARKET",
+        side=side,
+        cummulative_quote_qty=quote,
+        avg_price=avg,
+        fills=[],
+        raw_response={"orderId": order_id},
+    )
+
+
+def _cross_adapter(monkeypatch):
+    monkeypatch.setattr(BinanceSwapAdapter, "_spot_symbol_listed", lambda self, symbol: False)
+    monkeypatch.setattr(
+        BinanceSwapAdapter, "_quote_asset_step", lambda self, symbol: Decimal("0.01")
+    )
+    monkeypatch.setattr(
+        BinanceAdapter,
+        "_build_trade_quote",
+        lambda self, base_asset, quote_asset, avg_price, raw_response: None,
+    )
+    return BinanceSwapAdapter(testnet=True)
+
+
+def test_missing_hivebtc_sells_through_usdt(monkeypatch):
+    seen: list[dict] = []
+
+    def fake_sell(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append(
+            {
+                "side": "SELL",
+                "symbol": symbol,
+                "quantity": quantity,
+                "quote": quote_quantity,
+                "id": client_order_id,
+                "testnet": testnet,
+            }
+        )
+        return _spot_fill(symbol, "SELL", Decimal(770), Decimal("77.129"), 11)
+
+    def fake_buy(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append(
+            {
+                "side": "BUY",
+                "symbol": symbol,
+                "quantity": quantity,
+                "quote": quote_quantity,
+                "id": client_order_id,
+                "testnet": testnet,
+            }
+        )
+        return _spot_fill(symbol, "BUY", Decimal("0.00077"), quote_quantity, 22)
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_sell", fake_sell
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_buy", fake_buy
+    )
+    adapter = _cross_adapter(monkeypatch)
+    sold = adapter.market_sell("HIVE", "BTC", Decimal("770.664"), client_order_id="netabc")
+
+    assert seen[0]["symbol"] == "HIVEUSDT"
+    assert seen[0]["quantity"] == Decimal(770)
+    assert seen[0]["id"] == "netabch"
+    assert seen[1]["symbol"] == "BTCUSDT"
+    assert seen[1]["quote"] == Decimal("77.12")
+    assert seen[1]["id"] == "netabcb"
+    assert sold.exchange == "binance_convert"
+    assert sold.symbol == "HIVEBTC"
+    assert sold.executed_qty == Decimal(770)
+    assert sold.quote_qty == Decimal("0.00077")
+    assert sold.fee_msats == Decimal(0)
+
+
+def test_missing_hivebtc_buys_through_usdt(monkeypatch):
+    seen: list[dict] = []
+
+    def fake_price(symbol, testnet=False):
+        return {"ask_price": "0.10", "bid_price": "0.09", "current_price": "0.10"}
+
+    def fake_sell(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append({"symbol": symbol, "quote": quote_quantity, "side": "SELL"})
+        return _spot_fill(symbol, "SELL", Decimal("0.00005"), quote_quantity, 31)
+
+    def fake_buy(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append({"symbol": symbol, "quantity": quantity, "side": "BUY"})
+        return _spot_fill(symbol, "BUY", quantity, Decimal(4), 32)
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.get_current_price", fake_price
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_sell", fake_sell
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_buy", fake_buy
+    )
+    adapter = _cross_adapter(monkeypatch)
+    bought = adapter.market_buy("HIVE", "BTC", Decimal(40), client_order_id="netdef")
+
+    assert seen[0]["symbol"] == "BTCUSDT"
+    assert seen[0]["quote"] == Decimal("4.04")
+    assert seen[1]["symbol"] == "HIVEUSDT"
+    assert seen[1]["quantity"] == Decimal(40)
+    assert bought.executed_qty == Decimal(40)
+    assert bought.quote_qty == Decimal("0.00005")
+    assert bought.symbol == "HIVEBTC"
+
+
+def test_second_usdt_leg_names_the_filled_order(monkeypatch):
+    def fake_sell(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        return _spot_fill(symbol, "SELL", Decimal(770), Decimal(77), 11)
+
+    def fake_buy(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        raise BinanceErrorBadConnection("BTC book rejected the order")
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_sell", fake_sell
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_buy", fake_buy
+    )
+    adapter = _cross_adapter(monkeypatch)
+    with pytest.raises(ExchangeConnectionError, match="order 11"):
+        adapter.market_sell("HIVE", "BTC", Decimal(770))
+
+
+def test_usdt_cross_price_and_hive_floor(monkeypatch):
+    def fake_mid(symbol, testnet=False):
+        return {"HIVEUSDT": Decimal("0.10"), "BTCUSDT": Decimal(100000)}[symbol]
+
+    def fake_min(self, base_asset, quote_asset):
+        return ExchangeMinimums(
+            min_qty=Decimal(1),
+            min_notional=Decimal(5),
+            step_size=Decimal(1),
+        )
+
+    monkeypatch.setattr(BinanceSwapAdapter, "_spot_symbol_listed", lambda self, symbol: False)
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.get_mid_price", fake_mid
+    )
+    monkeypatch.setattr(BinanceAdapter, "get_min_order_requirements", fake_min)
+    adapter = BinanceSwapAdapter(testnet=True)
+
+    assert adapter.get_current_price("HIVE", "BTC") == Decimal("0.10") / Decimal(100000)
+    hive = adapter.get_min_order_requirements("HIVE", "BTC")
+    assert hive.min_qty == Decimal(50)
+    assert hive.min_notional == Decimal(5) / Decimal(100000)
