@@ -1217,13 +1217,66 @@ async def release_rebalance_pair(
     )
 
 
+def _estimate_trade_notional(
+    exchange_adapter: BaseExchangeAdapter,
+    net_position: NetPosition,
+    trade_qty: Decimal,
+) -> Decimal:
+    """Quote value of ``trade_qty``. Live price, then the heavier side's average."""
+    try:
+        price = Decimal(
+            exchange_adapter.get_current_price(net_position.base_asset, net_position.quote_asset)
+        )
+    except Exception:
+        price = Decimal(0)
+    if price > 0:
+        return trade_qty * price
+    if net_position.net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE:
+        side_qty = net_position.sell_pending_qty
+        side_notional = net_position.sell_pending_notional
+    else:
+        side_qty = net_position.buy_pending_qty
+        side_notional = net_position.buy_pending_notional
+    if side_qty > 0 and side_notional > 0:
+        return trade_qty * (side_notional / side_qty)
+    return Decimal(0)
+
+
+def _chunk_order_refusal(
+    net_position: NetPosition,
+    quantity: Decimal,
+    notional: Decimal,
+) -> str | None:
+    """Why this chunk must not be sent. None means it can go to the exchange."""
+    if (
+        net_position.net_direction is None
+        or quantity <= Decimal(0)
+        or quantity > net_position.abs_net_qty
+    ):
+        return "Chunk is outside the net"
+    if quantity < net_position.min_qty_threshold:
+        minimum = format_base_asset(net_position.min_qty_threshold, net_position.base_asset)
+        return f"Chunk qty {quantity} below minimum {minimum}"
+    if (
+        net_position.min_notional_threshold > 0
+        and notional < net_position.min_notional_threshold
+    ):
+        return "Chunk notional is below the exchange minimum"
+    return None
+
+
 async def execute_net_rebalance(
     exchange_adapter: BaseExchangeAdapter,
     base_asset: str,
     quote_asset: str,
     client_order_id: str | None = None,
+    quantity: Decimal | None = None,
 ) -> RebalanceResult:
-    """Trade abs(sell − buy) for one pair when that net meets both minimums.
+    """Trade abs(sell − buy), or a smaller chunk of that net.
+
+    ``quantity`` None sends the whole net and clears the offset side.
+    A smaller quantity only reduces the side that was traded. A quantity
+    equal to the net still uses the full-net update.
 
     Claims the pair in Mongo first so two processes cannot send the same net.
     The in-flight marker is written before the order. It is cleared when the
@@ -1254,39 +1307,75 @@ async def execute_net_rebalance(
             f"direction={net_position.net_direction}"
         )
 
-        if not net_position.can_execute:
-            if net_position.net_direction is not None:
-                await _log_magi_shadow(
-                    base_asset=base_asset,
-                    quote_asset=quote_asset,
-                    direction=net_position.net_direction,
-                    qty=net_position.abs_net_qty,
-                    stage="below_minimum",
+        abs_net_qty = net_position.abs_net_qty
+        net_notional = abs(net_position.sell_pending_notional - net_position.buy_pending_notional)
+        if quantity is None:
+            if not net_position.can_execute:
+                if net_position.net_direction is not None:
+                    await _log_magi_shadow(
+                        base_asset=base_asset,
+                        quote_asset=quote_asset,
+                        direction=net_position.net_direction,
+                        qty=abs_net_qty,
+                        stage="below_minimum",
+                        reason=net_position.reason,
+                        min_qty=net_position.min_qty_threshold,
+                        min_notional=net_position.min_notional_threshold,
+                        transaction_id=client_order_id,
+                        exchange=net_position.exchange,
+                    )
+                return RebalanceResult(
+                    executed=False,
                     reason=net_position.reason,
-                    min_qty=net_position.min_qty_threshold,
-                    min_notional=net_position.min_notional_threshold,
-                    transaction_id=client_order_id,
-                    exchange=net_position.exchange,
+                    pending_qty=abs_net_qty,
+                    pending_notional=net_notional,
                 )
-            return RebalanceResult(
-                executed=False,
-                reason=net_position.reason,
-                pending_qty=net_position.abs_net_qty,
-                pending_notional=abs(
-                    net_position.sell_pending_notional - net_position.buy_pending_notional
-                ),
-            )
+            if net_position.net_direction is None:
+                return RebalanceResult(
+                    executed=False,
+                    reason="No net direction (balanced position)",
+                    pending_qty=Decimal(0),
+                    pending_notional=Decimal(0),
+                )
+            trade_qty = abs_net_qty
+            partial = False
+        else:
+            chunk_notional = _estimate_trade_notional(exchange_adapter, net_position, quantity)
+            refusal = _chunk_order_refusal(net_position, quantity, chunk_notional)
+            if refusal is not None:
+                if (
+                    net_position.net_direction is not None
+                    and refusal != "Chunk is outside the net"
+                ):
+                    await _log_magi_shadow(
+                        base_asset=base_asset,
+                        quote_asset=quote_asset,
+                        direction=net_position.net_direction,
+                        qty=quantity,
+                        stage="below_minimum",
+                        reason=refusal,
+                        min_qty=net_position.min_qty_threshold,
+                        min_notional=net_position.min_notional_threshold,
+                        transaction_id=client_order_id,
+                        exchange=net_position.exchange,
+                    )
+                return RebalanceResult(
+                    executed=False,
+                    reason=refusal,
+                    pending_qty=abs_net_qty,
+                    pending_notional=net_notional,
+                )
+            trade_qty = quantity
+            partial = quantity < abs_net_qty
 
-        if net_position.net_direction is None:
+        net_direction = net_position.net_direction
+        if net_direction is None:
             return RebalanceResult(
                 executed=False,
                 reason="No net direction (balanced position)",
                 pending_qty=Decimal(0),
                 pending_notional=Decimal(0),
             )
-
-        net_direction = net_position.net_direction
-        abs_net_qty = net_position.abs_net_qty
         order_id = client_order_id or f"net-{owner[:12]}"
         try:
             await mark_rebalance_in_flight(
@@ -1296,7 +1385,7 @@ async def execute_net_rebalance(
                 owner,
                 order_id,
                 net_direction,
-                abs_net_qty,
+                trade_qty,
             )
         except RuntimeError as exc:
             return RebalanceResult(
@@ -1310,14 +1399,14 @@ async def execute_net_rebalance(
                 order_result = exchange_adapter.market_sell(
                     base_asset=base_asset,
                     quote_asset=quote_asset,
-                    quantity=abs_net_qty,
+                    quantity=trade_qty,
                     client_order_id=order_id,
                 )
             else:
                 order_result = exchange_adapter.market_buy(
                     base_asset=base_asset,
                     quote_asset=quote_asset,
-                    quantity=abs_net_qty,
+                    quantity=trade_qty,
                     client_order_id=order_id,
                 )
         except ExchangeBelowMinimumError as exc:
@@ -1327,7 +1416,7 @@ async def execute_net_rebalance(
                 base_asset=base_asset,
                 quote_asset=quote_asset,
                 direction=net_direction,
-                qty=abs_net_qty,
+                qty=trade_qty,
                 stage="binance_rejected",
                 reason=str(exc),
                 min_qty=net_position.min_qty_threshold,
@@ -1357,7 +1446,7 @@ async def execute_net_rebalance(
                 base_asset=base_asset,
                 quote_asset=quote_asset,
                 direction=net_direction,
-                qty=abs_net_qty,
+                qty=trade_qty,
                 stage="binance_rejected",
                 reason=reason,
                 min_qty=net_position.min_qty_threshold,
@@ -1378,7 +1467,7 @@ async def execute_net_rebalance(
             base_asset=base_asset,
             quote_asset=quote_asset,
             direction=net_direction,
-            qty=abs_net_qty,
+            qty=trade_qty,
             stage="binance_send",
             reason=net_position.reason,
             min_qty=net_position.min_qty_threshold,
@@ -1396,6 +1485,7 @@ async def execute_net_rebalance(
                 exchange=exchange,
                 executed_qty=order_result.executed_qty,
                 net_direction=net_direction,
+                partial=partial,
             )
         except Exception as exc:
             logger.error(
@@ -1444,19 +1534,21 @@ async def _update_pending_after_net_execution(
     exchange: str,
     executed_qty: Decimal,
     net_direction: RebalanceDirection,
+    partial: bool = False,
 ) -> Decimal:
     """
-    Update both pending records after a net execution.
+    Update pending records after a net execution.
 
-    When we execute a net trade, we need to:
-    1. Clear the side that was completely consumed
-    2. Reduce the other side by the offset amount
-    3. Reset the executed side by the net amount
+    A full net clears the offset side and reduces the traded side by
+    offset plus the fill. A smaller chunk only reduces the traded side
+    by the fill and leaves the other side in place.
 
     Example: sell_pending=100, buy_pending=60, net=40 SELL
-    After executing sell of 40:
+    After executing a full sell of 40:
     - buy_pending should be cleared (60 was "used" to offset)
     - sell_pending should be reduced by 100 (60 offset + 40 executed)
+
+    After a chunk sell of 20, sell_pending is 80 and buy_pending stays 60.
     """
     sell_pending = await PendingRebalance.get_or_create(
         base_asset=base_asset,
@@ -1471,6 +1563,16 @@ async def _update_pending_after_net_execution(
         direction=RebalanceDirection.BUY_BASE_WITH_QUOTE,
         exchange=exchange,
     )
+
+    if partial:
+        traded = (
+            sell_pending
+            if net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE
+            else buy_pending
+        )
+        traded.reset_after_execution(executed_qty)
+        await traded.save()
+        return traded.pending_qty
 
     if net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE:
         # We sold the net amount

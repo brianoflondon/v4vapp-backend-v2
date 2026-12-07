@@ -1,6 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from typing import Any, Protocol
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -10,7 +10,9 @@ from v4vapp_backend_v2.accounting.ledger_entry_class import LedgerEntry
 from v4vapp_backend_v2.accounting.ledger_type_class import LedgerType
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
 from v4vapp_backend_v2.conversion.exchange_protocol import (
+    SATS_PER_BTC,
     ExchangeOrderResult,
+    format_base_asset,
     get_exchange_adapter,
 )
 from v4vapp_backend_v2.conversion.exchange_rebalance import (
@@ -154,6 +156,96 @@ class ManualNetRefusal(Exception):
         self.detail = detail
 
 
+_CHUNK_QTY_STEP = Decimal("0.001")
+_SATS_MATCH_FRACTION = Decimal("0.05")
+_SATS_MATCH_FLOOR = Decimal(1000)
+
+
+def _parse_chunk_amount(value: str | None, label: str) -> Decimal | None:
+    """Blank means the box was left empty. Anything else has to be a positive number."""
+    if value is None:
+        return None
+    text = value.strip().replace(",", "")
+    if text == "":
+        return None
+    try:
+        amount = Decimal(text)
+    except Exception as exc:
+        raise ManualNetRefusal(400, f"{label} is not a number.") from exc
+    if amount <= 0:
+        raise ManualNetRefusal(400, f"{label} must be greater than zero.")
+    return amount
+
+
+def _positive_price(value: object) -> Decimal:
+    try:
+        price = Decimal(str(value))
+    except Exception:
+        return Decimal(0)
+    if price > 0:
+        return price
+    return Decimal(0)
+
+
+def _hive_price(exchange_adapter, base_asset: str, quote_asset: str, net_position) -> Decimal:
+    """BTC per HIVE. The live price, then the heavier pending side's average."""
+    try:
+        price = _positive_price(exchange_adapter.get_current_price(base_asset, quote_asset))
+    except Exception:
+        price = Decimal(0)
+    if price > 0:
+        return price
+    if net_position.net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE:
+        qty = net_position.sell_pending_qty
+        notional = net_position.sell_pending_notional
+    elif net_position.net_direction == RebalanceDirection.BUY_BASE_WITH_QUOTE:
+        qty = net_position.buy_pending_qty
+        notional = net_position.buy_pending_notional
+    else:
+        return Decimal(0)
+    if qty > 0 and notional > 0:
+        return notional / qty
+    return Decimal(0)
+
+
+def resolve_chunk_qty(
+    *,
+    chunk_hive: Decimal | None,
+    chunk_sats: Decimal | None,
+    price: Decimal,
+) -> Decimal | None:
+    """HIVE size of one chunk. None means send the whole net.
+
+    Sats convert at ``price`` and round down to 0.001 HIVE. When both boxes
+    are filled, Hive is the order size and sats have to agree with the price.
+    """
+    if chunk_hive is None and chunk_sats is None:
+        return None
+    if chunk_sats is not None and price <= 0:
+        raise ManualNetRefusal(
+            400,
+            "No HIVE price is available, so sats cannot be converted.",
+        )
+    if chunk_hive is not None and chunk_sats is not None:
+        expected_sats = chunk_hive * price * SATS_PER_BTC
+        tolerance = max(chunk_sats * _SATS_MATCH_FRACTION, _SATS_MATCH_FLOOR)
+        if abs(expected_sats - chunk_sats) > tolerance:
+            raise ManualNetRefusal(
+                400,
+                "Hive and sats do not match this price. Enter one of them.",
+            )
+        return chunk_hive
+    if chunk_hive is not None:
+        return chunk_hive
+    from_sats = ((chunk_sats / SATS_PER_BTC) / price).quantize(
+        _CHUNK_QTY_STEP,
+        rounding=ROUND_DOWN,
+    )
+    if from_sats <= 0:
+        raise ManualNetRefusal(400, "That sats amount is below 0.001 HIVE.")
+    return from_sats
+
+
 class _ManualNetOp:
     """Ledger tag for a net order the operator sent by hand."""
 
@@ -186,17 +278,45 @@ async def automatic_trading_state() -> str:
     return "open"
 
 
+def _refuse_chunk(chunk: Decimal, net_position, base_asset: str, price: Decimal) -> None:
+    """Refuse a chunk that is the wrong size or under the exchange minimum."""
+    if net_position.net_direction is None:
+        raise ManualNetRefusal(
+            400,
+            net_position.reason or "Balanced: no net position to execute",
+        )
+    if chunk > net_position.abs_net_qty:
+        raise ManualNetRefusal(400, "That amount is larger than the net. It was not sent.")
+    if chunk < net_position.min_qty_threshold:
+        minimum = format_base_asset(net_position.min_qty_threshold, base_asset)
+        raise ManualNetRefusal(
+            400,
+            f"That amount is below the minimum of {minimum}. It was not sent.",
+        )
+    if net_position.min_notional_threshold > 0 and (
+        price <= 0 or price * chunk < net_position.min_notional_threshold
+    ):
+        raise ManualNetRefusal(
+            400,
+            "Chunk notional is below the exchange minimum. It was not sent.",
+        )
+
+
 async def execute_manual_net_trade(
     *,
     base_asset: str,
     quote_asset: str,
     exchange: str,
     confirm_qty: Decimal,
+    chunk_hive: str | None = None,
+    chunk_sats: str | None = None,
 ) -> RebalanceResult:
-    """Send one HIVE/BTC net order. Allowed while hold_trades is on.
+    """Send one HIVE/BTC net order, or a smaller chunk of it.
 
-    ``no_trade`` still refuses. The confirmed quantity has to match the net
-    read just before the order, so a stale page cannot send the old amount.
+    Allowed while hold_trades is on. ``no_trade`` still refuses. The confirmed
+    quantity has to match the whole net, so a stale page cannot send the old
+    amount. Hive and sats boxes, when filled, send only that chunk and leave
+    the other side in place.
     """
     if not customer_hive_btc(base_asset, quote_asset):
         raise ManualNetRefusal(400, UNNETTED_PAIR_NOTE)
@@ -224,12 +344,29 @@ async def execute_manual_net_trade(
             409,
             "The net quantity changed. Reload and confirm the new amount.",
         )
-    if not net_position.can_execute or net_position.net_direction is None:
+    hive_amount = _parse_chunk_amount(chunk_hive, "Hive")
+    sats_amount = _parse_chunk_amount(chunk_sats, "Sats")
+    if hive_amount is None and sats_amount is None:
+        chunk = None
+        if not net_position.can_execute or net_position.net_direction is None:
+            raise ManualNetRefusal(
+                400,
+                net_position.reason or "Net is below the exchange minimum.",
+            )
+    else:
+        price = _hive_price(exchange_adapter, base_asset, quote_asset, net_position)
+        chunk = resolve_chunk_qty(chunk_hive=hive_amount, chunk_sats=sats_amount, price=price)
+        if chunk is None:
+            raise ManualNetRefusal(400, "Enter a Hive amount, a sats amount, or both.")
+        _refuse_chunk(chunk, net_position, base_asset, price)
+
+    if net_position.net_direction is None:
         raise ManualNetRefusal(400, net_position.reason or "Net is below the exchange minimum.")
 
+    order_qty = chunk if chunk is not None else confirm_qty
     client_order_id = "net" + uuid4().hex[:16]
     logger.warning(
-        f"{ICON} Manual net {net_position.net_direction.value} {confirm_qty} "
+        f"{ICON} Manual net {net_position.net_direction.value} {order_qty} "
         f"{base_asset}/{quote_asset} while automatic trading is {trading}",
         extra={
             "notification": True,
@@ -237,17 +374,26 @@ async def execute_manual_net_trade(
             "automatic_trading": trading,
             "base_asset": base_asset,
             "quote_asset": quote_asset,
-            "qty": str(confirm_qty),
+            "qty": str(order_qty),
             "client_order_id": client_order_id,
             "direction": net_position.net_direction.value,
         },
     )
-    result = await execute_net_rebalance(
-        exchange_adapter=exchange_adapter,
-        base_asset=base_asset,
-        quote_asset=quote_asset,
-        client_order_id=client_order_id,
-    )
+    if chunk is None:
+        result = await execute_net_rebalance(
+            exchange_adapter=exchange_adapter,
+            base_asset=base_asset,
+            quote_asset=quote_asset,
+            client_order_id=client_order_id,
+        )
+    else:
+        result = await execute_net_rebalance(
+            exchange_adapter=exchange_adapter,
+            base_asset=base_asset,
+            quote_asset=quote_asset,
+            client_order_id=client_order_id,
+            quantity=chunk,
+        )
     if not result.executed:
         status = 409 if result.reason.startswith(("Another net trade", "A net order")) else 400
         raise ManualNetRefusal(status, result.reason or "Net order was not sent.")

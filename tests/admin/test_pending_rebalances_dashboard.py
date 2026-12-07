@@ -444,6 +444,8 @@ def test_dashboard_template_puts_the_buy_sell_summary_above_the_moved_links():
     assert "pending-split-track" in html
     assert "pending-split-min" in html
     assert "data-net-trade" not in html
+    assert "data-chunk-trade" not in html
+    assert "data-chunk-hive" not in html
     assert "DASH/BTC still trades each side" not in html
     assert "Releasing the exchange hold in the sidebar" not in html
 
@@ -488,7 +490,14 @@ async def test_pending_rebalances_endpoint_reports_a_read_failure(monkeypatch):
     assert "mongo down" in body["error"]
 
 
-def _net_position(*, qty: str, can_execute: bool, reason: str = "ready"):
+def _net_position(
+    *,
+    qty: str,
+    can_execute: bool,
+    reason: str = "ready",
+    min_qty: str = "50",
+    min_notional: str = "0.0001",
+):
     from v4vapp_backend_v2.conversion.exchange_rebalance import NetPosition
 
     amount = Decimal(qty)
@@ -498,17 +507,24 @@ def _net_position(*, qty: str, can_execute: bool, reason: str = "ready"):
         exchange="binance_convert",
         sell_pending_qty=amount,
         buy_pending_qty=Decimal(0),
+        sell_pending_notional=amount * Decimal("0.00001"),
         net_qty=amount,
         net_direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
-        min_qty_threshold=Decimal(50),
-        min_notional_threshold=Decimal("0.0001"),
+        min_qty_threshold=Decimal(min_qty),
+        min_notional_threshold=Decimal(min_notional),
         can_execute=can_execute,
         reason=reason,
     )
 
 
 def _patch_manual_net(
-    monkeypatch, *, trading: str, position, exchange_name: str = "binance_convert"
+    monkeypatch,
+    *,
+    trading: str,
+    position,
+    exchange_name: str = "binance_convert",
+    price: Decimal | None = None,
+    price_error: Exception | None = None,
 ):
     from unittest.mock import AsyncMock, MagicMock
 
@@ -528,13 +544,19 @@ def _patch_manual_net(
     async def fake_state():
         return trading
 
+    adapter = MagicMock(exchange_name=exchange_name)
+    if price_error is not None:
+        adapter.get_current_price.side_effect = price_error
+    elif price is not None:
+        adapter.get_current_price.return_value = price
+
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.exchange_process.automatic_trading_state",
         fake_state,
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.exchange_process.get_exchange_adapter",
-        lambda: MagicMock(exchange_name=exchange_name),
+        lambda: adapter,
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.exchange_process.get_net_position",
@@ -648,8 +670,131 @@ async def test_net_trade_sends_the_confirmed_amount_while_held(monkeypatch):
     assert body["executed"] is True
     assert sent["client_order_id"].startswith("net")
     assert sent["base_asset"] == "HIVE"
+    assert "quantity" not in sent
     accounting.assert_awaited_once()
     assert accounting.await_args.kwargs["tracked_op"].cust_id == "treasury"
+
+
+def _chunk_body(**extra):
+    body = {
+        "base_asset": "HIVE",
+        "quote_asset": "BTC",
+        "exchange": "binance_convert",
+        "confirm_qty": "200",
+    }
+    body.update(extra)
+    return dashboard_api.NetTradeBody(**body)
+
+
+@pytest.mark.asyncio
+async def test_chunk_hive_sends_only_that_quantity(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    response = await dashboard_api.dashboard_net_trade(_chunk_body(chunk_hive="80"))
+    body = json.loads(response.body)
+    assert response.status_code == 200
+    assert body["ok"] is True
+    assert sent["quantity"] == Decimal(80)
+    assert sent["client_order_id"].startswith("net")
+
+
+@pytest.mark.asyncio
+async def test_chunk_sends_when_the_full_net_is_not_marked_ready(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=False, reason="stored minimums missing"),
+        price=Decimal("0.00001"),
+    )
+    response = await dashboard_api.dashboard_net_trade(_chunk_body(chunk_hive="80"))
+    assert response.status_code == 200
+    assert sent["quantity"] == Decimal(80)
+
+
+@pytest.mark.asyncio
+async def test_chunk_larger_than_the_net_is_refused(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    response = await dashboard_api.dashboard_net_trade(_chunk_body(chunk_hive="250"))
+    assert response.status_code == 400
+    assert "larger than the net" in json.loads(response.body)["detail"]
+    assert sent == {}
+
+
+@pytest.mark.asyncio
+async def test_chunk_below_the_minimum_is_refused(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    response = await dashboard_api.dashboard_net_trade(_chunk_body(chunk_hive="40"))
+    assert response.status_code == 400
+    assert "below the minimum" in json.loads(response.body)["detail"]
+    assert sent == {}
+
+
+@pytest.mark.asyncio
+async def test_chunk_sats_convert_at_the_live_price(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    response = await dashboard_api.dashboard_net_trade(_chunk_body(chunk_sats="80,000"))
+    assert response.status_code == 200
+    assert sent["quantity"] == Decimal(80)
+
+
+@pytest.mark.asyncio
+async def test_chunk_sats_use_the_pending_price_when_the_live_price_fails(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price_error=RuntimeError("no price"),
+    )
+    response = await dashboard_api.dashboard_net_trade(_chunk_body(chunk_sats="80000"))
+    assert response.status_code == 200
+    assert sent["quantity"] == Decimal(80)
+
+
+@pytest.mark.asyncio
+async def test_chunk_hive_and_sats_must_agree(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    response = await dashboard_api.dashboard_net_trade(
+        _chunk_body(chunk_hive="80", chunk_sats="1000")
+    )
+    assert response.status_code == 400
+    assert "Enter one of them" in json.loads(response.body)["detail"]
+    assert sent == {}
+
+
+@pytest.mark.asyncio
+async def test_blank_chunk_boxes_still_send_the_whole_net(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+    )
+    response = await dashboard_api.dashboard_net_trade(_chunk_body(chunk_hive="", chunk_sats=""))
+    assert response.status_code == 200
+    assert "quantity" not in sent
 
 
 def test_exchange_trade_row_formats_a_hive_btc_fill():

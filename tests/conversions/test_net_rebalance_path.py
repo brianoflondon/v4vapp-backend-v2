@@ -404,6 +404,100 @@ async def test_partial_fill_keeps_the_remainder_and_its_orders(rows, locks):
 
 
 @pytest.mark.asyncio
+async def test_chunk_reduces_only_the_traded_side(rows, locks):
+    _seed(rows, sell="200", buy="50", sell_ids=["s1"], buy_ids=["b1"])
+    adapter = _Adapter()
+    result = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        client_order_id="net-chunk",
+        quantity=Decimal(80),
+    )
+    assert result.executed is True
+    assert adapter.sells[0]["quantity"] == Decimal(80)
+    sell = _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE)
+    buy = _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE)
+    assert sell.pending_qty == Decimal(120)
+    assert sell.transaction_ids == ["s1"]
+    assert buy.pending_qty == Decimal(50)
+    assert buy.transaction_ids == ["b1"]
+
+
+@pytest.mark.asyncio
+async def test_buy_chunk_leaves_the_sell_side(rows, locks):
+    _seed(rows, sell="50", buy="200", sell_ids=["s1"], buy_ids=["b1"])
+    adapter = _Adapter()
+    result = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        quantity=Decimal(80),
+    )
+    assert result.executed is True
+    assert adapter.buys[0]["quantity"] == Decimal(80)
+    assert adapter.sells == []
+    sell = _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE)
+    buy = _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE)
+    assert buy.pending_qty == Decimal(120)
+    assert buy.transaction_ids == ["b1"]
+    assert sell.pending_qty == Decimal(50)
+    assert sell.transaction_ids == ["s1"]
+
+
+@pytest.mark.asyncio
+async def test_chunk_equal_to_the_net_clears_the_offset(rows, locks):
+    _seed(rows, sell="200", buy="50", sell_ids=["s1"], buy_ids=["b1"])
+    adapter = _Adapter()
+    result = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        quantity=Decimal(150),
+    )
+    assert result.executed is True
+    assert adapter.sells[0]["quantity"] == Decimal(150)
+    sell = _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE)
+    buy = _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE)
+    assert sell.pending_qty == Decimal(0)
+    assert buy.pending_qty == Decimal(0)
+    assert buy.transaction_ids == []
+
+
+@pytest.mark.asyncio
+async def test_chunk_outside_the_net_is_not_sent(rows, locks):
+    _seed(rows, sell="200", buy="50")
+    adapter = _Adapter()
+    result = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        quantity=Decimal(180),
+    )
+    assert result.executed is False
+    assert result.reason == "Chunk is outside the net"
+    assert adapter.sells == []
+    assert _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE).pending_qty == Decimal(200)
+    assert _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE).pending_qty == Decimal(50)
+
+
+@pytest.mark.asyncio
+async def test_chunk_below_the_minimum_is_not_sent(rows, locks):
+    _seed(rows, sell="200", buy="50")
+    adapter = _Adapter()
+    result = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        quantity=Decimal(40),
+    )
+    assert result.executed is False
+    assert "below minimum" in result.reason
+    assert adapter.sells == []
+    assert _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE).pending_qty == Decimal(200)
+
+
+@pytest.mark.asyncio
 async def test_dash_still_trades_its_own_side(rows, locks):
     """A DASH sell ignores the buy row. Netting that pair is not wired."""
     exchange = "binance_convert"

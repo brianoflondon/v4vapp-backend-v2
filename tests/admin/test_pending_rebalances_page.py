@@ -76,6 +76,10 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "/admin/api/dashboard/pending-rebalances/net-trade" in html
     assert "/admin/api/dashboard/rebalance-results" in html
     assert "data-net-trade" in html
+    assert "data-chunk-hive" in html
+    assert "data-chunk-sats" in html
+    assert "data-chunk-trade" in html
+    assert "A smaller chunk of the net" in html
     assert "window.confirm" in html
     assert "rebalance-results-scroll" in html
     assert "overflow-y: auto" in html

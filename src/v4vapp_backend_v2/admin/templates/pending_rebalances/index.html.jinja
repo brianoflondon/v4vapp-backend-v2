@@ -245,6 +245,34 @@
             + '<div class="d-flex small mt-1">' + netSide + '</div>';
     }
 
+    function renderChunkTrade(pair, net, dir, qtyFmt) {
+        if (dir !== 'BUY' && dir !== 'SELL') {
+            return '';
+        }
+        const verb = dir === 'BUY' ? 'Buy' : 'Sell';
+        const lower = verb.toLowerCase();
+        return '<div class="d-flex flex-wrap align-items-end gap-2 mb-2" data-chunk-form>'
+            + '<label class="mb-0">Hive'
+            + '<input type="text" class="form-control form-control-sm mt-1" data-chunk-hive'
+            + ' inputmode="decimal" autocomplete="off"'
+            + ' aria-label="Hive to ' + escAttr(lower) + '"'
+            + ' style="width: 7.5rem"></label>'
+            + '<label class="mb-0">Sats'
+            + '<input type="text" class="form-control form-control-sm mt-1" data-chunk-sats'
+            + ' inputmode="decimal" autocomplete="off"'
+            + ' aria-label="Sats to ' + escAttr(lower) + '"'
+            + ' style="width: 8.5rem"></label>'
+            + '<button type="button" class="btn btn-sm btn-outline-warning" data-chunk-trade="1"'
+            + ' data-base="' + escAttr(pair.base_asset) + '"'
+            + ' data-quote="' + escAttr(pair.quote_asset) + '"'
+            + ' data-exchange="' + escAttr(pair.exchange) + '"'
+            + ' data-qty="' + escAttr(net.net_qty) + '"'
+            + ' data-direction="' + escAttr(dir) + '"'
+            + ' data-qty-fmt="' + escAttr(qtyFmt) + '">'
+            + escHtml(verb) + ' this much</button></div>'
+            + '<div class="text-muted mb-2">A smaller chunk of the net. Enter Hive, sats, or both.</div>';
+    }
+
     function renderNetTrade(pair) {
         const net = pair.net || {};
         if (!net.wired) {
@@ -270,6 +298,7 @@
         return '<div class="mt-3 pt-3 border-top small">'
             + '<div class="mb-2">Net ' + escHtml(dir) + ' ' + escHtml(qtyFmt)
             + ' · ' + escHtml(reason) + '</div>'
+            + renderChunkTrade(pair, net, dir, qtyFmt)
             + button + '</div>';
     }
 
@@ -419,15 +448,47 @@
     const pendingSection = document.getElementById('pending-rebalances-section');
     if (pendingSection) {
         pendingSection.addEventListener('click', async function (event) {
-            const button = event.target.closest('[data-net-trade]');
+            const chunkButton = event.target.closest('[data-chunk-trade]');
+            const netButton = event.target.closest('[data-net-trade]');
+            const button = chunkButton || netButton;
             if (!button || button.disabled) return;
             const dir = button.getAttribute('data-direction') || '';
             const qtyFmt = button.getAttribute('data-qty-fmt') || '';
             const exchange = button.getAttribute('data-exchange') || '';
-            const confirmed = window.confirm(
-                'Send a net ' + dir + ' of ' + qtyFmt + ' on ' + exchange + '?\n\n'
-                + 'This goes to Binance even while automatic trading is held.'
-            );
+            const requestBody = {
+                base_asset: button.getAttribute('data-base'),
+                quote_asset: button.getAttribute('data-quote'),
+                exchange: exchange,
+                confirm_qty: button.getAttribute('data-qty'),
+            };
+            let confirmed = false;
+            if (chunkButton) {
+                const form = button.closest('[data-chunk-form]');
+                const hiveInput = form ? form.querySelector('[data-chunk-hive]') : null;
+                const satsInput = form ? form.querySelector('[data-chunk-sats]') : null;
+                const chunkHive = hiveInput ? hiveInput.value.trim() : '';
+                const chunkSats = satsInput ? satsInput.value.trim() : '';
+                if (!chunkHive && !chunkSats) {
+                    window.alert('Enter a Hive amount, a sats amount, or both.');
+                    return;
+                }
+                const lines = [];
+                if (chunkHive) lines.push('Hive: ' + chunkHive);
+                if (chunkSats) lines.push('Sats: ' + chunkSats);
+                confirmed = window.confirm(
+                    'Send a smaller ' + dir + ' chunk on ' + exchange + '?\n\n'
+                    + lines.join('\n') + '\n\n'
+                    + 'This goes to Binance even while automatic trading is held. '
+                    + 'The other side of the net stays in place.'
+                );
+                if (chunkHive) requestBody.chunk_hive = chunkHive;
+                if (chunkSats) requestBody.chunk_sats = chunkSats;
+            } else {
+                confirmed = window.confirm(
+                    'Send a net ' + dir + ' of ' + qtyFmt + ' on ' + exchange + '?\n\n'
+                    + 'This goes to Binance even while automatic trading is held.'
+                );
+            }
             if (!confirmed) return;
             button.disabled = true;
             try {
@@ -436,12 +497,7 @@
                     {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            base_asset: button.getAttribute('data-base'),
-                            quote_asset: button.getAttribute('data-quote'),
-                            exchange: exchange,
-                            confirm_qty: button.getAttribute('data-qty'),
-                        }),
+                        body: JSON.stringify(requestBody),
                     }
                 );
                 let payload = {};

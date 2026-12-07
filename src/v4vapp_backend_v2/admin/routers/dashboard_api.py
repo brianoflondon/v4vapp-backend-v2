@@ -1105,14 +1105,18 @@ class NetTradeBody(BaseModel):
     quote_asset: str
     exchange: str
     confirm_qty: str
+    chunk_hive: str | None = None
+    chunk_sats: str | None = None
 
 
 @router.post("/pending-rebalances/net-trade")
 async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
-    """Send one confirmed HIVE/BTC net order. This does not run on page load.
+    """Send one confirmed HIVE/BTC net order, or a smaller chunk of it.
 
-    Allowed while hold_trades is on. Refused for no_trade, for any pair other
-    than HIVE/BTC, and when confirm_qty no longer matches the net.
+    This does not run on page load. Allowed while hold_trades is on. Refused
+    for no_trade, for any pair other than HIVE/BTC, and when confirm_qty no
+    longer matches the whole net. chunk_hive and chunk_sats, when set, send
+    only that much and leave the other side in place.
     """
     try:
         confirm_qty = Decimal(body.confirm_qty)
@@ -1127,6 +1131,8 @@ async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
             quote_asset=body.quote_asset,
             exchange=body.exchange,
             confirm_qty=confirm_qty,
+            chunk_hive=body.chunk_hive,
+            chunk_sats=body.chunk_sats,
         )
     except ManualNetRefusal as exc:
         return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
