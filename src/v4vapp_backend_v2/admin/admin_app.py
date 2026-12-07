@@ -160,6 +160,16 @@ class AdminApp:
             v4vconfig.router, prefix="/admin/v4vconfig", tags=["V4V Configuration"]
         )
 
+        # Pending rebalances: full buy/sell detail and recent exchange fills
+        from v4vapp_backend_v2.admin.routers import pending_rebalances
+
+        pending_rebalances.set_templates_and_nav(self.templates, self.nav_manager)
+        self.app.include_router(
+            pending_rebalances.router,
+            prefix="/admin/pending-rebalances",
+            tags=["Pending Rebalances"],
+        )
+
         # Quote source switches (CoinGecko, Binance, CoinMarketCap, Hive internal market)
         from v4vapp_backend_v2.admin.routers import quote_sources
 

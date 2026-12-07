@@ -326,14 +326,107 @@ def test_summary_leaves_dash_unnetted():
     assert "Magi" in net["note"]
 
 
+def test_split_chart_uses_the_minimum_while_both_sides_are_under_it():
+    chart = dashboard_api.pending_split_chart(
+        buy_qty=Decimal(20),
+        sell_qty=Decimal(30),
+        min_qty=Decimal(50),
+        base_asset="HIVE",
+    )
+    assert chart["basis"] == "minimum"
+    assert chart["scale"] == "50"
+    assert chart["scale_fmt"] == "50.000 HIVE"
+    assert chart["buy_half_pct"] == 20.0
+    assert chart["sell_half_pct"] == 30.0
+    assert chart["net_direction"] == "sell"
+    assert chart["net_half_pct"] == 10.0
+    assert chart["net_qty_fmt"] == "10.000 HIVE"
+    assert chart["min_half_pct"] == 50.0
+    assert chart["min_qty_fmt"] == "50.000 HIVE"
+
+
+def test_split_chart_steps_to_the_next_50_hive_above_a_held_amount():
+    chart = dashboard_api.pending_split_chart(
+        buy_qty=Decimal(80),
+        sell_qty=Decimal(181),
+        min_qty=Decimal(50),
+        base_asset="HIVE",
+    )
+    assert chart["basis"] == "step"
+    assert chart["scale"] == "200"
+    assert chart["sell_half_pct"] == 45.3
+    assert chart["buy_half_pct"] == 20.0
+    assert chart["net_direction"] == "sell"
+    assert chart["net_qty_fmt"] == "101.000 HIVE"
+    assert chart["net_half_pct"] == 25.3
+    assert chart["min_half_pct"] == 12.5
+
+    exact = dashboard_api.pending_split_chart(
+        buy_qty=Decimal(0),
+        sell_qty=Decimal(200),
+        min_qty=Decimal(50),
+        base_asset="HIVE",
+    )
+    assert exact["scale"] == "250"
+    assert exact["sell_half_pct"] == 40.0
+
+
+def test_split_chart_keeps_a_high_testnet_minimum_until_the_amount_passes_it():
+    under = dashboard_api.pending_split_chart(
+        buy_qty=Decimal(100),
+        sell_qty=Decimal(0),
+        min_qty=Decimal(181),
+        base_asset="HIVE",
+    )
+    assert under["basis"] == "minimum"
+    assert under["scale"] == "181"
+    assert under["net_direction"] == "buy"
+
+    over = dashboard_api.pending_split_chart(
+        buy_qty=Decimal(190),
+        sell_qty=Decimal(20),
+        min_qty=Decimal(181),
+        base_asset="HIVE",
+    )
+    assert over["basis"] == "step"
+    assert over["scale"] == "200"
+    assert over["net_direction"] == "buy"
+    assert over["min_half_pct"] == 45.3
+
+
+def test_split_chart_steps_other_assets_by_their_minimum():
+    chart = dashboard_api.pending_split_chart(
+        buy_qty=Decimal("0.2"),
+        sell_qty=Decimal("1.2"),
+        min_qty=Decimal("0.5"),
+        base_asset="DASH",
+    )
+    assert chart["basis"] == "step"
+    assert chart["scale"] == "1.5"
+    assert chart["net_direction"] == "sell"
+    assert chart["net_qty_fmt"] == "1.000 DASH"
+    assert chart["min_half_pct"] == 16.7
+
+
+def test_split_chart_omits_minimum_marks_when_none_is_stored():
+    chart = dashboard_api.pending_split_chart(
+        buy_qty=Decimal(10),
+        sell_qty=Decimal(0),
+        min_qty=Decimal(0),
+        base_asset="HIVE",
+    )
+    assert chart["min_half_pct"] is None
+    assert chart["min_qty_fmt"] == ""
+
+
 def test_summary_is_empty_when_nothing_is_pending():
     summary = dashboard_api.summarize_pending_rebalances([])
     assert summary == {"pairs": [], "closest": None, "error": None}
 
 
-def test_dashboard_template_puts_rebalances_above_the_moved_links():
+def test_dashboard_template_puts_the_buy_sell_summary_above_the_moved_links():
     html = TEMPLATE.read_text()
-    pending = html.index('id="pending-rebalances-section"')
+    pending = html.index('id="pending-summary-section"')
     financial = html.index('id="financial-summary-section"')
     recent = html.index('id="recent-transaction-reports"')
     accounts = html.index("Account Balances")
@@ -344,14 +437,15 @@ def test_dashboard_template_puts_rebalances_above_the_moved_links():
     assert "Getting Started" not in html
     assert "/admin/api/dashboard/transaction-reports" in html
     assert "report.value" in html
+    assert "Pending Buys and Sells" in html
+    assert 'href="/admin/pending-rebalances"' in html
     assert "/admin/api/dashboard/pending-rebalances" in html
-    assert "/admin/api/dashboard/pending-rebalances/net-trade" in html
-    assert "data-net-trade" in html
-    assert "window.confirm" in html
-    assert "even while automatic trading is held" in html
-    assert "DASH/BTC still trades each side" in html
-    assert "Magi is comparison-only" in html
-    assert "Releasing the exchange hold in the sidebar" in html
+    assert "renderPendingSplit" in html
+    assert "pending-split-track" in html
+    assert "pending-split-min" in html
+    assert "data-net-trade" not in html
+    assert "DASH/BTC still trades each side" not in html
+    assert "Releasing the exchange hold in the sidebar" not in html
 
 
 @pytest.mark.asyncio
@@ -556,3 +650,151 @@ async def test_net_trade_sends_the_confirmed_amount_while_held(monkeypatch):
     assert sent["base_asset"] == "HIVE"
     accounting.assert_awaited_once()
     assert accounting.await_args.kwargs["tracked_op"].cust_id == "treasury"
+
+
+def test_exchange_trade_row_formats_a_hive_btc_fill():
+    from bson import Decimal128
+
+    row = dashboard_api.format_rebalance_trade(
+        {
+            "executed": True,
+            "reason": "Trade executed successfully",
+            "timestamp": datetime(2026, 12, 7, 8, 0, tzinfo=UTC),
+            "order_result": {
+                "exchange": "binance_convert",
+                "symbol": "HIVEBTC",
+                "order_id": "9914",
+                "side": "SELL",
+                "status": "FILLED",
+                "executed_qty": Decimal128("100"),
+                "quote_qty": Decimal128("0.00005"),
+                "avg_price": Decimal128("0.00000050"),
+                "fee_original": Decimal128("0"),
+                "fee_asset": "BTC",
+                "base_asset": "HIVE",
+                "quote_asset": "BTC",
+            },
+        },
+        now=datetime(2026, 12, 7, 10, 14, tzinfo=UTC),
+    )
+    assert row["age"] == "2h 14m"
+    assert row["when_display"] == "2026-12-07 08:00 UTC"
+    assert row["side"] == "SELL"
+    assert row["symbol"] == "HIVE/BTC"
+    assert row["qty_fmt"] == "100.000 HIVE"
+    assert row["quote_fmt"] == "5,000 sats"
+    assert row["price_fmt"] == "50 sats"
+    assert row["fee_fmt"] == ""
+    assert row["exchange"] == "binance_convert"
+    assert row["order_id"] == "9914"
+    assert row["reason"] == "Trade executed successfully"
+
+
+def test_exchange_trade_row_keeps_a_result_that_has_no_order():
+    row = dashboard_api.format_rebalance_trade(
+        {
+            "reason": "Below minimum",
+            "timestamp": datetime(2026, 12, 7, 9, 0, tzinfo=UTC),
+        },
+        now=datetime(2026, 12, 7, 9, 45, tzinfo=UTC),
+    )
+    assert row["age"] == "45m"
+    assert row["side"] == ""
+    assert row["symbol"] == ""
+    assert row["qty_fmt"] == ""
+    assert row["reason"] == "Below minimum"
+
+
+class _TradeCursor:
+    def __init__(self, docs):
+        self.docs = docs
+        self.sort_args = None
+        self.limit_n = None
+
+    def sort(self, key, direction):
+        self.sort_args = (key, direction)
+        return self
+
+    def limit(self, count):
+        self.limit_n = count
+        return self
+
+    def __aiter__(self):
+        return self._iterate()
+
+    async def _iterate(self):
+        for doc in self.docs:
+            yield doc
+
+
+class _TradeCollection:
+    def __init__(self, docs):
+        self.cursor = _TradeCursor(docs)
+        self.find_args = None
+
+    def find(self, *args, **kwargs):
+        self.find_args = (args, kwargs)
+        return self.cursor
+
+
+@pytest.mark.asyncio
+async def test_recent_exchange_trades_are_the_newest_twenty(monkeypatch):
+    from bson import Decimal128
+
+    collection = _TradeCollection(
+        [
+            {
+                "reason": "filled",
+                "timestamp": datetime(2026, 12, 7, 8, 0, tzinfo=UTC),
+                "order_result": {
+                    "side": "buy",
+                    "symbol": "DASHBTC",
+                    "executed_qty": Decimal128("1.5"),
+                    "quote_qty": Decimal128("0.00002"),
+                    "avg_price": Decimal128("0.00001333"),
+                    "fee_original": Decimal128("0.00000001"),
+                    "fee_asset": "BTC",
+                },
+            }
+        ]
+    )
+    monkeypatch.setattr(
+        dashboard_api.RebalanceResult,
+        "collection",
+        classmethod(lambda cls: collection),
+    )
+    trades = await dashboard_api.list_recent_rebalance_results(20)
+    assert collection.cursor.sort_args == ("timestamp", -1)
+    assert collection.cursor.limit_n == 20
+    projection = collection.find_args[0][1]
+    assert projection["order_result.raw_response"] == 0
+    assert projection["order_result.trade_quote"] == 0
+    assert trades[0]["side"] == "BUY"
+    assert trades[0]["symbol"] == "DASH/BTC"
+    assert trades[0]["qty_fmt"] == "1.500 DASH"
+    assert trades[0]["fee_fmt"].endswith("sats")
+
+
+@pytest.mark.asyncio
+async def test_rebalance_results_endpoint_returns_the_rows(monkeypatch):
+    async def _rows(limit):
+        assert limit == 20
+        return [{"symbol": "HIVE/BTC", "side": "SELL"}]
+
+    monkeypatch.setattr(dashboard_api, "list_recent_rebalance_results", _rows)
+    response = await dashboard_api.dashboard_rebalance_results()
+    body = json.loads(response.body)
+    assert body["error"] is None
+    assert body["trades"][0]["symbol"] == "HIVE/BTC"
+
+
+@pytest.mark.asyncio
+async def test_rebalance_results_endpoint_reports_a_read_failure(monkeypatch):
+    async def _boom(limit):
+        raise RuntimeError("mongo down")
+
+    monkeypatch.setattr(dashboard_api, "list_recent_rebalance_results", _boom)
+    response = await dashboard_api.dashboard_rebalance_results()
+    body = json.loads(response.body)
+    assert body["trades"] == []
+    assert "mongo down" in body["error"]
