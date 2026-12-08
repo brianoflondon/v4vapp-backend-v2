@@ -127,11 +127,14 @@
         const orders = Number(side.transaction_count) || 0;
         const orderLabel = orders === 1 ? '1 order' : (orders + ' orders');
         const statusClass = side.can_execute ? 'text-success' : 'text-body-secondary';
+        const average = side.avg_rate_fmt
+            ? ' <span class="text-muted fs-6">(' + escHtml(side.avg_rate_fmt) + ')</span>'
+            : '';
         return '<div class="h-100">'
             + '<div class="d-flex justify-content-between align-items-baseline mb-1">'
             + '<h6 class="mb-0">' + title + ' sum</h6>'
             + '<span class="small ' + statusClass + '">' + escHtml(side.status || '') + '</span></div>'
-            + '<div class="fs-5">' + escHtml(side.pending_qty_fmt || '—') + '</div>'
+            + '<div class="fs-5">' + escHtml(side.pending_qty_fmt || '—') + average + '</div>'
             + '<div class="text-muted small">' + escHtml(side.pending_quote_fmt || '—')
             + ' · ' + orderLabel + '</div>'
             + '</div>';

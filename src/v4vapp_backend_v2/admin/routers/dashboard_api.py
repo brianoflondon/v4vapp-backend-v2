@@ -618,6 +618,17 @@ def _format_sats_per_hive(rate: Decimal) -> str:
     return f"{text} sats/HIVE"
 
 
+def _format_average_rate(
+    qty: Decimal, quote_value: Decimal, quote_asset: str, base_asset: str
+) -> str:
+    """Quantity-weighted sats per base, shown to one decimal place."""
+    if qty <= 0 or quote_value <= 0 or quote_asset.upper() != "BTC":
+        return ""
+    rate = (quote_value / qty) * SATS_PER_BTC
+    quantized = rate.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"{quantized:,.1f} sats/{base_asset.upper()}"
+
+
 def _decimal_or_zero(value: Any) -> Decimal:
     if value is None or value == "":
         return Decimal(0)
@@ -763,6 +774,7 @@ def _empty_side(direction: str, base_asset: str, quote_asset: str) -> dict[str, 
         "transaction_count": 0,
         "transaction_ids": [],
         "orders": [],
+        "avg_rate_fmt": "",
         "can_execute": False,
         "status": "No orders",
     }
@@ -789,6 +801,12 @@ def _side_payload(
         "transaction_count": record.transaction_count,
         "transaction_ids": transaction_ids,
         "orders": _orders_payload(transaction_ids, order_details),
+        "avg_rate_fmt": _format_average_rate(
+            record.pending_qty,
+            record.pending_quote_value,
+            record.quote_asset,
+            record.base_asset,
+        ),
         "can_execute": can_execute,
         "status": _needs_text(record),
     }

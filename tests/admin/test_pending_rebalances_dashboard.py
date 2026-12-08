@@ -82,6 +82,8 @@ def test_summary_shows_buy_and_sell_progress_toward_the_next_order():
     assert pair["buy"]["can_execute"] is False
     assert pair["buy"]["status"] == "Needs 75.000 HIVE"
     assert pair["buy"]["transaction_ids"] == ["buy-a", "buy-b"]
+    assert pair["buy"]["avg_rate_fmt"] == "480.0 sats/HIVE"
+    assert pair["sell"]["avg_rate_fmt"] == "1,333.3 sats/HIVE"
 
     assert pair["sell"]["can_execute"] is True
     assert pair["sell"]["status"] == "Ready to execute"
@@ -125,7 +127,9 @@ def test_summary_sums_duplicate_documents_for_the_same_side():
     assert buy["transaction_ids"] == ["buy-a", "buy-b"]
     assert buy["min_qty_fmt"] == "100.000 HIVE"
     assert buy["progress_pct"] == 25.0
+    assert buy["avg_rate_fmt"] == "480.0 sats/HIVE"
     assert summary["pairs"][0]["sell"]["present"] is False
+    assert summary["pairs"][0]["sell"]["avg_rate_fmt"] == ""
     assert summary["pairs"][0]["sell"]["status"] == "No orders"
     assert summary["closest"]["direction"] == "buy"
 
