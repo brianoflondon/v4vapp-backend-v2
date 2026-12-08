@@ -509,7 +509,7 @@
                 if (!response.ok || !payload.ok) {
                     window.alert(payload.detail || ('Net trade was not sent (' + response.status + ')'));
                 } else {
-                    const booked = payload.accounting_error
+                    const booked = payload.accounting_error === 'accounting_error'
                         ? ' The fill was sent, but the ledger entry failed.'
                         : '';
                     window.alert('Net trade sent. ' + (payload.reason || '') + booked);

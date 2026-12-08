@@ -525,6 +525,8 @@ def _patch_manual_net(
     exchange_name: str = "binance_convert",
     price: Decimal | None = None,
     price_error: Exception | None = None,
+    result_error: str | None = None,
+    result_reason: str = "sent",
 ):
     from unittest.mock import AsyncMock, MagicMock
 
@@ -537,7 +539,12 @@ def _patch_manual_net(
 
     async def fake_execute(**kwargs):
         sent.update(kwargs)
-        return RebalanceResult(executed=True, reason="sent", pending_qty=Decimal(0))
+        return RebalanceResult(
+            executed=True,
+            reason=result_reason,
+            pending_qty=Decimal(0),
+            error=result_error,
+        )
 
     accounting = AsyncMock()
 
@@ -671,8 +678,56 @@ async def test_net_trade_sends_the_confirmed_amount_while_held(monkeypatch):
     assert sent["client_order_id"].startswith("net")
     assert sent["base_asset"] == "HIVE"
     assert "quantity" not in sent
+    assert body["accounting_error"] is None
     accounting.assert_awaited_once()
     assert accounting.await_args.kwargs["tracked_op"].cust_id == "treasury"
+
+
+@pytest.mark.asyncio
+async def test_pending_update_failure_is_not_an_accounting_error(monkeypatch):
+    _sent, accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="60", can_execute=True),
+        result_error="pending_update_failed",
+        result_reason="Net order was sent but the pending rows were not updated",
+    )
+    response = await dashboard_api.dashboard_net_trade(
+        dashboard_api.NetTradeBody(
+            base_asset="HIVE",
+            quote_asset="BTC",
+            exchange="binance_convert",
+            confirm_qty="60",
+        )
+    )
+    body = json.loads(response.body)
+    assert response.status_code == 200
+    assert body["ok"] is True
+    assert body["accounting_error"] is None
+    assert "pending rows" in body["reason"]
+    accounting.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_accounting_failure_is_reported_on_its_own(monkeypatch):
+    _sent, accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="60", can_execute=True),
+    )
+    accounting.side_effect = RuntimeError("ledger down")
+    response = await dashboard_api.dashboard_net_trade(
+        dashboard_api.NetTradeBody(
+            base_asset="HIVE",
+            quote_asset="BTC",
+            exchange="binance_convert",
+            confirm_qty="60",
+        )
+    )
+    body = json.loads(response.body)
+    assert response.status_code == 200
+    assert body["ok"] is True
+    assert body["accounting_error"] == "accounting_error"
 
 
 def _chunk_body(**extra):

@@ -80,6 +80,7 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "data-chunk-sats" in html
     assert "data-chunk-trade" in html
     assert "A smaller chunk of the net" in html
+    assert "payload.accounting_error === 'accounting_error'" in html
     assert "window.confirm" in html
     assert "rebalance-results-scroll" in html
     assert "overflow-y: auto" in html

@@ -521,8 +521,8 @@ async def _drain_hive_btc_net() -> dict[str, Any]:
             "trade_reason": _open_without_order("Net order was not sent."),
         }
     reason = result.reason or "HIVE/BTC net sent."
-    if result.error:
-        reason = f"{reason} Accounting: {result.error}."
+    if result.error == "accounting_error":
+        reason = f"{reason} The fill was sent, but the ledger entry failed."
     return {"traded": True, "trade_reason": reason}
 
 

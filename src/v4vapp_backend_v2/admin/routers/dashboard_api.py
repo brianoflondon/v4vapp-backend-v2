@@ -1156,7 +1156,9 @@ async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
             "order_id": order.order_id if order is not None else None,
             "side": order.side if order is not None else None,
             "executed_qty": str(order.executed_qty) if order is not None else None,
-            "accounting_error": result.error,
+            "accounting_error": (
+                result.error if result.error == "accounting_error" else None
+            ),
         }
     )
 
