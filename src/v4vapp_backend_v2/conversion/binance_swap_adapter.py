@@ -7,12 +7,17 @@ instead of market orders. The Convert API provides:
   - Potentially lower minimums than spot market orders
   - Fees hidden in the conversion rate (treated as zero explicit fees)
 
-NOTE: The Convert API does NOT support testnet. All operations are live.
+NOTE: The Convert API is mainnet-only. When this adapter is constructed with
+testnet=True it keeps the Convert call path (same name, minimum floors, and
+order result) but places the order on the testnet spot book, which still
+lists HIVE/BTC. The current testnet book does not list HIVEBTC, so a HIVE/BTC
+order is two spot legs, HIVEUSDT and BTCUSDT, and the result is still one
+HIVE/BTC fill. It does not call Convert and does not use mainnet keys.
 """
 
 import time
 from datetime import UTC, datetime
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_UP, Decimal
 from typing import ClassVar
 
 import backoff
@@ -32,9 +37,19 @@ from v4vapp_backend_v2.conversion.exchange_protocol import (
 )
 from v4vapp_backend_v2.helpers.binance_extras import (
     BinanceErrorBadConnection,
+    BinanceErrorBelowMinimum,
     get_balances,
     get_client,
+    get_current_price,
     get_mid_price,
+    get_symbol_info,
+    sanitize_client_order_id,
+)
+from v4vapp_backend_v2.helpers.binance_extras import (
+    market_buy as spot_market_buy,
+)
+from v4vapp_backend_v2.helpers.binance_extras import (
+    market_sell as spot_market_sell,
 )
 from v4vapp_backend_v2.helpers.crypto_prices import QuoteResponse
 
@@ -175,8 +190,9 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
     simpler, potentially lower-minimum swaps. Fees are embedded in the
     conversion rate and treated as zero explicit fees.
 
-    NOTE: The Convert API does NOT support testnet. The testnet parameter
-    is accepted for interface compatibility but will log a warning if True.
+    NOTE: Convert itself is mainnet-only. ``testnet=True`` still uses this
+    adapter, and ``market_sell`` / ``market_buy`` place the order on the
+    testnet spot book instead of calling Convert.
     """
 
     # How long to wait for order to reach SUCCESS status (seconds)
@@ -187,12 +203,269 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
     VALID_TIME_OPTIONS: ClassVar[list[str]] = ["10s", "30s", "1m", "2m"]
 
     def __init__(self, testnet: bool = False):
-        # Convert API does not support testnet - always use mainnet
+        super().__init__(testnet=testnet)
         if testnet:
-            logger.warning(
-                "Binance Convert API does not support testnet. Using mainnet credentials instead."
+            logger.info(
+                "Binance testnet is using the Convert adapter. Orders go to the "
+                "testnet spot book, not the Convert API.",
+                extra={"notification": False, "binance_testnet_spot": True},
             )
-        super().__init__(testnet=False)
+
+    def _refuse_convert_on_testnet(self) -> None:
+        """Convert endpoints are mainnet-only. Testnet must not reach them."""
+        if self.testnet:
+            raise ExchangeConnectionError(
+                "Binance Convert is mainnet-only. Testnet orders go through the spot book."
+            )
+
+    def _spot_backend(self):
+        """Spot adapter used only to execute a testnet order."""
+        from v4vapp_backend_v2.conversion.binance_adapter import BinanceAdapter
+
+        return BinanceAdapter(testnet=True)
+
+    def _execute_on_testnet_spot(
+        self,
+        side: str,
+        base_asset: str,
+        quote_asset: str,
+        quantity: Decimal,
+        client_order_id: str | None,
+    ) -> ExchangeOrderResult:
+        """Place the Convert-shaped order on the testnet spot book.
+
+        The returned ``exchange`` stays ``binance_convert`` so pending rows,
+        the net check, and the ledger sub match production.
+        """
+        logger.info(
+            f"Binance testnet spot {side} {quantity} {base_asset}/{quote_asset}",
+            extra={"notification": False, "binance_testnet_spot": True, "side": side},
+        )
+        if self._needs_usdt_cross(base_asset, quote_asset):
+            return self._execute_usdt_cross(
+                side, base_asset, quote_asset, quantity, client_order_id
+            )
+        spot = self._spot_backend()
+        if side == "SELL":
+            result = spot.market_sell(base_asset, quote_asset, quantity, client_order_id)
+        else:
+            result = spot.market_buy(base_asset, quote_asset, quantity, client_order_id)
+        return result.model_copy(update={"exchange": self.exchange_name})
+
+    def _spot_symbol_listed(self, symbol: str) -> bool:
+        """True when the testnet book lists this symbol. Cached for the process."""
+        listed = getattr(self, "_listed_symbols", None)
+        if listed is None:
+            listed = {}
+            self._listed_symbols = listed
+        if symbol in listed:
+            return listed[symbol]
+        try:
+            get_symbol_info(symbol, testnet=True)
+        except BinanceErrorBadConnection as exc:
+            if "invalid symbol" in str(exc).lower():
+                listed[symbol] = False
+                return False
+            raise ExchangeConnectionError(
+                f"Failed to read Binance symbol {symbol}: {exc}"
+            ) from exc
+        listed[symbol] = True
+        return True
+
+    def _needs_usdt_cross(self, base_asset: str, quote_asset: str) -> bool:
+        """Testnet has no direct BTC book for this base, but it does have USDT."""
+        if not self.testnet or quote_asset.upper() != "BTC":
+            return False
+        if base_asset.upper() in {"BTC", "USDT"}:
+            return False
+        return not self._spot_symbol_listed(self.build_symbol(base_asset, quote_asset))
+
+    def _usdt_cross_price(self, base_asset: str) -> Decimal:
+        base = base_asset.upper()
+        try:
+            base_px = get_mid_price(f"{base}USDT", testnet=True)
+            btc_px = get_mid_price("BTCUSDT", testnet=True)
+        except BinanceErrorBadConnection as exc:
+            raise ExchangeConnectionError(f"Failed to price {base}/BTC via USDT: {exc}") from exc
+        if btc_px <= 0:
+            raise ExchangeConnectionError("BTCUSDT price is zero")
+        return base_px / btc_px
+
+    def _quote_asset_step(self, symbol: str) -> Decimal:
+        info = get_symbol_info(symbol, testnet=True)
+        precision = int(info.get("quoteAssetPrecision", info.get("quotePrecision", 8)))
+        return Decimal(10) ** -precision
+
+    @staticmethod
+    def _quantize(amount: Decimal, step: Decimal, rounding: str) -> Decimal:
+        if step <= 0:
+            return amount
+        units = (amount / step).to_integral_value(rounding=rounding)
+        return units * step
+
+    def _leg_client_order_id(self, client_order_id: str | None, suffix: str) -> str | None:
+        if not client_order_id:
+            return None
+        trimmed = sanitize_client_order_id(client_order_id, max_length=35) or "x"
+        return f"{trimmed}{suffix}"
+
+    def _cross_result(
+        self,
+        side: str,
+        base_asset: str,
+        quote_asset: str,
+        requested_qty: Decimal,
+        base_qty: Decimal,
+        btc_qty: Decimal,
+        client_order_id: str | None,
+        base_order,
+        btc_order,
+    ) -> ExchangeOrderResult:
+        avg_price = btc_qty / base_qty if base_qty > 0 else Decimal(0)
+        raw = {
+            "cross": "USDT",
+            "base_order": base_order.raw_response,
+            "btc_order": btc_order.raw_response,
+        }
+        trade_quote = self._spot_backend()._build_trade_quote(
+            base_asset=base_asset,
+            quote_asset=quote_asset,
+            avg_price=avg_price,
+            raw_response=raw,
+        )
+        return ExchangeOrderResult(
+            exchange=self.exchange_name,
+            symbol=self.build_symbol(base_asset, quote_asset),
+            order_id=f"{base_order.order_id}:{btc_order.order_id}",
+            client_order_id=client_order_id or "",
+            side=side,
+            status="FILLED",
+            requested_qty=requested_qty,
+            executed_qty=base_qty,
+            quote_qty=btc_qty,
+            avg_price=avg_price,
+            fee_msats=Decimal(0),
+            fee_original=Decimal(0),
+            fee_asset="",
+            raw_response=raw,
+            base_asset=base_asset,
+            quote_asset=quote_asset,
+            trade_quote=trade_quote,
+        )
+
+    def _spot_leg(self, call, filled):
+        """Run one spot call. A failure after ``filled`` names that order."""
+        try:
+            return call()
+        except BinanceErrorBelowMinimum as exc:
+            if filled is None:
+                raise ExchangeBelowMinimumError(str(exc)) from exc
+            raise ExchangeConnectionError(
+                f"Testnet USDT cross filled order {filled.order_id} then failed: {exc}. "
+                "That balance is already moved. Pending was not reduced."
+            ) from exc
+        except BinanceErrorBadConnection as exc:
+            if filled is None:
+                raise ExchangeConnectionError(
+                    f"Testnet USDT cross failed: {exc}. Pending was not reduced."
+                ) from exc
+            raise ExchangeConnectionError(
+                f"Testnet USDT cross filled order {filled.order_id} then failed: {exc}. "
+                "That balance is already moved. Pending was not reduced."
+            ) from exc
+
+    def _execute_usdt_cross(
+        self,
+        side: str,
+        base_asset: str,
+        quote_asset: str,
+        quantity: Decimal,
+        client_order_id: str | None,
+    ) -> ExchangeOrderResult:
+        """Sell or buy base for BTC using the base/USDT and BTC/USDT books.
+
+        One failed second leg leaves the first fill in place. The error says
+        so, and the caller keeps the pending quantity.
+        """
+        base = base_asset.upper()
+        base_symbol = f"{base}USDT"
+        rounded = self._spot_backend().round_quantity(base_asset, quantity)
+        if rounded <= 0:
+            raise ExchangeBelowMinimumError(
+                f"Quantity {quantity} rounds to {rounded} for {base_asset}"
+            )
+        try:
+            step = self._quote_asset_step("BTCUSDT")
+        except BinanceErrorBadConnection:
+            step = Decimal("0.00000001")
+        base_id = self._leg_client_order_id(client_order_id, "h")
+        btc_id = self._leg_client_order_id(client_order_id, "b")
+        logger.info(
+            f"Binance testnet {side} {rounded} {base}/BTC via {base_symbol} and BTCUSDT",
+            extra={"notification": False, "binance_testnet_spot": True, "side": side},
+        )
+        if side == "SELL":
+            base_order = self._spot_leg(
+                lambda: spot_market_sell(
+                    base_symbol, rounded, testnet=True, client_order_id=base_id
+                ),
+                filled=None,
+            )
+            usdt = self._quantize(base_order.cummulative_quote_qty, step, ROUND_DOWN)
+            if base_order.executed_qty <= 0 or usdt <= 0:
+                raise ExchangeConnectionError(
+                    f"Testnet cross sold {base} but received no USDT "
+                    f"(order {base_order.order_id}). Pending was not reduced."
+                )
+            btc_order = self._spot_leg(
+                lambda: spot_market_buy(
+                    "BTCUSDT",
+                    Decimal(0),
+                    testnet=True,
+                    client_order_id=btc_id,
+                    quote_quantity=usdt,
+                ),
+                filled=base_order,
+            )
+        else:
+            prices = get_current_price(base_symbol, testnet=True)
+            ask = Decimal(str(prices.get("ask_price") or prices.get("current_price") or "0"))
+            if ask <= 0:
+                raise ExchangeConnectionError(f"{base_symbol} ask price is zero")
+            usdt = self._quantize(rounded * ask * Decimal("1.01"), step, ROUND_UP)
+            btc_order = self._spot_leg(
+                lambda: spot_market_sell(
+                    "BTCUSDT",
+                    Decimal(0),
+                    testnet=True,
+                    client_order_id=btc_id,
+                    quote_quantity=usdt,
+                ),
+                filled=None,
+            )
+            base_order = self._spot_leg(
+                lambda: spot_market_buy(
+                    base_symbol, rounded, testnet=True, client_order_id=base_id
+                ),
+                filled=btc_order,
+            )
+        btc_qty = btc_order.executed_qty
+        base_qty = base_order.executed_qty
+        if base_qty <= 0 or btc_qty <= 0:
+            raise ExchangeConnectionError(
+                f"Testnet USDT cross returned no fill for {base}/BTC. Pending was not reduced."
+            )
+        return self._cross_result(
+            side,
+            base_asset,
+            quote_asset,
+            quantity,
+            base_qty,
+            btc_qty,
+            client_order_id,
+            base_order,
+            btc_order,
+        )
 
     @property
     def exchange_name(self) -> str:
@@ -210,12 +483,32 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         "DASH": Decimal("0.5"),
     }
 
+    def _base_qty_floor(self, asset: str) -> Decimal:
+        """Base quantity required before a trade, from the active Binance network.
+
+        ``min_base_qty`` on that network replaces the built-in floor for each
+        asset it names. A missing config keeps HIVE at 50 and DASH at 0.5.
+        """
+        floors = {
+            key.upper(): Decimal(value) for key, value in self.MIN_BASE_ASSET_OVERRIDE.items()
+        }
+        try:
+            from v4vapp_backend_v2.config.setup import InternalConfig
+
+            configured = InternalConfig().binance_config.active_network.min_base_qty
+        except Exception:
+            configured = {}
+        for key, value in configured.items():
+            floors[str(key).upper()] = Decimal(value)
+        return floors.get(asset.upper(), Decimal(0))
+
     def _get_client(self) -> Client:
         """
         Get a Binance Spot client for Convert API calls.
 
-        Always uses mainnet since Convert API doesn't support testnet.
+        Mainnet only. Testnet orders never build a Convert client.
         """
+        self._refuse_convert_on_testnet()
         return get_client(testnet=False)
 
     @classmethod
@@ -254,6 +547,10 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             ExchangeMinimums with min_qty and min_notional from the Convert API
         """
+        if self.testnet:
+            if self._needs_usdt_cross(base_asset, quote_asset):
+                return self._usdt_cross_minimums(base_asset)
+            return self._testnet_minimums(base_asset, quote_asset)
         try:
             client = self._get_client()
             pairs = client.list_all_convert_pairs(fromAsset=base_asset, toAsset=quote_asset)
@@ -263,7 +560,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
                 if pair.get("fromAsset") == base_asset and pair.get("toAsset") == quote_asset:
                     min_qty = Decimal(str(pair.get("fromAssetMinAmount", "0")))
                     # apply any configured override for the base asset
-                    override = self.MIN_BASE_ASSET_OVERRIDE.get(base_asset, Decimal(0))
+                    override = self._base_qty_floor(base_asset)
                     if override and min_qty < override:
                         min_qty = override
                     return ExchangeMinimums(
@@ -280,7 +577,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
                 if pair.get("fromAsset") == quote_asset and pair.get("toAsset") == base_asset:
                     min_qty = Decimal(str(pair.get("toAssetMinAmount", "0")))
                     # override is based on the base asset (still base_asset variable)
-                    override = self.MIN_BASE_ASSET_OVERRIDE.get(base_asset, Decimal(0))
+                    override = self._base_qty_floor(base_asset)
                     if override and min_qty < override:
                         min_qty = override
                     return ExchangeMinimums(
@@ -304,6 +601,44 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         except RequestException as e:
             raise ExchangeConnectionError(f"Failed to get Convert pair info: {e}")
 
+    def _testnet_minimums(self, base_asset: str, quote_asset: str) -> ExchangeMinimums:
+        """Spot-book minima, with the same base-asset floor production uses."""
+        minimums = self._spot_backend().get_min_order_requirements(base_asset, quote_asset)
+        override = self._base_qty_floor(base_asset)
+        min_qty = minimums.min_qty
+        if override and min_qty < override:
+            min_qty = override
+        return ExchangeMinimums(
+            min_qty=min_qty,
+            min_notional=minimums.min_notional,
+            step_size=minimums.step_size,
+        )
+
+    def _usdt_cross_minimums(self, base_asset: str) -> ExchangeMinimums:
+        """USDT-book minima, expressed as base quantity and BTC notional."""
+        minimums = self._spot_backend().get_min_order_requirements(base_asset, "USDT")
+        base = base_asset.upper()
+        try:
+            base_px = get_mid_price(f"{base}USDT", testnet=True)
+            btc_px = get_mid_price("BTCUSDT", testnet=True)
+        except BinanceErrorBadConnection as exc:
+            raise ExchangeConnectionError(
+                f"Failed to read USDT minimums for {base}: {exc}"
+            ) from exc
+        min_qty = minimums.min_qty
+        if base_px > 0 and minimums.min_notional > 0:
+            needed = (minimums.min_notional / base_px).to_integral_value(rounding=ROUND_UP)
+            min_qty = max(min_qty, needed)
+        override = self._base_qty_floor(base)
+        if override and min_qty < override:
+            min_qty = override
+        min_notional = minimums.min_notional / btc_px if btc_px > 0 else Decimal(0)
+        return ExchangeMinimums(
+            min_qty=min_qty,
+            min_notional=min_notional,
+            step_size=minimums.step_size,
+        )
+
     def get_balance(self, asset: str) -> Decimal:
         """
         Get available balance from Binance.
@@ -315,7 +650,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             Available balance as Decimal
         """
         try:
-            balances = get_balances([asset], testnet=False)
+            balances = get_balances([asset], testnet=self.testnet)
             return Decimal(str(balances.get(asset, 0)))
         except BinanceErrorBadConnection as e:
             raise ExchangeConnectionError(f"Failed to get Binance balance: {e}")
@@ -332,7 +667,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             Includes a 'SATS' key if 'BTC' is requested.
         """
         try:
-            raw = get_balances(assets, testnet=False)
+            raw = get_balances(assets, testnet=self.testnet)
             result = {k: Decimal(str(v)) for k, v in raw.items()}
             return result
         except BinanceErrorBadConnection as e:
@@ -352,9 +687,11 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             Current mid-price as Decimal
         """
+        if self.testnet and self._needs_usdt_cross(base_asset, quote_asset):
+            return self._usdt_cross_price(base_asset)
         symbol = self.build_symbol(base_asset, quote_asset)
         try:
-            return get_mid_price(symbol, testnet=False)
+            return get_mid_price(symbol, testnet=self.testnet)
         except BinanceErrorBadConnection as e:
             raise ExchangeConnectionError(f"Failed to get Binance price: {e}")
 
@@ -369,6 +706,8 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
     ) -> ConvertQuoteResult:
         """
         Request a conversion quote from Binance.
+
+        Refused on testnet. Testnet orders use ``market_sell`` / ``market_buy``.
 
         You must specify either from_amount or to_amount (not both).
 
@@ -388,6 +727,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             ExchangeBelowMinimumError: If the amount is too low
             ValueError: If neither from_amount nor to_amount is specified
         """
+        self._refuse_convert_on_testnet()
         if from_amount is None and to_amount is None:
             raise ValueError("Either from_amount or to_amount must be specified")
 
@@ -725,6 +1065,10 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             ExchangeOrderResult with execution details
         """
+        if self.testnet:
+            return self._execute_on_testnet_spot(
+                "SELL", base_asset, quote_asset, quantity, client_order_id
+            )
         return self._execute_swap(
             from_asset=base_asset,
             to_asset=quote_asset,
@@ -760,6 +1104,10 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
         Returns:
             ExchangeOrderResult with execution details
         """
+        if self.testnet:
+            return self._execute_on_testnet_spot(
+                "BUY", base_asset, quote_asset, quantity, client_order_id
+            )
         # For a buy, we want to receive `quantity` of base_asset
         # So we request a quote: from=quote_asset, to=base_asset, toAmount=quantity
         quote = self.send_quote_request(

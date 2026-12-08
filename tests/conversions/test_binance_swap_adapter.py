@@ -20,6 +20,31 @@ class DummyClient:
         return self._pairs
 
 
+def test_min_qty_override_follows_exchange_config(monkeypatch):
+    """The active Binance network sets the quantity that triggers a trade."""
+    from v4vapp_backend_v2.config.setup import InternalConfig
+
+    InternalConfig()
+    network = InternalConfig().binance_config.active_network
+    original = dict(network.min_base_qty)
+    network.min_base_qty = {"HIVE": Decimal(12)}
+    adapter = BinanceSwapAdapter(testnet=False)
+    dummy_pairs = [
+        {
+            "fromAsset": "HIVE",
+            "toAsset": "BTC",
+            "fromAssetMinAmount": "0.00000001",
+            "toAssetMinAmount": "0",
+        }
+    ]
+    monkeypatch.setattr(adapter, "_get_client", lambda: DummyClient(dummy_pairs))
+    try:
+        mins = adapter.get_min_order_requirements("HIVE", "BTC")
+    finally:
+        network.min_base_qty = original
+    assert mins.min_qty == Decimal(12)
+
+
 def test_min_qty_override(monkeypatch):
     """Verify that very small min_qty values are bumped up by the override."""
     adapter = BinanceSwapAdapter(testnet=False)

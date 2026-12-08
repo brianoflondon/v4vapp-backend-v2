@@ -6,7 +6,8 @@ This script allows you to interactively swap HIVE <-> BTC using the
 Binance Convert API with LIVE mainnet credentials.
 
 ⚠️  WARNING: This uses REAL money. Start with small amounts (10 HIVE).
-⚠️  The Convert API does NOT support testnet.
+⚠️  This script always builds BinanceSwapAdapter(testnet=False) and trades on mainnet.
+    Dev testing uses the app with exchange_mode: testnet, which places spot orders.
 
 Usage:
     python scripts/test_binance_swap.py [--config CONFIG]

@@ -6,7 +6,7 @@ Tests the pending amount tracking and rebalancing system.
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -236,14 +236,17 @@ class TestPendingRebalance:
             quote_asset="BTC",
             direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
         )
-        pending.add_pending(qty=Decimal("200"), quote_value=Decimal("0.002"))
+        pending.add_pending(
+            qty=Decimal("200"), quote_value=Decimal("0.002"), transaction_id="trx-keep"
+        )
 
         pending.reset_after_execution(executed_qty=Decimal("150"))
 
         assert pending.pending_qty == Decimal("50")
         assert pending.total_executed_qty == Decimal("150")
-        # Transaction tracking should be cleared even for partial
-        assert pending.transaction_count == 0
+        # A leftover still shows on the admin card, so the order list stays.
+        assert pending.transaction_count == 1
+        assert pending.transaction_ids == ["trx-keep"]
 
     def test_reset_after_execution_multiple_times(self):
         """Test multiple execution resets accumulate totals."""
@@ -1181,6 +1184,33 @@ class TestGetNetPosition:
 class TestExecuteNetRebalance:
     """Tests for execute_net_rebalance function."""
 
+    @pytest.fixture(autouse=True)
+    def _no_shared_lock(self, monkeypatch):
+        """These tests mock the pending rows, not the pair lock collection."""
+
+        async def claim(*args, **kwargs):
+            return True, ""
+
+        async def noop(*args, **kwargs):
+            return None
+
+        monkeypatch.setattr(
+            "v4vapp_backend_v2.conversion.exchange_rebalance.claim_rebalance_pair",
+            claim,
+        )
+        monkeypatch.setattr(
+            "v4vapp_backend_v2.conversion.exchange_rebalance.mark_rebalance_in_flight",
+            noop,
+        )
+        monkeypatch.setattr(
+            "v4vapp_backend_v2.conversion.exchange_rebalance.clear_rebalance_in_flight",
+            noop,
+        )
+        monkeypatch.setattr(
+            "v4vapp_backend_v2.conversion.exchange_rebalance.release_rebalance_pair",
+            noop,
+        )
+
     @pytest.fixture
     def mock_exchange(self):
         """Create a mock exchange adapter."""
@@ -1277,6 +1307,7 @@ class TestExecuteNetRebalance:
             base_asset="HIVE",
             quote_asset="BTC",
             quantity=Decimal("70"),
+            client_order_id=ANY,
         )
 
     @pytest.mark.asyncio
@@ -1362,6 +1393,7 @@ class TestExecuteNetRebalance:
             base_asset="HIVE",
             quote_asset="BTC",
             quantity=Decimal("80"),
+            client_order_id=ANY,
         )
 
     @pytest.mark.asyncio

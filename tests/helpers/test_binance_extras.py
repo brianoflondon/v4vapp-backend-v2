@@ -995,6 +995,33 @@ class TestMarketOrder:
             quantity="0.01",
         )
 
+    def test_market_order_quote_quantity(self, mocker):
+        """A quote-sized market order spends quote instead of a base quantity."""
+        mock_client = MagicMock()
+        mock_client.exchange_info.return_value = self._mock_exchange_info(min_notional="5")
+        mock_client.new_order.return_value = self._mock_new_order_response(side="BUY")
+
+        mocker.patch(
+            "v4vapp_backend_v2.helpers.binance_extras.get_client",
+            return_value=mock_client,
+        )
+
+        market_order(
+            symbol="BTCUSDT",
+            side="BUY",
+            quantity=Decimal(0),
+            testnet=True,
+            quote_quantity=Decimal("12.50"),
+        )
+
+        mock_client.new_order.assert_called_once_with(
+            symbol="BTCUSDT",
+            side="BUY",
+            type="MARKET",
+            quoteOrderQty="12.5",
+        )
+        mock_client.book_ticker.assert_not_called()
+
     def test_market_order_sell_success(self, mocker):
         """Test successful market sell order."""
         mock_client = MagicMock()

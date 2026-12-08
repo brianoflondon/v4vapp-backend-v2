@@ -404,6 +404,11 @@ class ExchangeNetworkConfig(BaseConfig):
     api_url: str = ""  # Alternative to base_url for some exchanges
     no_trade: bool = False  # If True, the adapter should not attempt to execute trades, only fetch balances and quotes
     hold_trades: bool = False  # If True, rebalance trades accumulate as pending but are never executed
+    # Base quantity that must accumulate before a rebalance or net trade is sent.
+    # A higher exchange minimum still wins. Omitted assets keep the built-in floor.
+    min_base_qty: dict[str, Decimal] = Field(
+        default_factory=lambda: {"HIVE": Decimal(50), "DASH": Decimal("0.5")}
+    )
 
     # Direct API credentials (from config file)
     api_key_name: str = ""

@@ -17,6 +17,7 @@ from v4vapp_backend_v2.dash.runtime import (
 )
 from v4vapp_backend_v2.dash.watcher.loop import WatcherState
 from v4vapp_backend_v2.database.db_pymongo import DBConn
+from v4vapp_backend_v2.process.exchange_hold import seed_exchange_hold_from_config
 
 ICON = "💠"
 app = typer.Typer()
@@ -83,6 +84,8 @@ async def main_async_start() -> None:
     CONFIG = InternalConfig().config
     db_conn = DBConn()
     await db_conn.setup_database()
+    # A restart follows config hold_trades and does not send an order.
+    await seed_exchange_hold_from_config()
     logger.info(
         f"{ICON} Dash Monitor: {CONFIG.logging.default_notification_bot_name} "
         f"🔗 Database: {CONFIG.dbs_config.default_name}"

@@ -10,11 +10,12 @@ import asyncio
 import json
 from asyncio import TaskGroup
 from datetime import UTC, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from v4vapp_backend_v2.accounting.account_balances import one_account_balance
 from v4vapp_backend_v2.accounting.ledger_account_classes import AssetAccount
@@ -33,13 +34,25 @@ from v4vapp_backend_v2.accounting.sanity_checks import (
 from v4vapp_backend_v2.accounting.trading_pnl import generate_trading_pnl_report
 from v4vapp_backend_v2.admin.routers.transaction_reports import load_recent_report_cards
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
+from v4vapp_backend_v2.conversion.exchange_process import (
+    ManualNetRefusal,
+    automatic_trading_state,
+    development_mode,
+    execute_manual_net_trade,
+)
 from v4vapp_backend_v2.conversion.exchange_protocol import (
+    SATS_PER_BTC,
     ExchangeConnectionError,
     format_base_asset,
     format_quote_asset,
     get_exchange_adapter,
 )
-from v4vapp_backend_v2.conversion.exchange_rebalance import PendingRebalance
+from v4vapp_backend_v2.conversion.exchange_rebalance import (
+    UNNETTED_PAIR_NOTE,
+    PendingRebalance,
+    RebalanceResult,
+    customer_hive_btc,
+)
 from v4vapp_backend_v2.dash.amounts import DUFFS_PER_DASH
 from v4vapp_backend_v2.dash.settings import dash_connection
 from v4vapp_backend_v2.database.db_tools import convert_decimal128_to_decimal
@@ -808,14 +821,143 @@ def _merged_side(records: list[PendingRebalance]) -> PendingRebalance | None:
     )
 
 
+def _net_preview(
+    buy_record: PendingRebalance | None,
+    sell_record: PendingRebalance | None,
+    base_asset: str,
+    quote_asset: str,
+) -> dict[str, Any]:
+    """Preview of abs(sell − buy). The button uses this; the server rechecks it."""
+    sell_qty = sell_record.pending_qty if sell_record is not None else Decimal(0)
+    buy_qty = buy_record.pending_qty if buy_record is not None else Decimal(0)
+    net_qty = sell_qty - buy_qty
+    abs_net = abs(net_qty)
+    wired = customer_hive_btc(base_asset, quote_asset)
+    min_qty = Decimal(0)
+    min_notional = Decimal(0)
+    for record in (buy_record, sell_record):
+        if record is None:
+            continue
+        min_qty = max(min_qty, record.min_qty_threshold)
+        min_notional = max(min_notional, record.min_notional_threshold)
+
+    heavier = sell_record if sell_qty >= buy_qty else buy_record
+    if heavier is not None and heavier.pending_qty > 0:
+        price = heavier.pending_quote_value / heavier.pending_qty
+        net_notional = abs_net * price
+    else:
+        net_notional = Decimal(0)
+
+    if net_qty > 0:
+        direction = "sell"
+    elif net_qty < 0:
+        direction = "buy"
+    else:
+        direction = None
+
+    if not wired:
+        reason = UNNETTED_PAIR_NOTE
+        can_execute = False
+    elif direction is None:
+        reason = "Balanced: no net position to execute"
+        can_execute = False
+    elif min_qty <= 0:
+        reason = "Stored minimums are missing. Reload after the exchange minimum is known."
+        can_execute = False
+    elif abs_net < min_qty:
+        reason = f"Net qty {abs_net} below minimum {min_qty}"
+        can_execute = False
+    elif min_notional > 0 and net_notional < min_notional:
+        reason = f"Net notional below minimum {min_notional}"
+        can_execute = False
+    else:
+        reason = f"Ready to {direction} {abs_net} {base_asset}"
+        can_execute = True
+
+    return {
+        "wired": wired,
+        "direction": direction,
+        "net_qty": str(abs_net),
+        "net_qty_fmt": format_base_asset(abs_net, base_asset),
+        "min_qty_fmt": format_base_asset(min_qty, base_asset) if min_qty > 0 else "—",
+        "can_execute": can_execute,
+        "reason": reason,
+        "note": None if wired else UNNETTED_PAIR_NOTE,
+    }
+
+
+# One side of the summary chart is this many HIVE when the larger amount
+# is already past the stored minimum.
+_HIVE_CHART_STEP = Decimal(50)
+
+
+def chart_scale(largest: Decimal, min_qty: Decimal, base_asset: str) -> tuple[Decimal, str]:
+    """How much quantity fills one half of the summary chart.
+
+    At or under the stored minimum, that minimum is the scale. Above it,
+    HIVE uses the next 50 above the larger amount. Another asset uses its
+    own minimum as that step.
+    """
+    if min_qty > 0 and largest <= min_qty:
+        return min_qty, "minimum"
+    step = _HIVE_CHART_STEP if base_asset.upper() == "HIVE" else min_qty
+    if step <= 0:
+        return (largest if largest > 0 else Decimal(1)), "max"
+    if largest <= 0:
+        return step, "step"
+    steps = (largest / step).to_integral_value(rounding=ROUND_FLOOR)
+    return (steps + 1) * step, "step"
+
+
+def _half_width_pct(qty: Decimal, scale: Decimal) -> float:
+    """Percent of the full track, from the centre out. One full side is 50."""
+    if scale <= 0 or qty <= 0:
+        return 0.0
+    width = min((qty / scale) * Decimal(50), Decimal(50))
+    return float(width.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def pending_split_chart(
+    *,
+    buy_qty: Decimal,
+    sell_qty: Decimal,
+    min_qty: Decimal,
+    base_asset: str,
+) -> dict[str, Any]:
+    """Buy and sell from the centre, plus the net on the same scale."""
+    largest = max(buy_qty, sell_qty)
+    scale, basis = chart_scale(largest, min_qty, base_asset)
+    net_qty = sell_qty - buy_qty
+    if net_qty > 0:
+        direction = "sell"
+    elif net_qty < 0:
+        direction = "buy"
+    else:
+        direction = None
+    return {
+        "scale": str(scale),
+        "scale_fmt": format_base_asset(scale, base_asset),
+        "basis": basis,
+        "buy_half_pct": _half_width_pct(buy_qty, scale),
+        "sell_half_pct": _half_width_pct(sell_qty, scale),
+        "net_half_pct": _half_width_pct(abs(net_qty), scale),
+        "net_direction": direction,
+        "net_qty_fmt": format_base_asset(abs(net_qty), base_asset),
+        "min_half_pct": _half_width_pct(min_qty, scale) if min_qty > 0 else None,
+        "min_qty_fmt": format_base_asset(min_qty, base_asset) if min_qty > 0 else "",
+    }
+
+
 def summarize_pending_rebalances(
     records: list[PendingRebalance],
     order_details: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Group pending rebalances into buy and sell sums with progress to the next order.
+    """Group pending rebalances into buy and sell sums, plus a HIVE/BTC net preview.
 
-    A side executes on its own once its quantity and notional both reach the
-    minimums stored on the pending record.
+    Per-side progress is unchanged. A side's own quantity and notional are
+    compared with the minimums stored on that side. The net preview is separate:
+    HIVE/BTC trades abs(sell − buy), and only from a confirmed manual order
+    while trading is held. DASH stays on its own sides.
     """
     grouped: dict[tuple[str, str, str], dict[str, list[PendingRebalance]]] = {}
     for record in records:
@@ -839,6 +981,12 @@ def summarize_pending_rebalances(
             if sell_record is not None
             else _empty_side("sell", base_asset, quote_asset)
         )
+        buy_qty = buy_record.pending_qty if buy_record is not None else Decimal(0)
+        sell_qty = sell_record.pending_qty if sell_record is not None else Decimal(0)
+        min_qty = Decimal(0)
+        for record in (buy_record, sell_record):
+            if record is not None and record.min_qty_threshold > min_qty:
+                min_qty = record.min_qty_threshold
         pair = {
             "exchange": exchange,
             "base_asset": base_asset,
@@ -846,6 +994,13 @@ def summarize_pending_rebalances(
             "symbol": f"{base_asset}/{quote_asset}",
             "buy": buy,
             "sell": sell,
+            "net": _net_preview(buy_record, sell_record, base_asset, quote_asset),
+            "chart": pending_split_chart(
+                buy_qty=buy_qty,
+                sell_qty=sell_qty,
+                min_qty=min_qty,
+                base_asset=base_asset,
+            ),
         }
         pairs.append(pair)
         for side in (buy, sell):
@@ -941,7 +1096,199 @@ async def dashboard_pending_rebalances() -> JSONResponse:
     except Exception as e:
         logger.warning(f"Rebalance order lookup failed: {e}", extra={"notification": False})
         order_details = {}
-    return JSONResponse(summarize_pending_rebalances(records, order_details))
+    summary = summarize_pending_rebalances(records, order_details)
+    summary["automatic_trading"] = await automatic_trading_state()
+    summary["development"] = development_mode()
+    summary["development_exchange"] = None
+    if summary["development"]:
+        try:
+            summary["development_exchange"] = get_exchange_adapter().exchange_name
+        except Exception:
+            summary["development_exchange"] = None
+    return JSONResponse(summary)
+
+
+class NetTradeBody(BaseModel):
+    base_asset: str
+    quote_asset: str
+    exchange: str
+    confirm_qty: str
+    chunk_hive: str | None = None
+    chunk_sats: str | None = None
+    chunk_side: str | None = None
+
+
+@router.post("/pending-rebalances/net-trade")
+async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
+    """Send one confirmed HIVE/BTC net order, or a smaller chunk of it.
+
+    This does not run on page load. Allowed while hold_trades is on. Refused
+    for no_trade, for any pair other than HIVE/BTC, and when confirm_qty no
+    longer matches the whole net. chunk_hive and chunk_sats, when set, send
+    only that much and leave the other side in place. In development,
+    chunk_side buy or sell sends that amount with no net or minimum limit.
+    """
+    try:
+        confirm_qty = Decimal(body.confirm_qty)
+    except Exception:
+        return JSONResponse(
+            {"ok": False, "detail": "confirm_qty is not a number"},
+            status_code=400,
+        )
+    try:
+        result = await execute_manual_net_trade(
+            base_asset=body.base_asset,
+            quote_asset=body.quote_asset,
+            exchange=body.exchange,
+            confirm_qty=confirm_qty,
+            chunk_hive=body.chunk_hive,
+            chunk_sats=body.chunk_sats,
+            chunk_side=body.chunk_side,
+        )
+    except ManualNetRefusal as exc:
+        return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
+    except Exception as exc:
+        logger.warning(
+            f"Manual net trade failed: {exc}",
+            extra={"notification": False},
+        )
+        return JSONResponse(
+            {"ok": False, "detail": "Net order was not sent."},
+            status_code=500,
+        )
+
+    order = result.order_result
+    return JSONResponse(
+        {
+            "ok": True,
+            "executed": True,
+            "reason": result.reason,
+            "pending_qty": str(result.pending_qty),
+            "order_id": order.order_id if order is not None else None,
+            "side": order.side if order is not None else None,
+            "executed_qty": str(order.executed_qty) if order is not None else None,
+            "accounting_error": (
+                result.error if result.error == "accounting_error" else None
+            ),
+        }
+    )
+
+
+RECENT_EXCHANGE_TRADES = 20
+
+_QUOTE_SUFFIXES = ("BTC", "USDT", "BUSD", "ETH", "BNB")
+
+
+def _decimal_amount(value: Any) -> Decimal:
+    if isinstance(value, Decimal):
+        return value
+    if value is None or value == "":
+        return Decimal(0)
+    try:
+        return Decimal(str(value))
+    except Exception:
+        return Decimal(0)
+
+
+def _order_assets(order: dict[str, Any]) -> tuple[str, str]:
+    """Base and quote from the stored order, or inferred from the symbol."""
+    base = str(order.get("base_asset") or "")
+    quote = str(order.get("quote_asset") or "")
+    if base and quote:
+        return base, quote
+    symbol = str(order.get("symbol") or "")
+    for known in _QUOTE_SUFFIXES:
+        if symbol.endswith(known) and len(symbol) > len(known):
+            return symbol[: -len(known)], known
+    if len(symbol) > 3:
+        return symbol[:-3], symbol[-3:]
+    return symbol, ""
+
+
+def _price_fmt(avg_price: Decimal, quote: str) -> str:
+    if avg_price <= 0:
+        return ""
+    if quote.upper() == "BTC":
+        sats = avg_price * SATS_PER_BTC
+        return f"{sats:,.0f} sats"
+    if quote:
+        return f"{avg_price:.8f} {quote}"
+    return ""
+
+
+def format_rebalance_trade(doc: dict[str, Any], *, now: datetime | None = None) -> dict[str, str]:
+    """One executed exchange fill for the pending-rebalances list."""
+    order = doc.get("order_result")
+    if not isinstance(order, dict):
+        order = {}
+    base, quote = _order_assets(order)
+    symbol = f"{base}/{quote}" if base and quote else str(order.get("symbol") or "")
+    executed_qty = _decimal_amount(order.get("executed_qty"))
+    quote_qty = _decimal_amount(order.get("quote_qty"))
+    avg_price = _decimal_amount(order.get("avg_price"))
+    fee = _decimal_amount(order.get("fee_original"))
+    fee_asset = str(order.get("fee_asset") or "")
+    when = _as_datetime(doc.get("timestamp"))
+    if base:
+        qty_fmt = format_base_asset(executed_qty, base)
+    elif order:
+        qty_fmt = f"{executed_qty}"
+    else:
+        qty_fmt = ""
+    quote_fmt = format_quote_asset(quote_qty, quote) if quote else ""
+    fee_fmt = format_quote_asset(fee, fee_asset) if fee > 0 and fee_asset else ""
+    return {
+        "age": _format_order_age(when, now=now),
+        "when_display": when.strftime("%Y-%m-%d %H:%M UTC") if when else "",
+        "side": str(order.get("side") or "").upper(),
+        "symbol": symbol,
+        "qty_fmt": qty_fmt,
+        "quote_fmt": quote_fmt,
+        "price_fmt": _price_fmt(avg_price, quote),
+        "fee_fmt": fee_fmt,
+        "exchange": str(order.get("exchange") or ""),
+        "order_id": str(order.get("order_id") or ""),
+        "status": str(order.get("status") or ""),
+        "reason": str(doc.get("reason") or ""),
+    }
+
+
+async def list_recent_rebalance_results(
+    limit: int = RECENT_EXCHANGE_TRADES,
+) -> list[dict[str, str]]:
+    """Newest executed fills from rebalance_results. Only executed rows are stored."""
+    cursor = (
+        RebalanceResult.collection()
+        .find(
+            {},
+            {
+                "order_result.raw_response": 0,
+                "order_result.trade_quote": 0,
+            },
+        )
+        .sort("timestamp", -1)
+        .limit(limit)
+    )
+    trades: list[dict[str, str]] = []
+    async for doc in cursor:
+        cleaned = convert_decimal128_to_decimal(doc)
+        if isinstance(cleaned, dict):
+            trades.append(format_rebalance_trade(cleaned))
+    return trades
+
+
+@router.get("/rebalance-results")
+async def dashboard_rebalance_results() -> JSONResponse:
+    """The last 20 exchange trades saved in rebalance_results."""
+    try:
+        trades = await list_recent_rebalance_results(RECENT_EXCHANGE_TRADES)
+    except Exception as exc:
+        logger.warning(
+            f"Rebalance results failed: {exc}",
+            extra={"notification": False},
+        )
+        return JSONResponse({"trades": [], "error": str(exc)})
+    return JSONResponse({"trades": trades, "error": None})
 
 
 _RECENT_REPORT_FIELDS = (

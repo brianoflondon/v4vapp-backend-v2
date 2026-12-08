@@ -326,6 +326,9 @@ exchange_config:
       base_url: https://testnet.binance.vision
       api_key_env_var: BINANCE_TESTNET_API_KEY
       api_secret_env_var: BINANCE_TESTNET_API_SECRET
+      min_base_qty:
+        HIVE: 50
+        DASH: 0.5
     mainnet:
       # Binance API Key is IP locked, remember to update it when you change your IP
       api_key: NOT_AVAILABLE_IN_TEST_CONFIG

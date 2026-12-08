@@ -397,6 +397,8 @@ async def testnet_rebalance(hive_qty: Decimal, hive_target: Decimal):
         exchange_adapter = get_exchange_adapter()
         quantity_to_rebalance = hive_target - hive_qty
 
+        # Testnet treasury top-up only. Do not pass net=True: this buy must
+        # stay off the customer HIVE/BTC net.
         result = await add_pending_rebalance(
             exchange_adapter=exchange_adapter,
             base_asset="HIVE",  # Always HIVE - Binance doesn't trade HBD

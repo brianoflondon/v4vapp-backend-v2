@@ -353,12 +353,21 @@ def get_min_order_quantity(symbol: str, testnet: bool = False) -> tuple[Decimal,
     return min_qty, min_notional
 
 
+def _plain_decimal(amount: Decimal) -> str:
+    """Decimal text without exponent notation or trailing zeros."""
+    text = format(amount, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def market_order(
     symbol: str,
     side: str,
     quantity: Decimal,
     testnet: bool = False,
     client_order_id: str | None = None,
+    quote_quantity: Decimal | None = None,
 ) -> MarketOrderResult:
     """
     Execute a market order for any trading pair supported by Binance.
@@ -372,6 +381,8 @@ def market_order(
         quantity: The amount of the base asset to buy/sell (as Decimal)
         testnet: Whether to use the Binance testnet
         client_order_id: Optional custom order ID for tracking (max 36 chars)
+        quote_quantity: Spend or receive this much quote asset instead of a base
+            quantity. Binance rejects a request that sets both.
 
     Returns:
         MarketOrderResult: Contains order details including the realized price
@@ -389,30 +400,47 @@ def market_order(
         # Get minimum order requirements
         min_qty, min_notional = get_min_order_quantity(symbol, testnet)
 
-        # Check if quantity meets minimum lot size
-        if quantity < min_qty:
-            raise BinanceErrorBelowMinimum(
-                f"Order quantity {quantity} is below minimum lot size {min_qty} for {symbol}"
-            )
-
-        # Estimate notional value (quantity * approximate price)
-        price = get_mid_price(symbol, testnet)
-        estimated_notional = quantity * price
-
-        if min_notional > Decimal("0") and estimated_notional < min_notional:
-            raise BinanceErrorBelowMinimum(
-                f"Order notional value ~{estimated_notional:.8f} is below minimum "
-                f"{min_notional:.8f}. Need at least {min_notional / price:.8f} quantity for {symbol}"
-            )
-
-        # Place market order
-        client = get_client(testnet)
         order_params = {
             "symbol": symbol,
             "side": side,
             "type": "MARKET",
-            "quantity": str(quantity),
         }
+        if quote_quantity is not None:
+            if quantity > Decimal(0):
+                raise ValueError("Specify either quantity or quote_quantity, not both.")
+            if quote_quantity <= Decimal(0):
+                raise BinanceErrorBelowMinimum(
+                    f"Quote quantity {quote_quantity} must be positive for {symbol}"
+                )
+            if min_notional > Decimal(0) and quote_quantity < min_notional:
+                raise BinanceErrorBelowMinimum(
+                    f"Quote quantity {quote_quantity} is below minimum notional "
+                    f"{min_notional} for {symbol}"
+                )
+            order_params["quoteOrderQty"] = _plain_decimal(quote_quantity)
+            logged_amount = f"{quote_quantity} quote"
+        else:
+            # Check if quantity meets minimum lot size
+            if quantity < min_qty:
+                raise BinanceErrorBelowMinimum(
+                    f"Order quantity {quantity} is below minimum lot size {min_qty} for {symbol}"
+                )
+
+            # Estimate notional value (quantity * approximate price)
+            price = get_mid_price(symbol, testnet)
+            estimated_notional = quantity * price
+
+            if min_notional > Decimal(0) and estimated_notional < min_notional:
+                raise BinanceErrorBelowMinimum(
+                    f"Order notional value ~{estimated_notional:.8f} is below minimum "
+                    f"{min_notional:.8f}. Need at least {min_notional / price:.8f} "
+                    f"quantity for {symbol}"
+                )
+            order_params["quantity"] = str(quantity)
+            logged_amount = str(quantity)
+
+        # Place market order
+        client = get_client(testnet)
         # Sanitize client_order_id to comply with Binance requirements
         # Binance requires: ^[a-zA-Z0-9-_]{1,36}$
         sanitized_order_id = sanitize_client_order_id(client_order_id)
@@ -421,7 +449,7 @@ def market_order(
         response = client.new_order(**order_params)
 
         logger.info(
-            f"Market {side.lower()} order executed: {quantity} {symbol}",
+            f"Market {side.lower()} order executed: {logged_amount} {symbol}",
             extra={"response": response},
         )
 
@@ -450,6 +478,7 @@ def market_sell(
     quantity: Decimal,
     testnet: bool = False,
     client_order_id: str | None = None,
+    quote_quantity: Decimal | None = None,
 ) -> MarketOrderResult:
     """
     Execute a market sell order for any trading pair.
@@ -465,13 +494,16 @@ def market_sell(
     Returns:
         MarketOrderResult: Contains order details including the realized price
     """
-    return market_order(
-        symbol=symbol,
-        side="SELL",
-        quantity=quantity,
-        testnet=testnet,
-        client_order_id=client_order_id,
-    )
+    kwargs = {
+        "symbol": symbol,
+        "side": "SELL",
+        "quantity": quantity,
+        "testnet": testnet,
+        "client_order_id": client_order_id,
+    }
+    if quote_quantity is not None:
+        kwargs["quote_quantity"] = quote_quantity
+    return market_order(**kwargs)
 
 
 def market_buy(
@@ -479,6 +511,7 @@ def market_buy(
     quantity: Decimal,
     testnet: bool = False,
     client_order_id: str | None = None,
+    quote_quantity: Decimal | None = None,
 ) -> MarketOrderResult:
     """
     Execute a market buy order for any trading pair.
@@ -494,13 +527,16 @@ def market_buy(
     Returns:
         MarketOrderResult: Contains order details including the realized price
     """
-    return market_order(
-        symbol=symbol,
-        side="BUY",
-        quantity=quantity,
-        testnet=testnet,
-        client_order_id=client_order_id,
-    )
+    kwargs = {
+        "symbol": symbol,
+        "side": "BUY",
+        "quantity": quantity,
+        "testnet": testnet,
+        "client_order_id": client_order_id,
+    }
+    if quote_quantity is not None:
+        kwargs["quote_quantity"] = quote_quantity
+    return market_order(**kwargs)
 
 
 def market_sell_to_btc(

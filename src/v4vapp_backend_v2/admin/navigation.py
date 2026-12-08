@@ -29,6 +29,14 @@ class NavigationManager:
                 name="Dashboard", url="/admin", icon="🏠", description="Admin dashboard overview"
             ),
             NavigationItem(
+                name="Pending Rebalances",
+                url="/admin/pending-rebalances",
+                icon="⚖️",
+                description="Pending buy and sell sums, the net trade, and recent exchange fills",
+                badge="Trades",
+                badge_color="warning",
+            ),
+            NavigationItem(
                 name="V4V Configuration",
                 url="/admin/v4vconfig",
                 icon="⚙️",
