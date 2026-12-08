@@ -40,10 +40,12 @@ from v4vapp_backend_v2.helpers.binance_extras import (
     BinanceErrorBelowMinimum,
     get_balances,
     get_client,
-    get_current_price,
     get_mid_price,
     get_symbol_info,
     sanitize_client_order_id,
+)
+from v4vapp_backend_v2.helpers.binance_extras import (
+    get_current_price as book_ticker,
 )
 from v4vapp_backend_v2.helpers.binance_extras import (
     market_buy as spot_market_buy,
@@ -280,11 +282,23 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             return False
         return not self._spot_symbol_listed(self.build_symbol(base_asset, quote_asset))
 
+    def _two_sided_mid(self, symbol: str) -> Decimal | None:
+        """Mid-price when the book has both a bid and an ask. A halted book is None."""
+        try:
+            info = book_ticker(symbol, testnet=self.testnet)
+        except BinanceErrorBadConnection:
+            return None
+        bid = Decimal(str(info.get("bid_price") or "0"))
+        ask = Decimal(str(info.get("ask_price") or "0"))
+        if bid > 0 and ask > 0:
+            return (bid + ask) / Decimal(2)
+        return None
+
     def _usdt_cross_price(self, base_asset: str) -> Decimal:
         base = base_asset.upper()
         try:
-            base_px = get_mid_price(f"{base}USDT", testnet=True)
-            btc_px = get_mid_price("BTCUSDT", testnet=True)
+            base_px = get_mid_price(f"{base}USDT", testnet=self.testnet)
+            btc_px = get_mid_price("BTCUSDT", testnet=self.testnet)
         except BinanceErrorBadConnection as exc:
             raise ExchangeConnectionError(f"Failed to price {base}/BTC via USDT: {exc}") from exc
         if btc_px <= 0:
@@ -428,7 +442,7 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
                 filled=base_order,
             )
         else:
-            prices = get_current_price(base_symbol, testnet=True)
+            prices = book_ticker(base_symbol, testnet=True)
             ask = Decimal(str(prices.get("ask_price") or prices.get("current_price") or "0"))
             if ask <= 0:
                 raise ExchangeConnectionError(f"{base_symbol} ask price is zero")
@@ -674,26 +688,27 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             raise ExchangeConnectionError(f"Failed to get Binance balances: {e}")
 
     def get_current_price(self, base_asset: str, quote_asset: str) -> Decimal:
-        """
-        Get current market price from Binance.
+        """BTC per base from a live book, or from the USDT cross when that book is empty.
 
-        Uses the spot order book mid-price as reference.
-        The actual swap rate may differ slightly (includes spread/fee).
-
-        Args:
-            base_asset: The base asset (e.g., 'HIVE')
-            quote_asset: The quote asset (e.g., 'BTC')
-
-        Returns:
-            Current mid-price as Decimal
+        HIVEBTC is halted. Its book has no bid or ask, and the last print is
+        about twice the HIVEUSDT/BTCUSDT cross. That last print is not used.
         """
         if self.testnet and self._needs_usdt_cross(base_asset, quote_asset):
             return self._usdt_cross_price(base_asset)
         symbol = self.build_symbol(base_asset, quote_asset)
+        if (
+            not self.testnet
+            and quote_asset.upper() == "BTC"
+            and base_asset.upper() not in {"BTC", "USDT"}
+        ):
+            direct = self._two_sided_mid(symbol)
+            if direct is not None:
+                return direct
+            return self._usdt_cross_price(base_asset)
         try:
             return get_mid_price(symbol, testnet=self.testnet)
         except BinanceErrorBadConnection as e:
-            raise ExchangeConnectionError(f"Failed to get Binance price: {e}")
+            raise ExchangeConnectionError(f"Failed to get Binance price: {e}") from e
 
     def send_quote_request(
         self,

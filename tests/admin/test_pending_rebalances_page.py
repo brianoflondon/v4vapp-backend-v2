@@ -90,6 +90,7 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "overflow-y: auto" in html
     assert "The last 20 fills" in html
     assert "side.avg_rate_fmt" in html
+    assert "row.sats_fmt" in html
     head = html.index("renderRebalanceSideHead(pair.buy")
     graph = html.index("+ renderPendingSplit(pair)")
     detail = html.index("renderRebalanceSideDetail(pair.buy")

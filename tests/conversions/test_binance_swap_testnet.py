@@ -287,7 +287,7 @@ def test_missing_hivebtc_buys_through_usdt(monkeypatch):
         return _spot_fill(symbol, "BUY", quantity, Decimal(4), 32)
 
     monkeypatch.setattr(
-        "v4vapp_backend_v2.conversion.binance_swap_adapter.get_current_price", fake_price
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.book_ticker", fake_price
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_sell", fake_sell
@@ -323,6 +323,44 @@ def test_second_usdt_leg_names_the_filled_order(monkeypatch):
     adapter = _cross_adapter(monkeypatch)
     with pytest.raises(ExchangeConnectionError, match="order 11"):
         adapter.market_sell("HIVE", "BTC", Decimal(770))
+
+
+def test_mainnet_empty_hivebtc_book_uses_the_usdt_cross(monkeypatch):
+    def fake_book(symbol, testnet=False):
+        assert testnet is False
+        assert symbol == "HIVEBTC"
+        return {"bid_price": "0", "ask_price": "0", "current_price": "0.00000111"}
+
+    def fake_mid(symbol, testnet=False):
+        assert testnet is False
+        return {"HIVEUSDT": Decimal("0.0284"), "BTCUSDT": Decimal("47598.8")}[symbol]
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.book_ticker", fake_book
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.get_mid_price", fake_mid
+    )
+    adapter = BinanceSwapAdapter(testnet=False)
+    assert adapter.get_current_price("HIVE", "BTC") == Decimal("0.0284") / Decimal("47598.8")
+
+
+def test_mainnet_live_book_keeps_the_direct_mid(monkeypatch):
+    def fake_book(symbol, testnet=False):
+        assert symbol == "HIVEBTC"
+        return {"bid_price": "0.00000050", "ask_price": "0.00000060", "current_price": "0.00000111"}
+
+    def fake_mid(symbol, testnet=False):
+        raise AssertionError(symbol)
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.book_ticker", fake_book
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.get_mid_price", fake_mid
+    )
+    adapter = BinanceSwapAdapter(testnet=False)
+    assert adapter.get_current_price("HIVE", "BTC") == Decimal("0.00000055")
 
 
 def test_usdt_cross_price_and_hive_floor(monkeypatch):

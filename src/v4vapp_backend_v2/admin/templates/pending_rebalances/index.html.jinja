@@ -162,6 +162,7 @@
                 if (row.age) parts.push(escHtml(row.age));
                 if (row.rate_fmt) parts.push(escHtml(row.rate_fmt));
                 if (row.value_fmt) parts.push(escHtml(row.value_fmt));
+                if (row.sats_fmt) parts.push(escHtml(row.sats_fmt));
                 if (row.account) parts.push(escHtml(row.account));
                 const titleAttr = row.short_id
                     ? ' title="' + escAttr(row.short_id) + '"'

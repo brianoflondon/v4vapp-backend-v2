@@ -646,30 +646,75 @@ def _conv_sats_per_hive(entry: LedgerEntry) -> Decimal:
     return Decimal(0)
 
 
+def _format_whole_sats(sats: Decimal) -> str:
+    if sats <= 0:
+        return ""
+    whole = sats.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return f"{int(whole):,} sats"
+
+
 def _order_detail(
     *,
     account: str,
     value_fmt: str,
     when: datetime | None,
     sats_per_hive: Decimal,
+    hive_qty: Decimal = Decimal(0),
+    sats: Decimal = Decimal(0),
     now: datetime | None = None,
 ) -> dict[str, str]:
+    whole = sats.quantize(Decimal(1), rounding=ROUND_HALF_UP) if sats > 0 else Decimal(0)
     return {
         "account": account,
         "value_fmt": value_fmt,
         "age": _format_order_age(when, now=now),
         "rate_fmt": _format_sats_per_hive(sats_per_hive),
+        "sats_per_hive": f"{sats_per_hive}" if sats_per_hive > 0 else "",
+        "hive_qty": f"{hive_qty}" if hive_qty > 0 else "",
+        "sats": f"{int(whole)}" if whole > 0 else "",
+        "sats_fmt": _format_whole_sats(sats),
     }
+
+
+def _ledger_sats(entry: LedgerEntry) -> Decimal:
+    """Sats the customer paid or received, from the other leg of the conversion."""
+    for amount, unit in (
+        (entry.debit_amount, entry.debit_unit),
+        (entry.credit_amount, entry.credit_unit),
+    ):
+        if not amount:
+            continue
+        if unit == Currency.MSATS:
+            return amount / Decimal(1000)
+        if unit == Currency.SATS:
+            return amount
+    for conv in (entry.debit_conv, entry.credit_conv):
+        if conv is not None and conv.sats > 0:
+            return conv.sats
+    return Decimal(0)
+
+
+def _entry_hive_qty(entry: LedgerEntry, amount: Decimal, unit: Currency) -> Decimal:
+    """HIVE equivalent of one order, for weighting the side's average rate."""
+    for conv in (entry.debit_conv, entry.credit_conv):
+        if conv is not None and conv.hive > 0:
+            return conv.hive
+    if unit == Currency.HIVE and amount > 0:
+        return amount
+    return Decimal(0)
 
 
 def describe_ledger_order(entry: LedgerEntry, *, now: datetime | None = None) -> dict[str, str]:
     amount, unit = _ledger_order_amount(entry)
     value_fmt = _format_order_amount(amount, unit) if amount else ""
+    sats = Decimal(0) if unit in (Currency.MSATS, Currency.SATS) else _ledger_sats(entry)
     return _order_detail(
         account=_ledger_account(entry),
         value_fmt=value_fmt,
         when=_as_datetime(entry.timestamp),
         sats_per_hive=_conv_sats_per_hive(entry),
+        hive_qty=_entry_hive_qty(entry, amount, unit),
+        sats=sats,
         now=now,
     )
 
@@ -681,6 +726,34 @@ def _doc_sats_per_hive(doc: dict[str, Any]) -> Decimal:
             rate = _decimal_or_zero(conv.get("sats_hive"))
             if rate > 0:
                 return rate
+    return Decimal(0)
+
+
+def _doc_sats(doc: dict[str, Any]) -> Decimal:
+    for key in ("conv", "debit_conv", "credit_conv"):
+        conv = doc.get(key)
+        if isinstance(conv, dict):
+            sats = _decimal_or_zero(conv.get("sats"))
+            if sats > 0:
+                return sats
+    return Decimal(0)
+
+
+def _doc_hive_qty(doc: dict[str, Any]) -> Decimal:
+    for key in ("conv", "debit_conv", "credit_conv"):
+        conv = doc.get(key)
+        if isinstance(conv, dict):
+            hive = _decimal_or_zero(conv.get("hive"))
+            if hive > 0:
+                return hive
+    amount = doc.get("amount")
+    if isinstance(amount, dict) and str(amount.get("nai") or "") == "@@000000021":
+        try:
+            parsed = AmountPyd.model_validate(amount)
+            if parsed.symbol == "HIVE" and parsed.amount_decimal > 0:
+                return parsed.amount_decimal
+        except Exception:
+            return Decimal(0)
     return Decimal(0)
 
 
@@ -712,6 +785,7 @@ def describe_hive_op(doc: dict[str, Any], *, now: datetime | None = None) -> dic
             value_fmt=value_fmt,
             when=when,
             sats_per_hive=sats_per_hive,
+            hive_qty=_doc_hive_qty(doc),
             now=now,
         )
 
@@ -736,6 +810,8 @@ def describe_hive_op(doc: dict[str, Any], *, now: datetime | None = None) -> dic
         value_fmt=value_fmt,
         when=when,
         sats_per_hive=sats_per_hive,
+        hive_qty=_doc_hive_qty(doc),
+        sats=_doc_sats(doc),
         now=now,
     )
 
@@ -755,9 +831,89 @@ def _orders_payload(
                 "value_fmt": detail.get("value_fmt") or "",
                 "age": detail.get("age") or "",
                 "rate_fmt": detail.get("rate_fmt") or "",
+                "sats_per_hive": detail.get("sats_per_hive") or "",
+                "hive_qty": detail.get("hive_qty") or "",
+                "sats": detail.get("sats") or "",
+                "sats_fmt": detail.get("sats_fmt") or "",
             }
         )
     return orders
+
+
+def _customer_average_rate(
+    orders: list[dict[str, str]], record: PendingRebalance, quote_value: Decimal
+) -> str:
+    rate = _orders_customer_rate(orders)
+    if rate is not None and rate > 0:
+        quantized = rate.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        return f"{quantized:,.1f} sats/{record.base_asset.upper()}"
+    return _format_average_rate(
+        record.pending_qty,
+        quote_value,
+        record.quote_asset,
+        record.base_asset,
+    )
+
+
+def _orders_customer_rate(orders: list[dict[str, str]]) -> Decimal | None:
+    """Sats per HIVE across the orders, from the recorded sats and HIVE amounts."""
+    if not orders:
+        return None
+    total_sats = Decimal(0)
+    total_hive = Decimal(0)
+    for order in orders:
+        sats = _decimal_or_zero(order.get("sats"))
+        hive_qty = _decimal_or_zero(order.get("hive_qty"))
+        if sats <= 0 or hive_qty <= 0:
+            return None
+        total_sats += sats
+        total_hive += hive_qty
+    if total_hive <= 0:
+        return None
+    return total_sats / total_hive
+
+
+def _orders_sats(orders: list[dict[str, str]]) -> Decimal | None:
+    """Sum of the sats recorded on each customer order. None if any order lacks them."""
+    if not orders:
+        return None
+    total = Decimal(0)
+    for order in orders:
+        sats = _decimal_or_zero(order.get("sats"))
+        if sats <= 0:
+            return None
+        total += sats
+    return total if total > 0 else None
+
+
+def _customer_quote_btc(orders: list[dict[str, str]], pending_qty: Decimal) -> Decimal | None:
+    """BTC value of the pending quantity at the customers' sats-per-HIVE rates.
+
+    The saved exchange estimate can be the stale HIVEBTC last price. The order
+    rate is the quote the customer actually received.
+    """
+    if pending_qty <= 0 or not orders:
+        return None
+    weighted = Decimal(0)
+    weight = Decimal(0)
+    bare_rates: list[Decimal] = []
+    for order in orders:
+        rate = _decimal_or_zero(order.get("sats_per_hive"))
+        if rate <= 0:
+            return None
+        hive_qty = _decimal_or_zero(order.get("hive_qty"))
+        if hive_qty > 0:
+            weighted += hive_qty * rate
+            weight += hive_qty
+        else:
+            bare_rates.append(rate)
+    if weight > 0 and not bare_rates:
+        rate = weighted / weight
+    elif not weight and len(bare_rates) == 1 and len(orders) == 1:
+        rate = bare_rates[0]
+    else:
+        return None
+    return pending_qty * rate / SATS_PER_BTC
 
 
 def _empty_side(direction: str, base_asset: str, quote_asset: str) -> dict[str, Any]:
@@ -786,27 +942,33 @@ def _side_payload(
 ) -> dict[str, Any]:
     can_execute, _reason = record.can_execute()
     transaction_ids = list(record.transaction_ids)
+    orders = _orders_payload(transaction_ids, order_details)
+    quote_value = record.pending_quote_value
+    order_sats = _orders_sats(orders) if record.quote_asset.upper() == "BTC" else None
+    quote_fmt = ""
+    if order_sats is not None:
+        quote_fmt = _format_whole_sats(order_sats)
+        quote_value = order_sats / SATS_PER_BTC
+    elif record.quote_asset.upper() == "BTC":
+        customer_quote = _customer_quote_btc(orders, record.pending_qty)
+        if customer_quote is not None:
+            quote_value = customer_quote
     return {
         "present": True,
         "direction": record.direction.value,
         "pending_qty_fmt": format_base_asset(record.pending_qty, record.base_asset),
-        "pending_quote_fmt": format_quote_asset(record.pending_quote_value, record.quote_asset),
+        "pending_quote_fmt": quote_fmt or format_quote_asset(quote_value, record.quote_asset),
         "min_qty_fmt": format_base_asset(record.min_qty_threshold, record.base_asset),
         "min_notional_fmt": format_quote_asset(record.min_notional_threshold, record.quote_asset),
         "qty_pct": _pct_number(_ratio_pct(record.pending_qty, record.min_qty_threshold)),
         "notional_pct": _pct_number(
-            _ratio_pct(record.pending_quote_value, record.min_notional_threshold)
+            _ratio_pct(quote_value, record.min_notional_threshold)
         ),
         "progress_pct": _pct_number(_binding_pct(record)),
         "transaction_count": record.transaction_count,
         "transaction_ids": transaction_ids,
-        "orders": _orders_payload(transaction_ids, order_details),
-        "avg_rate_fmt": _format_average_rate(
-            record.pending_qty,
-            record.pending_quote_value,
-            record.quote_asset,
-            record.base_asset,
-        ),
+        "orders": orders,
+        "avg_rate_fmt": _customer_average_rate(orders, record, quote_value),
         "can_execute": can_execute,
         "status": _needs_text(record),
     }
@@ -1223,11 +1385,14 @@ def _order_assets(order: dict[str, Any]) -> tuple[str, str]:
     return symbol, ""
 
 
-def _price_fmt(avg_price: Decimal, quote: str) -> str:
+def _price_fmt(avg_price: Decimal, quote: str, base: str = "") -> str:
     if avg_price <= 0:
         return ""
     if quote.upper() == "BTC":
         sats = avg_price * SATS_PER_BTC
+        if base.upper() == "HIVE":
+            quantized = sats.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+            return f"{quantized:,.1f} sats"
         return f"{sats:,.0f} sats"
     if quote:
         return f"{avg_price:.8f} {quote}"
@@ -1262,7 +1427,7 @@ def format_rebalance_trade(doc: dict[str, Any], *, now: datetime | None = None) 
         "symbol": symbol,
         "qty_fmt": qty_fmt,
         "quote_fmt": quote_fmt,
-        "price_fmt": _price_fmt(avg_price, quote),
+        "price_fmt": _price_fmt(avg_price, quote, base),
         "fee_fmt": fee_fmt,
         "exchange": str(order.get("exchange") or ""),
         "order_id": str(order.get("order_id") or ""),

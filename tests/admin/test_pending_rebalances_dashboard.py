@@ -134,6 +134,72 @@ def test_summary_sums_duplicate_documents_for_the_same_side():
     assert summary["closest"]["direction"] == "buy"
 
 
+def test_side_sats_use_the_customer_rate_when_the_saved_estimate_is_stale():
+    qty = Decimal("143.151")
+    stored_at_111 = qty * Decimal(111) / Decimal(100_000_000)
+    summary = dashboard_api.summarize_pending_rebalances(
+        [
+            _pending(
+                direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+                qty="143.151",
+                quote=str(stored_at_111),
+                transactions=1,
+                transaction_ids=["ord-1"],
+            )
+        ],
+        order_details={
+            "ord-1": {
+                "account": "privex",
+                "value_fmt": "143.151 HIVE",
+                "age": "2m",
+                "rate_fmt": "59.665 sats/HIVE",
+                "sats_per_hive": "59.665",
+                "hive_qty": "143.151",
+            }
+        },
+    )
+    sell = summary["pairs"][0]["sell"]
+    assert sell["pending_quote_fmt"] == "8,541 sats"
+    assert sell["avg_rate_fmt"] == "59.7 sats/HIVE"
+
+
+def test_order_line_keeps_the_sats_the_customer_paid():
+    entry = _ledger(
+        LedgerType.CONV_KEEPSATS_TO_HIVE,
+        cust_id="privex",
+        debit_amount=Decimal("148.598"),
+        debit_unit=Currency.HIVE,
+        credit_amount=Decimal(8_838_000),
+        credit_unit=Currency.MSATS,
+        timestamp=ORDERED_AT,
+        debit_conv=CryptoConv(sats_hive=Decimal("59.476"), hive=Decimal("148.598"), sats=Decimal(8838)),
+    )
+    detail = dashboard_api.describe_ledger_order(entry, now=AS_OF)
+    assert detail["value_fmt"] == "148.598 HIVE"
+    assert detail["sats_fmt"] == "8,838 sats"
+    assert detail["rate_fmt"] == "59.476 sats/HIVE"
+    assert detail["account"] == "privex"
+
+    qty = Decimal("148.598")
+    stored_at_111 = qty * Decimal(111) / Decimal(100_000_000)
+    summary = dashboard_api.summarize_pending_rebalances(
+        [
+            _pending(
+                direction=RebalanceDirection.BUY_BASE_WITH_QUOTE,
+                qty="148.598",
+                quote=str(stored_at_111),
+                transactions=1,
+                transaction_ids=["8e7072"],
+            )
+        ],
+        order_details={"8e7072": detail},
+    )
+    buy = summary["pairs"][0]["buy"]
+    assert buy["orders"][0]["sats_fmt"] == "8,838 sats"
+    assert buy["pending_quote_fmt"] == "8,838 sats"
+    assert buy["avg_rate_fmt"] == "59.5 sats/HIVE"
+
+
 def test_order_lines_carry_the_hive_account_and_value():
     summary = dashboard_api.summarize_pending_rebalances(
         [
@@ -154,6 +220,10 @@ def test_order_lines_carry_the_hive_account_and_value():
             "value_fmt": "12.345 HIVE",
             "age": "",
             "rate_fmt": "",
+            "sats_per_hive": "",
+            "hive_qty": "",
+            "sats": "",
+            "sats_fmt": "",
         }
     ]
 
@@ -187,6 +257,10 @@ def test_hive_to_keepsats_order_uses_the_hive_amount_and_account():
         "value_fmt": "12.345 HIVE",
         "age": "2h 14m",
         "rate_fmt": "312.5 sats/HIVE",
+        "sats_per_hive": "312.5",
+        "hive_qty": "12.345",
+        "sats": "12345",
+        "sats_fmt": "12,345 sats",
     }
 
 
@@ -206,6 +280,7 @@ def test_keepsats_to_hive_order_uses_the_hive_bought():
     assert detail["value_fmt"] == "8.500 HBD"
     assert detail["age"] == "2h 14m"
     assert detail["rate_fmt"] == "81.565 sats/HIVE"
+    assert detail["sats_fmt"] == "8,500 sats"
 
 
 def test_order_age_uses_hours_and_minutes():
@@ -974,7 +1049,7 @@ def test_exchange_trade_row_formats_a_hive_btc_fill():
     assert row["symbol"] == "HIVE/BTC"
     assert row["qty_fmt"] == "100.000 HIVE"
     assert row["quote_fmt"] == "5,000 sats"
-    assert row["price_fmt"] == "50 sats"
+    assert row["price_fmt"] == "50.0 sats"
     assert row["fee_fmt"] == ""
     assert row["exchange"] == "binance_convert"
     assert row["order_id"] == "9914"
