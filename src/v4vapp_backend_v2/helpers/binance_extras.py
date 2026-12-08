@@ -406,6 +406,8 @@ def market_order(
             "type": "MARKET",
         }
         if quote_quantity is not None:
+            if quantity > Decimal(0):
+                raise ValueError("Specify either quantity or quote_quantity, not both.")
             if quote_quantity <= Decimal(0):
                 raise BinanceErrorBelowMinimum(
                     f"Quote quantity {quote_quantity} must be positive for {symbol}"
