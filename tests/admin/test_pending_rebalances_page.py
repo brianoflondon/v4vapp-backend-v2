@@ -81,6 +81,10 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "data-chunk-trade" in html
     assert "A smaller chunk of the net" in html
     assert "payload.accounting_error === 'accounting_error'" in html
+    assert "data-chunk-side" in html
+    assert "chunkTradeButton(pair, net, 'buy', 'Buy'" in html
+    assert "Development: Sell or Buy any Hive amount" in html
+    assert "data.development" in html
     assert "window.confirm" in html
     assert "rebalance-results-scroll" in html
     assert "overflow-y: auto" in html
@@ -88,7 +92,7 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     head = html.index("renderRebalanceSideHead(pair.buy")
     graph = html.index("+ renderPendingSplit(pair)")
     detail = html.index("renderRebalanceSideDetail(pair.buy")
-    net = html.index("+ renderNetTrade(pair)")
+    net = html.index("+ renderNetTrade(pair, !!data.development)")
     assert head < graph < detail < net
     assert "pending-split-min" in html
     assert "Qty " in html

@@ -1606,3 +1606,145 @@ async def _update_pending_after_net_execution(
         sell_pending if net_direction == RebalanceDirection.SELL_BASE_FOR_QUOTE else buy_pending
     )
     return traded_side.pending_qty
+
+
+async def execute_dev_hive_trade(
+    exchange_adapter: BaseExchangeAdapter,
+    base_asset: str,
+    quote_asset: str,
+    side: RebalanceDirection,
+    quantity: Decimal,
+    client_order_id: str | None = None,
+) -> RebalanceResult:
+    """Send one HIVE amount in development, in the chosen direction.
+
+    The size is not checked against the net or the exchange minimum. The
+    traded pending side is reduced by the fill, and the other side stays.
+    The caller must already know ``development.enabled`` is true.
+    """
+    if quantity <= Decimal(0):
+        return RebalanceResult(
+            executed=False,
+            reason="Hive amount must be greater than zero.",
+            pending_qty=Decimal(0),
+            pending_notional=Decimal(0),
+        )
+
+    owner = uuid4().hex
+    exchange = exchange_adapter.exchange_name
+    claimed, block_reason = await claim_rebalance_pair(base_asset, quote_asset, exchange, owner)
+    if not claimed:
+        return RebalanceResult(
+            executed=False,
+            reason=block_reason,
+            pending_qty=Decimal(0),
+            pending_notional=Decimal(0),
+        )
+
+    sent = False
+    order_id = client_order_id or f"dev-{owner[:12]}"
+    try:
+        try:
+            await mark_rebalance_in_flight(
+                base_asset,
+                quote_asset,
+                exchange,
+                owner,
+                order_id,
+                side,
+                quantity,
+            )
+        except RuntimeError as exc:
+            return RebalanceResult(executed=False, reason=str(exc), pending_qty=quantity)
+
+        try:
+            if side == RebalanceDirection.SELL_BASE_FOR_QUOTE:
+                order_result = exchange_adapter.market_sell(
+                    base_asset=base_asset,
+                    quote_asset=quote_asset,
+                    quantity=quantity,
+                    client_order_id=order_id,
+                )
+            else:
+                order_result = exchange_adapter.market_buy(
+                    base_asset=base_asset,
+                    quote_asset=quote_asset,
+                    quantity=quantity,
+                    client_order_id=order_id,
+                )
+        except ExchangeBelowMinimumError as exc:
+            await clear_rebalance_in_flight(base_asset, quote_asset, exchange, owner)
+            logger.warning(f"{ICON} Development trade below exchange minimum: {exc}")
+            return RebalanceResult(
+                executed=False,
+                reason=str(exc),
+                error=str(exc),
+                pending_qty=quantity,
+            )
+        except Exception as exc:
+            if isinstance(exc, ExchangeConnectionError):
+                reason = "Exchange connection error"
+                logger.error(f"{ICON} Exchange connection error during development trade: {exc}")
+            else:
+                reason = "Unexpected error"
+                logger.error(
+                    f"{ICON} Unexpected error during development trade: {exc}",
+                    exc_info=True,
+                )
+            return RebalanceResult(
+                executed=False,
+                reason=reason,
+                error=str(exc),
+                pending_qty=quantity,
+            )
+
+        sent = True
+        logger.info(order_result.log_str, extra={"notification": True, **order_result.log_extra})
+        try:
+            remainder = await _update_pending_after_net_execution(
+                base_asset=base_asset,
+                quote_asset=quote_asset,
+                exchange=exchange,
+                executed_qty=order_result.executed_qty,
+                net_direction=side,
+                partial=True,
+            )
+        except Exception as exc:
+            logger.error(
+                f"{ICON} Development order was sent but the pending rows were not updated: {exc}",
+                exc_info=True,
+            )
+            return RebalanceResult(
+                executed=True,
+                reason="Development order was sent but the pending rows were not updated",
+                error="pending_update_failed",
+                pending_qty=quantity,
+                order_result=order_result,
+            )
+
+        await clear_rebalance_in_flight(base_asset, quote_asset, exchange, owner)
+        sent = False
+        result = RebalanceResult(
+            executed=True,
+            reason=(
+                f"Development {side.value} executed: "
+                f"{order_result.executed_qty} {base_asset}"
+            ),
+            pending_qty=remainder,
+            pending_notional=Decimal(0),
+            order_result=order_result,
+        )
+        try:
+            await result.save()
+        except Exception as exc:
+            logger.error(f"{ICON} Development order was sent but the result was not saved: {exc}")
+        return result
+    finally:
+        if not sent:
+            try:
+                await release_rebalance_pair(base_asset, quote_asset, exchange, owner)
+            except Exception as exc:
+                logger.warning(
+                    f"{ICON} Could not release rebalance lock: {exc}",
+                    extra={"notification": False},
+                )

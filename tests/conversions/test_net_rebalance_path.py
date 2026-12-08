@@ -18,6 +18,7 @@ from v4vapp_backend_v2.conversion.exchange_rebalance import (
     RebalanceDirection,
     add_pending_rebalance,
     claim_rebalance_pair,
+    execute_dev_hive_trade,
     execute_net_rebalance,
     lock_block_reason,
 )
@@ -495,6 +496,46 @@ async def test_chunk_below_the_minimum_is_not_sent(rows, locks):
     assert "below minimum" in result.reason
     assert adapter.sells == []
     assert _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE).pending_qty == Decimal(200)
+
+
+@pytest.mark.asyncio
+async def test_dev_trade_can_buy_any_amount_and_leaves_the_sell_side(rows, locks):
+    _seed(rows, sell="200", buy="50", sell_ids=["s1"], buy_ids=["b1"])
+    adapter = _Adapter()
+    result = await execute_dev_hive_trade(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        side=RebalanceDirection.BUY_BASE_WITH_QUOTE,
+        quantity=Decimal(80),
+        client_order_id="dev-buy",
+    )
+    assert result.executed is True
+    assert adapter.buys[0]["quantity"] == Decimal(80)
+    assert adapter.sells == []
+    sell = _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE)
+    buy = _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE)
+    assert sell.pending_qty == Decimal(200)
+    assert sell.transaction_ids == ["s1"]
+    assert buy.pending_qty == Decimal(0)
+    assert buy.transaction_ids == []
+
+
+@pytest.mark.asyncio
+async def test_dev_trade_sells_below_the_minimum(rows, locks):
+    _seed(rows, sell="200", buy="50")
+    adapter = _Adapter()
+    result = await execute_dev_hive_trade(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        side=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+        quantity=Decimal(1),
+    )
+    assert result.executed is True
+    assert adapter.sells[0]["quantity"] == Decimal(1)
+    assert _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE).pending_qty == Decimal(199)
+    assert _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE).pending_qty == Decimal(50)
 
 
 @pytest.mark.asyncio

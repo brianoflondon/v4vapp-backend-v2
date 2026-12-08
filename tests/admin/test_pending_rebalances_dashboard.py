@@ -446,6 +446,7 @@ def test_dashboard_template_puts_the_buy_sell_summary_above_the_moved_links():
     assert "data-net-trade" not in html
     assert "data-chunk-trade" not in html
     assert "data-chunk-hive" not in html
+    assert "data-chunk-side" not in html
     assert "DASH/BTC still trades each side" not in html
     assert "Releasing the exchange hold in the sidebar" not in html
 
@@ -838,6 +839,92 @@ async def test_chunk_hive_and_sats_must_agree(monkeypatch):
     assert response.status_code == 400
     assert "Enter one of them" in json.loads(response.body)["detail"]
     assert sent == {}
+
+
+def _patch_development_trade(monkeypatch):
+    from v4vapp_backend_v2.conversion.exchange_rebalance import RebalanceResult
+
+    dev_sent: dict = {}
+
+    async def fake_dev(**kwargs):
+        dev_sent.update(kwargs)
+        return RebalanceResult(executed=True, reason="dev sent", pending_qty=Decimal(0))
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.development_mode",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.execute_dev_hive_trade",
+        fake_dev,
+    )
+    return dev_sent
+
+
+@pytest.mark.asyncio
+async def test_production_ignores_a_requested_buy_side(monkeypatch):
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.development_mode",
+        lambda: False,
+    )
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    response = await dashboard_api.dashboard_net_trade(
+        _chunk_body(chunk_hive="10", chunk_side="buy")
+    )
+    assert response.status_code == 400
+    assert "below the minimum" in json.loads(response.body)["detail"]
+    assert sent == {}
+
+
+@pytest.mark.asyncio
+async def test_development_can_buy_or_sell_any_hive_amount(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="200", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    dev_sent = _patch_development_trade(monkeypatch)
+    response = await dashboard_api.dashboard_net_trade(
+        _chunk_body(confirm_qty="0", chunk_hive="250", chunk_side="sell")
+    )
+    assert response.status_code == 200
+    assert json.loads(response.body)["ok"] is True
+    assert sent == {}
+    assert dev_sent["quantity"] == Decimal(250)
+    assert dev_sent["side"] == RebalanceDirection.SELL_BASE_FOR_QUOTE
+    assert dev_sent["client_order_id"].startswith("dev")
+
+    dev_sent.clear()
+    response = await dashboard_api.dashboard_net_trade(
+        _chunk_body(confirm_qty="0", chunk_hive="10", chunk_side="buy")
+    )
+    assert response.status_code == 200
+    assert sent == {}
+    assert dev_sent["quantity"] == Decimal(10)
+    assert dev_sent["side"] == RebalanceDirection.BUY_BASE_WITH_QUOTE
+
+
+@pytest.mark.asyncio
+async def test_development_still_refuses_no_trade(monkeypatch):
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="no_trade",
+        position=_net_position(qty="200", can_execute=True),
+    )
+    dev_sent = _patch_development_trade(monkeypatch)
+    response = await dashboard_api.dashboard_net_trade(
+        _chunk_body(chunk_hive="10", chunk_side="buy")
+    )
+    assert response.status_code == 400
+    assert "no_trade" in json.loads(response.body)["detail"]
+    assert sent == {}
+    assert dev_sent == {}
 
 
 @pytest.mark.asyncio

@@ -37,6 +37,7 @@ from v4vapp_backend_v2.config.setup import InternalConfig, logger
 from v4vapp_backend_v2.conversion.exchange_process import (
     ManualNetRefusal,
     automatic_trading_state,
+    development_mode,
     execute_manual_net_trade,
 )
 from v4vapp_backend_v2.conversion.exchange_protocol import (
@@ -1097,6 +1098,13 @@ async def dashboard_pending_rebalances() -> JSONResponse:
         order_details = {}
     summary = summarize_pending_rebalances(records, order_details)
     summary["automatic_trading"] = await automatic_trading_state()
+    summary["development"] = development_mode()
+    summary["development_exchange"] = None
+    if summary["development"]:
+        try:
+            summary["development_exchange"] = get_exchange_adapter().exchange_name
+        except Exception:
+            summary["development_exchange"] = None
     return JSONResponse(summary)
 
 
@@ -1107,6 +1115,7 @@ class NetTradeBody(BaseModel):
     confirm_qty: str
     chunk_hive: str | None = None
     chunk_sats: str | None = None
+    chunk_side: str | None = None
 
 
 @router.post("/pending-rebalances/net-trade")
@@ -1116,7 +1125,8 @@ async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
     This does not run on page load. Allowed while hold_trades is on. Refused
     for no_trade, for any pair other than HIVE/BTC, and when confirm_qty no
     longer matches the whole net. chunk_hive and chunk_sats, when set, send
-    only that much and leave the other side in place.
+    only that much and leave the other side in place. In development,
+    chunk_side buy or sell sends that amount with no net or minimum limit.
     """
     try:
         confirm_qty = Decimal(body.confirm_qty)
@@ -1133,6 +1143,7 @@ async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
             confirm_qty=confirm_qty,
             chunk_hive=body.chunk_hive,
             chunk_sats=body.chunk_sats,
+            chunk_side=body.chunk_side,
         )
     except ManualNetRefusal as exc:
         return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)

@@ -22,6 +22,7 @@ from v4vapp_backend_v2.conversion.exchange_rebalance import (
     RebalanceResult,
     add_pending_rebalance,
     customer_hive_btc,
+    execute_dev_hive_trade,
     execute_net_rebalance,
     get_net_position,
 )
@@ -256,6 +257,32 @@ class _ManualNetOp:
         self.log_extra = {"manual_net": True}
 
 
+def development_mode() -> bool:
+    """True only when ``development.enabled`` is set in the loaded config.
+
+    Unloaded config stays false, so the production net limits stay in force.
+    """
+    instance = getattr(InternalConfig, "_instance", None)
+    if instance is None:
+        return False
+    try:
+        return bool(instance.config.development.enabled)
+    except Exception:
+        return False
+
+
+def _dev_trade_side(chunk_side: str | None) -> RebalanceDirection | None:
+    """Buy or sell chosen in development. None keeps the production net rules."""
+    if not development_mode():
+        return None
+    text = (chunk_side or "").strip().lower()
+    if text == "sell":
+        return RebalanceDirection.SELL_BASE_FOR_QUOTE
+    if text == "buy":
+        return RebalanceDirection.BUY_BASE_WITH_QUOTE
+    return None
+
+
 async def automatic_trading_state() -> str:
     """held, open, no_trade, or unknown when config has not been loaded.
 
@@ -310,18 +337,20 @@ async def execute_manual_net_trade(
     confirm_qty: Decimal,
     chunk_hive: str | None = None,
     chunk_sats: str | None = None,
+    chunk_side: str | None = None,
 ) -> RebalanceResult:
-    """Send one HIVE/BTC net order, or a smaller chunk of it.
+    """Send one HIVE/BTC net order, a smaller chunk, or a development trade.
 
     Allowed while hold_trades is on. ``no_trade`` still refuses. The confirmed
     quantity has to match the whole net, so a stale page cannot send the old
     amount. Hive and sats boxes, when filled, send only that chunk and leave
     the other side in place.
+
+    In development (``development.enabled``), ``chunk_side`` buy or sell sends
+    that amount with no net or minimum limit. Production ignores ``chunk_side``.
     """
     if not customer_hive_btc(base_asset, quote_asset):
         raise ManualNetRefusal(400, UNNETTED_PAIR_NOTE)
-    if confirm_qty <= Decimal(0):
-        raise ManualNetRefusal(400, "Net quantity must be greater than zero.")
 
     trading = await automatic_trading_state()
     if trading == "no_trade":
@@ -334,66 +363,106 @@ async def execute_manual_net_trade(
             f"This row is on {exchange}, but the live adapter is {exchange_adapter.exchange_name}.",
         )
 
+    hive_amount = _parse_chunk_amount(chunk_hive, "Hive")
+    sats_amount = _parse_chunk_amount(chunk_sats, "Sats")
+    dev_side = _dev_trade_side(chunk_side)
     net_position = await get_net_position(
         exchange_adapter=exchange_adapter,
         base_asset=base_asset,
         quote_asset=quote_asset,
     )
-    if confirm_qty != net_position.abs_net_qty:
-        raise ManualNetRefusal(
-            409,
-            "The net quantity changed. Reload and confirm the new amount.",
-        )
-    hive_amount = _parse_chunk_amount(chunk_hive, "Hive")
-    sats_amount = _parse_chunk_amount(chunk_sats, "Sats")
-    if hive_amount is None and sats_amount is None:
-        chunk = None
-        if not net_position.can_execute or net_position.net_direction is None:
-            raise ManualNetRefusal(
-                400,
-                net_position.reason or "Net is below the exchange minimum.",
-            )
-    else:
+    if dev_side is not None:
+        if hive_amount is None and sats_amount is None:
+            raise ManualNetRefusal(400, "Enter a Hive amount, a sats amount, or both.")
         price = _hive_price(exchange_adapter, base_asset, quote_asset, net_position)
         chunk = resolve_chunk_qty(chunk_hive=hive_amount, chunk_sats=sats_amount, price=price)
         if chunk is None:
             raise ManualNetRefusal(400, "Enter a Hive amount, a sats amount, or both.")
-        _refuse_chunk(chunk, net_position, base_asset, price)
-
-    if net_position.net_direction is None:
-        raise ManualNetRefusal(400, net_position.reason or "Net is below the exchange minimum.")
-
-    order_qty = chunk if chunk is not None else confirm_qty
-    client_order_id = "net" + uuid4().hex[:16]
-    logger.warning(
-        f"{ICON} Manual net {net_position.net_direction.value} {order_qty} "
-        f"{base_asset}/{quote_asset} while automatic trading is {trading}",
-        extra={
-            "notification": True,
-            "manual_net": True,
-            "automatic_trading": trading,
-            "base_asset": base_asset,
-            "quote_asset": quote_asset,
-            "qty": str(order_qty),
-            "client_order_id": client_order_id,
-            "direction": net_position.net_direction.value,
-        },
-    )
-    if chunk is None:
-        result = await execute_net_rebalance(
+        client_order_id = "dev" + uuid4().hex[:16]
+        logger.warning(
+            f"{ICON} Development {dev_side.value} {chunk} "
+            f"{base_asset}/{quote_asset} while automatic trading is {trading}",
+            extra={
+                "notification": True,
+                "manual_net": True,
+                "development": True,
+                "automatic_trading": trading,
+                "base_asset": base_asset,
+                "quote_asset": quote_asset,
+                "qty": str(chunk),
+                "client_order_id": client_order_id,
+                "direction": dev_side.value,
+            },
+        )
+        result = await execute_dev_hive_trade(
             exchange_adapter=exchange_adapter,
             base_asset=base_asset,
             quote_asset=quote_asset,
+            side=dev_side,
+            quantity=chunk,
             client_order_id=client_order_id,
         )
     else:
-        result = await execute_net_rebalance(
-            exchange_adapter=exchange_adapter,
-            base_asset=base_asset,
-            quote_asset=quote_asset,
-            client_order_id=client_order_id,
-            quantity=chunk,
+        if confirm_qty <= Decimal(0):
+            raise ManualNetRefusal(400, "Net quantity must be greater than zero.")
+        if confirm_qty != net_position.abs_net_qty:
+            raise ManualNetRefusal(
+                409,
+                "The net quantity changed. Reload and confirm the new amount.",
+            )
+        if hive_amount is None and sats_amount is None:
+            chunk = None
+            if not net_position.can_execute or net_position.net_direction is None:
+                raise ManualNetRefusal(
+                    400,
+                    net_position.reason or "Net is below the exchange minimum.",
+                )
+        else:
+            price = _hive_price(exchange_adapter, base_asset, quote_asset, net_position)
+            chunk = resolve_chunk_qty(
+                chunk_hive=hive_amount,
+                chunk_sats=sats_amount,
+                price=price,
+            )
+            if chunk is None:
+                raise ManualNetRefusal(400, "Enter a Hive amount, a sats amount, or both.")
+            _refuse_chunk(chunk, net_position, base_asset, price)
+        if net_position.net_direction is None:
+            raise ManualNetRefusal(
+                400,
+                net_position.reason or "Net is below the exchange minimum.",
+            )
+        order_qty = chunk if chunk is not None else confirm_qty
+        client_order_id = "net" + uuid4().hex[:16]
+        logger.warning(
+            f"{ICON} Manual net {net_position.net_direction.value} {order_qty} "
+            f"{base_asset}/{quote_asset} while automatic trading is {trading}",
+            extra={
+                "notification": True,
+                "manual_net": True,
+                "automatic_trading": trading,
+                "base_asset": base_asset,
+                "quote_asset": quote_asset,
+                "qty": str(order_qty),
+                "client_order_id": client_order_id,
+                "direction": net_position.net_direction.value,
+            },
         )
+        if chunk is None:
+            result = await execute_net_rebalance(
+                exchange_adapter=exchange_adapter,
+                base_asset=base_asset,
+                quote_asset=quote_asset,
+                client_order_id=client_order_id,
+            )
+        else:
+            result = await execute_net_rebalance(
+                exchange_adapter=exchange_adapter,
+                base_asset=base_asset,
+                quote_asset=quote_asset,
+                client_order_id=client_order_id,
+                quantity=chunk,
+            )
     if not result.executed:
         status = 409 if result.reason.startswith(("Another net trade", "A net order")) else 400
         raise ManualNetRefusal(status, result.reason or "Net order was not sent.")
