@@ -263,7 +263,7 @@ async def test_rebalance_queue_task_passes_dash_pair(monkeypatch):
     assert captured["qty"] == Decimal("1.25")
     assert captured["direction"] is RebalanceDirection.SELL_BASE_FOR_QUOTE
     assert captured["hold"] is False
-    assert captured["net"] is False
+    assert captured["net"] is True
 
 
 @pytest.mark.asyncio

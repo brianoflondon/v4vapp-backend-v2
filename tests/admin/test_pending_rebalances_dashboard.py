@@ -283,6 +283,28 @@ def test_keepsats_to_hive_order_uses_the_hive_bought():
     assert detail["sats_fmt"] == "8,500 sats"
 
 
+def test_dash_to_sats_order_uses_sats_per_dash():
+    entry = _ledger(
+        LedgerType.CONV_DASH_TO_SATS,
+        debit_amount=Decimal(150_000_000),
+        debit_unit=Currency.DUFFS,
+        credit_amount=Decimal(90_000_000),
+        credit_unit=Currency.MSATS,
+        timestamp=ORDERED_AT,
+        debit_conv=CryptoConv(
+            sats_dash=Decimal(60000),
+            sats_hive=Decimal("59.5"),
+            dash=Decimal("1.5"),
+            hive=Decimal(1000),
+        ),
+    )
+    detail = dashboard_api.describe_ledger_order(entry, now=AS_OF)
+    assert detail["value_fmt"] == "1.500 DASH"
+    assert detail["rate_fmt"] == "60,000 sats/DASH"
+    assert detail["hive_qty"] == "1.5"
+    assert detail["sats_fmt"] == "90,000 sats"
+
+
 def test_order_age_uses_hours_and_minutes():
     assert dashboard_api._format_order_age(AS_OF, now=AS_OF) == "<1m"
     assert (
@@ -384,7 +406,7 @@ def test_summary_net_is_ready_when_the_difference_clears_the_minimum():
     assert net["net_qty"] == "60"
 
 
-def test_summary_leaves_dash_unnetted():
+def test_summary_nets_dash():
     summary = dashboard_api.summarize_pending_rebalances(
         [
             _pending(
@@ -399,9 +421,31 @@ def test_summary_leaves_dash_unnetted():
         ]
     )
     net = summary["pairs"][0]["net"]
+    assert net["wired"] is True
+    assert net["can_execute"] is True
+    assert net["direction"] == "sell"
+    assert net["net_qty"] == "2"
+    assert net["note"] is None
+
+
+def test_summary_leaves_an_unnetted_pair_unwired():
+    summary = dashboard_api.summarize_pending_rebalances(
+        [
+            _pending(
+                direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+                qty="2",
+                quote="0.002",
+                min_qty="0.5",
+                min_notional="0.0001",
+                base_asset="ETH",
+                quote_asset="BTC",
+            )
+        ]
+    )
+    net = summary["pairs"][0]["net"]
     assert net["wired"] is False
     assert net["can_execute"] is False
-    assert "DASH/BTC" in net["note"]
+    assert "not on the Binance net" in net["note"]
     assert "Magi" in net["note"]
 
 
@@ -661,10 +705,35 @@ def _patch_manual_net(
 
 
 @pytest.mark.asyncio
-async def test_net_trade_refuses_dash():
+async def test_net_trade_sends_dash_while_held(monkeypatch):
+    sent, accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="1.5", can_execute=True),
+    )
     response = await dashboard_api.dashboard_net_trade(
         dashboard_api.NetTradeBody(
             base_asset="DASH",
+            quote_asset="BTC",
+            exchange="binance_convert",
+            confirm_qty="1.5",
+        )
+    )
+    body = json.loads(response.body)
+    assert response.status_code == 200
+    assert body["ok"] is True
+    assert body["executed"] is True
+    assert sent["base_asset"] == "DASH"
+    assert sent["quote_asset"] == "BTC"
+    assert sent["client_order_id"].startswith("net")
+    accounting.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_net_trade_refuses_an_unnetted_pair():
+    response = await dashboard_api.dashboard_net_trade(
+        dashboard_api.NetTradeBody(
+            base_asset="ETH",
             quote_asset="BTC",
             exchange="binance_convert",
             confirm_qty="1",
@@ -673,7 +742,7 @@ async def test_net_trade_refuses_dash():
     body = json.loads(response.body)
     assert response.status_code == 400
     assert body["ok"] is False
-    assert "DASH/BTC" in body["detail"]
+    assert "not on the Binance net" in body["detail"]
 
 
 @pytest.mark.asyncio
@@ -1138,6 +1207,7 @@ async def test_recent_exchange_trades_are_the_newest_twenty(monkeypatch):
     assert trades[0]["side"] == "BUY"
     assert trades[0]["symbol"] == "DASH/BTC"
     assert trades[0]["qty_fmt"] == "1.500 DASH"
+    assert trades[0]["price_fmt"] == "1,333.0 sats"
     assert trades[0]["fee_fmt"].endswith("sats")
 
 

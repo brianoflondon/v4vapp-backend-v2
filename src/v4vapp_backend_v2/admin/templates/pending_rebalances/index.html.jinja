@@ -68,11 +68,10 @@
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <h5 class="mb-0">⚖️ Pending Rebalances</h5>
-                    <div class="text-muted small">Buy and sell sums stay listed per side. HIVE/BTC trades only the
-                        net, and only after you confirm the button, including while automatic trading is held.
-                        Releasing the exchange hold in the sidebar sends that HIVE/BTC net immediately.
-                        DASH/BTC still trades each side on its own, and Magi is comparison-only. Both need a
-                        fresh check before they are used for live rebalancing.</div>
+                    <div class="text-muted small">Buy and sell sums stay listed per side. HIVE/BTC and DASH/BTC trade
+                        only the net, and only after you confirm the button, including while automatic trading is held.
+                        Releasing the exchange hold in the sidebar sends those nets immediately.
+                        Magi is comparison-only and does not receive rebalance orders.</div>
                 </div>
                 <span class="text-muted small text-nowrap ms-3" id="pending-rebalances-status">Loading&hellip;</span>
             </div>
@@ -267,23 +266,25 @@
             return '';
         }
         const verb = dir === 'BUY' ? 'Buy' : 'Sell';
+        const asset = String(pair.base_asset || 'HIVE').toUpperCase();
+        const assetLabel = asset === 'DASH' ? 'Dash' : (asset === 'HIVE' ? 'Hive' : asset);
         const lower = dev ? 'buy or sell' : verb.toLowerCase();
         let buttons;
         let note;
         if (dev) {
             buttons = chunkTradeButton(pair, net, 'sell', 'Sell', 'btn-outline-danger', true)
                 + chunkTradeButton(pair, net, 'buy', 'Buy', 'btn-outline-success', true);
-            note = 'Development: Sell or Buy any Hive amount. Limits are not applied. '
+            note = 'Development: Sell or Buy any ' + assetLabel + ' amount. Limits are not applied. '
                 + 'The Send net button still trades the whole net.';
         } else {
             buttons = chunkTradeButton(pair, net, '', verb, 'btn-outline-warning', false);
-            note = 'A smaller chunk of the net. Enter Hive, sats, or both.';
+            note = 'A smaller chunk of the net. Enter ' + assetLabel + ', sats, or both.';
         }
         return '<div class="d-flex flex-wrap align-items-end gap-2 mb-2" data-chunk-form>'
-            + '<label class="mb-0">Hive'
+            + '<label class="mb-0">' + assetLabel
             + '<input type="text" class="form-control form-control-sm mt-1" data-chunk-hive'
             + ' inputmode="decimal" autocomplete="off"'
-            + ' aria-label="Hive to ' + escAttr(lower) + '"'
+            + ' aria-label="' + escAttr(assetLabel) + ' to ' + escAttr(lower) + '"'
             + ' style="width: 7.5rem"></label>'
             + '<label class="mb-0">Sats'
             + '<input type="text" class="form-control form-control-sm mt-1" data-chunk-sats'
@@ -323,21 +324,21 @@
             + button + '</div>';
     }
 
-    function hasWiredHive(pairs) {
+    function hasWiredBase(pairs, base) {
         return (pairs || []).some(function (pair) {
             const net = pair.net || {};
-            return net.wired && String(pair.base_asset || '').toUpperCase() === 'HIVE';
+            return net.wired && String(pair.base_asset || '').toUpperCase() === base;
         });
     }
 
-    function renderDevHiveFallback(data) {
+    function renderDevPairFallback(data, base) {
         const exchange = data.development_exchange || '';
         if (!exchange) {
             return '<div class="border rounded p-3 mb-3 small text-muted">'
                 + 'Development trading needs a live exchange adapter.</div>';
         }
         const pair = {
-            base_asset: 'HIVE',
+            base_asset: base,
             quote_asset: 'BTC',
             exchange: exchange,
             net: {
@@ -351,7 +352,7 @@
         };
         return '<div class="border rounded p-3 mb-3">'
             + '<div class="d-flex justify-content-between align-items-baseline mb-1">'
-            + '<strong>HIVE/BTC</strong>'
+            + '<strong>' + escHtml(base) + '/BTC</strong>'
             + '<span class="text-muted small">' + escHtml(exchange) + '</span></div>'
             + renderNetTrade(pair, true) + '</div>';
     }
@@ -386,8 +387,12 @@
             }
         }
         let html = '';
-        if (data.development && !hasWiredHive(pairs)) {
-            html += renderDevHiveFallback(data);
+        if (data.development) {
+            ['HIVE', 'DASH'].forEach(function (base) {
+                if (!hasWiredBase(pairs, base)) {
+                    html += renderDevPairFallback(data, base);
+                }
+            });
         }
         if (pairs.length === 0 && !html) {
             section.innerHTML = '<div class="text-muted">No pending rebalances.</div>';
@@ -528,17 +533,19 @@
                 const satsInput = form ? form.querySelector('[data-chunk-sats]') : null;
                 const chunkHive = hiveInput ? hiveInput.value.trim() : '';
                 const chunkSats = satsInput ? satsInput.value.trim() : '';
+                const chunkAsset = String(button.getAttribute('data-base') || 'HIVE').toUpperCase();
+                const chunkLabel = chunkAsset === 'DASH' ? 'Dash' : (chunkAsset === 'HIVE' ? 'Hive' : chunkAsset);
                 if (!chunkHive && !chunkSats) {
-                    window.alert('Enter a Hive amount, a sats amount, or both.');
+                    window.alert('Enter a ' + chunkLabel + ' amount, a sats amount, or both.');
                     return;
                 }
                 const lines = [];
-                if (chunkHive) lines.push('Hive: ' + chunkHive);
+                if (chunkHive) lines.push(chunkLabel + ': ' + chunkHive);
                 if (chunkSats) lines.push('Sats: ' + chunkSats);
                 const freeSide = button.getAttribute('data-chunk-side');
                 if (freeSide) {
                     confirmed = window.confirm(
-                        freeSide.toUpperCase() + ' this Hive amount on ' + exchange + '?\n\n'
+                        freeSide.toUpperCase() + ' this ' + chunkLabel + ' amount on ' + exchange + '?\n\n'
                         + lines.join('\n') + '\n\n'
                         + 'Development mode: this amount is not limited by the net or the minimum. '
                         + 'It goes to Binance even while automatic trading is held.'

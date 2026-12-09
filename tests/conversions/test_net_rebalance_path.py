@@ -1,4 +1,4 @@
-"""HIVE/BTC nets buy against sell. DASH stays on its own side."""
+"""HIVE/BTC and DASH/BTC net buy against sell."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -538,9 +538,17 @@ async def test_dev_trade_sells_below_the_minimum(rows, locks):
     assert _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE).pending_qty == Decimal(50)
 
 
+def test_customer_net_pair_includes_hive_and_dash():
+    assert er.customer_net_pair("DASH", "BTC") is True
+    assert er.customer_hive_btc("dash", "btc") is True
+    assert er.customer_net_pair("HIVE", "BTC") is True
+    assert er.customer_net_pair("ETH", "BTC") is False
+    assert er.customer_net_pair("DASH", "USDT") is False
+
+
 @pytest.mark.asyncio
-async def test_dash_still_trades_its_own_side(rows, locks):
-    """A DASH sell ignores the buy row. Netting that pair is not wired."""
+async def test_dash_nets_the_difference(rows, locks):
+    """A DASH sell offsets the buy row and sends only the difference."""
     exchange = "binance_convert"
     records = rows
     records[("DASH", "BTC", RebalanceDirection.BUY_BASE_WITH_QUOTE, exchange)] = (
@@ -563,8 +571,14 @@ async def test_dash_still_trades_its_own_side(rows, locks):
             return ExchangeMinimums(
                 min_qty=Decimal(1),
                 min_notional=Decimal("0.00000001"),
-                step_size=Decimal("0.00000001"),
+                step_size=Decimal("0.001"),
             )
+
+        def _order(self, side: str, requested: Decimal, client_order_id: str | None):
+            order = super()._order(side, requested, client_order_id)
+            order.base_asset = "DASH"
+            order.symbol = "DASHBTC"
+            return order
 
     adapter = DashAdapter()
     result = await add_pending_rebalance(
@@ -574,11 +588,16 @@ async def test_dash_still_trades_its_own_side(rows, locks):
         direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
         qty=Decimal(90),
         transaction_id="dash-sell",
-        net=False,
+        net=True,
     )
     assert result.executed is True
-    assert adapter.sells[0]["quantity"] == Decimal(90)
+    assert adapter.sells[0]["quantity"] == Decimal(50)
+    assert adapter.sells[0]["base_asset"] == "DASH"
     assert adapter.buys == []
-    assert locks.docs == []
+    sell = records[("DASH", "BTC", RebalanceDirection.SELL_BASE_FOR_QUOTE, exchange)]
     buy = records[("DASH", "BTC", RebalanceDirection.BUY_BASE_WITH_QUOTE, exchange)]
-    assert buy.pending_qty == Decimal(40)
+    assert sell.pending_qty == Decimal(0)
+    assert buy.pending_qty == Decimal(0)
+    assert len(locks.docs) == 1
+    assert locks.docs[0]["base_asset"] == "DASH"
+    assert locks.docs[0]["in_flight"] is None

@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | **Date** | 2026-11-19 |
-| **Status** | HIVE/BTC live path wired on `feat/net-rebalance`. Not merged. |
+| **Status** | HIVE/BTC net is on `develop` (PR #451). DASH/BTC joins that net on `feat/dash-net-rebalance`. |
 | **Primary code** | `src/v4vapp_backend_v2/conversion/exchange_rebalance.py`, `src/v4vapp_backend_v2/conversion/exchange_process.py` |
 
 ## Status (2026-12-06)
 
-HIVE/BTC customer orders on Binance net on the live path. `rebalance_queue_task` passes `net=True` for that pair only. While the live hold is on, the automatic path still saves the pending row and does not send. The admin sidebar switch copies `hold_trades` from the config file into Redis at startup and can release that hold while the process is running. Releasing it tries the HIVE/BTC net immediately. The switch does not edit the config file. A later restart follows the file again and does not send an order by itself. The Pending Rebalances card can still send one confirmed net order during the halt. That button does not run on page load.
+HIVE/BTC and DASH/BTC customer orders on Binance net on the live path. `rebalance_queue_task` passes `net=True` when the base is HIVE or DASH, the quote is BTC, and the provider is `binance`. While the live hold is on, the automatic path saves the pending row and does not send. The admin sidebar switch copies `hold_trades` from the config file into Redis at startup and can release that hold while the process is running. Releasing it tries the HIVE/BTC net and then the DASH/BTC net. A pair under its minimum does not stop the other. The switch does not edit the config file. A later restart follows the file again and does not send an order by itself. The Pending Rebalances page can send one confirmed net during the halt. That button does not run on page load.
 
-DASH/BTC still trades each side on its own. Magi is comparison-only and does not receive rebalance orders. Both need a fresh check before they are used for live rebalancing. `binance_monitor` testnet target buys stay on the single-side path and must not pass `net=True`.
+Magi is comparison-only and does not receive rebalance orders. `binance_monitor` testnet target buys stay on the single-side path and must not pass `net=True`.
 
 The sections below are the original advice. The live HIVE/BTC path now follows them.
 

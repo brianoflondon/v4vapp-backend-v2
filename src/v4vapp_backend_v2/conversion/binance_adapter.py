@@ -51,6 +51,7 @@ class BinanceAdapter(BaseExchangeAdapter):
     # Binance requires HIVE to be traded in whole numbers (0 decimals)
     ASSET_DECIMALS: ClassVar[dict[str, int]] = {
         "HIVE": 0,  # HIVE must be traded in whole numbers
+        "DASH": 3,  # DASHUSDT lot step is 0.001
         "BTC": 8,  # BTC has high precision
         "BNB": 2,  # BNB typically 2 decimals
         "USDT": 2,  # USDT typically 2 decimals
@@ -336,6 +337,19 @@ class BinanceAdapter(BaseExchangeAdapter):
                 hbd_usd=trade_hbd_usd,
                 btc_usd=btc_usd,
                 hive_hbd=market_quote.hive_hbd,
+                source=f"{self.exchange_name}_trade",
+                fetch_date=datetime.now(tz=timezone.utc),
+            )
+        elif base_asset.upper() == "DASH" and quote_asset.upper() == "BTC":
+            btc_usd = market_quote.btc_usd if market_quote.btc_usd > 0 else Decimal("1")
+            trade_dash_usd = avg_price * btc_usd
+
+            return QuoteResponse(
+                hive_usd=market_quote.hive_usd,
+                hbd_usd=market_quote.hbd_usd,
+                btc_usd=btc_usd,
+                hive_hbd=market_quote.hive_hbd,
+                dash_usd=trade_dash_usd,
                 source=f"{self.exchange_name}_trade",
                 fetch_date=datetime.now(tz=timezone.utc),
             )
