@@ -6,8 +6,13 @@ for a particular transaction type. These are used by FlowInstance to determine
 whether a transaction flow completed successfully.
 """
 
+from decimal import Decimal, InvalidOperation
+
 from v4vapp_backend_v2.accounting.ledger_type_class import LedgerType
 from v4vapp_backend_v2.process.process_overwatch import FlowDefinition, FlowEvent, FlowStage
+
+# Keepsats deposits notify the customer with this exact Hive dust amount.
+_KEEPSATS_RECEIPT_HIVE = Decimal("0.001")
 
 
 def check_balance_request(event: FlowEvent) -> bool:
@@ -53,21 +58,97 @@ def _is_keepsats_receipt_notice(event: FlowEvent) -> bool:
     return "you received" in text and "sats from lightning" in text
 
 
+def _is_conversion_sentence(text: str) -> bool:
+    """True for 'Converted N sats to X HIVE' written by keepsats_to_hive."""
+    return "converted" in text and "sats to" in text
+
+
+def _symbol_name(unit: object) -> str:
+    name = getattr(unit, "name", None) or getattr(unit, "symbol", None) or unit
+    return str(name or "").upper()
+
+
+def _decimal_amount(value: object) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _server_reply_amount(event: FlowEvent) -> Decimal | None:
+    """Hive or HBD amount on a transfer op or its withdrawal ledger."""
+    op = event.op
+    if op is not None:
+        amount = getattr(op, "amount", None)
+        qty = _decimal_amount(getattr(amount, "amount_decimal", None))
+        if qty is not None and _symbol_name(amount) in {"HIVE", "HBD"}:
+            return qty
+    ledger = event.ledger_entry
+    if ledger is None:
+        return None
+    for unit_attr, qty_attr in (("debit_unit", "debit_amount"), ("credit_unit", "credit_amount")):
+        qty = _decimal_amount(getattr(ledger, qty_attr, None))
+        if qty is not None and _symbol_name(getattr(ledger, unit_attr, None)) in {"HIVE", "HBD"}:
+            return qty
+    return None
+
+
+def _is_clean_conversion_payout(event: FlowEvent) -> bool:
+    """A #clean conversion keeps the customer memo and skips 'Converted'.
+
+    It is still a server reply, marked with ``§``, for more than the
+    0.001 HIVE receipt.
+    """
+    text = _event_memo_text(event)
+    amount = _server_reply_amount(event)
+    return (
+        amount is not None
+        and amount > _KEEPSATS_RECEIPT_HIVE
+        and "§" in text
+        and not _is_keepsats_receipt_notice(event)
+        and not _is_conversion_sentence(text)
+    )
+
+
 def check_keepsats_receipt_notice(event: FlowEvent) -> bool:
     """Optional stage: the keepsats receipt, or a bare event with no memo.
 
     Bare events still match so structural tests can attach a transfer
     without building a Hive op. A conversion payout memo does not match.
+    A #clean deposit sends the customer's own memo on the 0.001 HIVE receipt.
     """
     text = _event_memo_text(event)
     if not text.strip():
         return True
-    return _is_keepsats_receipt_notice(event)
+    if _is_keepsats_receipt_notice(event):
+        return True
+    amount = _server_reply_amount(event)
+    return (
+        amount is not None
+        and amount <= _KEEPSATS_RECEIPT_HIVE
+        and "§" in text
+        and not _is_conversion_sentence(text)
+    )
 
 
 def check_hive_conversion_payout(event: FlowEvent) -> bool:
-    """Required sats-to-Hive payout. The keepsats receipt notice does not match."""
-    return not _is_keepsats_receipt_notice(event)
+    """Required sats-to-Hive payout.
+
+    Matches the 'Converted N sats to X HIVE' sentence, or a #clean server
+    reply larger than the 0.001 HIVE receipt. An empty memo, the keepsats
+    receipt, and any other transfer do not match. The receipt wins when a
+    customer memo also contains the conversion words.
+    """
+    if _is_keepsats_receipt_notice(event):
+        return False
+    text = _event_memo_text(event)
+    if _is_conversion_sentence(text):
+        return True
+    if not text.strip():
+        return False
+    return _is_clean_conversion_payout(event)
 
 
 def check_vsc_call(event: FlowEvent) -> bool:

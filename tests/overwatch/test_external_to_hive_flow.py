@@ -12,6 +12,7 @@ complete it. Tests verify that:
 """
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
@@ -28,6 +29,8 @@ from v4vapp_backend_v2.process.overwatch_flows import (
     KEEPSATS_INTERNAL_TRANSFER_FLOW,
     KEEPSATS_TO_EXTERNAL_FLOW,
     KEEPSATS_TO_HIVE_FLOW,
+    check_hive_conversion_payout,
+    check_keepsats_receipt_notice,
 )
 from v4vapp_backend_v2.process.process_overwatch import FlowEvent, FlowStatus, Overwatch
 
@@ -95,42 +98,56 @@ _SHARED_EVENTS = [
     ),
 ]
 
-# Conversion plus HIVE payout (required only on external_to_hive)
-_HIVE_PAYOUT_EVENTS = [
-    lambda: _ledger_event(
-        LedgerType.CONV_KEEPSATS_TO_HIVE, group_id="gid_conv", short_id="B9XaNJm/x4"
-    ),
-    lambda: _op_event("transfer", group_id="gid_hive", short_id="2692_f8f57d_1"),
-    lambda: _ledger_event(
-        LedgerType.CUSTOMER_HIVE_OUT, group_id="gid_hive", short_id="2692_f8f57d_1"
-    ),
-]
-
+_PAYOUT_MEMO = (
+    "Converted 11,150 sats to 189.752 HIVE with fee: 59 sats for al-hamad | #lightningaddress"
+)
 _RECEIPT_MEMO = "You received 11,150 sats from Lightning | #SATS #lightningaddress"
 
 
-def _with_receipt_text(event: FlowEvent, *, ledger: bool) -> FlowEvent:
-    """Attach the keepsats receipt wording to a structural test event."""
+def _with_text(event: FlowEvent, text: str, *, ledger: bool) -> FlowEvent:
+    """Attach memo or ledger description text to a structural test event."""
     fields = event.model_dump()
     if ledger:
         fields["ledger_entry"] = type(
             "LedgerStub",
             (),
-            {
-                "description": (
-                    "Withdrawal: 0.001 HIVE from v4vapp to al-hamad "
-                    "You received 11,150 sats from Lightning"
-                ),
-                "user_memo": "",
-            },
+            {"description": text, "user_memo": "", "log_str": text},
         )()
     else:
         fields["op"] = type(
             "OpStub",
             (),
-            {"memo": _RECEIPT_MEMO, "d_memo": "", "change_memo": ""},
+            {"memo": text, "d_memo": "", "change_memo": ""},
         )()
     return FlowEvent.model_construct(**fields)
+
+
+# Conversion plus HIVE payout (required only on external_to_hive)
+_HIVE_PAYOUT_EVENTS = [
+    lambda: _ledger_event(
+        LedgerType.CONV_KEEPSATS_TO_HIVE, group_id="gid_conv", short_id="B9XaNJm/x4"
+    ),
+    lambda: _with_text(
+        _op_event("transfer", group_id="gid_hive", short_id="2692_f8f57d_1"),
+        _PAYOUT_MEMO,
+        ledger=False,
+    ),
+    lambda: _with_text(
+        _ledger_event(
+            LedgerType.CUSTOMER_HIVE_OUT, group_id="gid_hive", short_id="2692_f8f57d_1"
+        ),
+        f"Withdrawal: 189.752 HIVE from v4vapp to al-hamad {_PAYOUT_MEMO}",
+        ledger=True,
+    ),
+]
+
+
+def _with_receipt_text(event: FlowEvent, *, ledger: bool) -> FlowEvent:
+    """Attach the keepsats receipt wording to a structural test event."""
+    text = _RECEIPT_MEMO
+    if ledger:
+        text = f"Withdrawal: 0.001 HIVE from v4vapp to al-hamad {text}"
+    return _with_text(event, text, ledger=ledger)
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +181,45 @@ class TestExternalToHiveDefinition:
 
     def test_conversion_stage_is_absent_from_keepsats(self):
         assert "conv_keepsats_to_hive" not in EXTERNAL_TO_KEEPSATS_FLOW.stage_names
+
+    def test_payout_filter_requires_conversion_sentence(self):
+        payout = _with_text(_op_event("transfer"), _PAYOUT_MEMO, ledger=False)
+        receipt = _with_text(_op_event("transfer"), _RECEIPT_MEMO, ledger=False)
+        unrelated = _with_text(_op_event("transfer"), "Payment for coffee", ledger=False)
+        empty = _op_event("transfer")
+        mixed = _with_text(
+            _op_event("transfer"),
+            "You received 11,150 sats from Lightning | converted sats to notes",
+            ledger=False,
+        )
+        assert check_hive_conversion_payout(payout) is True
+        assert check_hive_conversion_payout(receipt) is False
+        assert check_hive_conversion_payout(unrelated) is False
+        assert check_hive_conversion_payout(empty) is False
+        assert check_hive_conversion_payout(mixed) is False
+        assert check_keepsats_receipt_notice(receipt) is True
+        assert check_keepsats_receipt_notice(empty) is True
+        assert check_keepsats_receipt_notice(payout) is False
+        assert check_keepsats_receipt_notice(mixed) is True
+
+    def test_clean_payout_is_a_larger_server_reply(self):
+        """A #clean conversion omits 'Converted' and keeps the customer memo."""
+
+        def _amount_event(memo: str, hive: str) -> FlowEvent:
+            event = _with_text(_op_event("transfer"), memo, ledger=False)
+            event.op.amount = type(
+                "AmountStub",
+                (),
+                {"amount_decimal": Decimal(hive), "symbol": "HIVE"},
+            )()
+            return event
+
+        clean_payout = _amount_event("thanks | § B9XaNJm/x4", "189.752")
+        clean_receipt = _amount_event("thanks | § B9XaNJm/x4", "0.001")
+        assert check_hive_conversion_payout(clean_payout) is True
+        assert check_keepsats_receipt_notice(clean_payout) is False
+        assert check_hive_conversion_payout(clean_receipt) is False
+        assert check_keepsats_receipt_notice(clean_receipt) is True
 
     def test_hive_payout_optional_in_keepsats_required_in_hive(self):
         """The hive notification stages are optional in external_to_keepsats
@@ -403,6 +459,31 @@ class TestExternalToHiveGracePeriod:
         hive_flow.superset_grace_expires = datetime.now(tz=timezone.utc) - timedelta(seconds=1)
         await ow.check_stalls()
         assert "external_to_hive" not in {f.flow_definition.name for f in ow.flow_instances}
+
+    @pytest.mark.asyncio
+    async def test_unrelated_transfer_does_not_fill_payout_or_clear_grace(self):
+        """A transfer that is not the conversion sentence is not a payout."""
+        ow = self._register_all()
+        await ow._try_create_flow(_op_event("invoice"), _fake_op())
+        for factory in _SHARED_EVENTS[1:]:
+            await ow._dispatch(factory())
+
+        hive_flow = next(
+            f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"
+        )
+        grace_ts = hive_flow.superset_grace_expires
+        unrelated = _with_text(
+            _op_event("transfer", group_id="gid_other", short_id="9999_other_1"),
+            "Payment for coffee",
+            ledger=False,
+        )
+        await ow._dispatch(unrelated)
+
+        hive_flow = next(
+            f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"
+        )
+        assert hive_flow.superset_grace_expires == grace_ts
+        assert "hive_notification_transfer_op" in {s.name for s in hive_flow.missing_stages}
 
     @pytest.mark.asyncio
     async def test_grace_cleared_by_conversion_ledger(self):

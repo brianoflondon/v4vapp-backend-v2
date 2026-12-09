@@ -47,6 +47,30 @@ def _op(
     )
 
 
+_PAYOUT_MEMO = "Converted 5,815 sats to 62.963 HIVE with fee: 59 sats | #lightningaddress"
+
+
+def _with_payout_text(event: FlowEvent, *, ledger: bool) -> FlowEvent:
+    """Stamp the conversion sentence the hive payout filter requires."""
+    text = _PAYOUT_MEMO
+    if ledger:
+        text = f"Withdrawal: 62.963 HIVE from v4vapp to customer {text}"
+    fields = event.model_dump()
+    if ledger:
+        fields["ledger_entry"] = type(
+            "LedgerStub",
+            (),
+            {"description": text, "user_memo": "", "log_str": text},
+        )()
+    else:
+        fields["op"] = type(
+            "OpStub",
+            (),
+            {"memo": text, "d_memo": "", "change_memo": ""},
+        )()
+    return FlowEvent.model_construct(**fields)
+
+
 def _ledger(
     ledger_type: LedgerType,
     group_id: str = "gid_primary",
@@ -441,16 +465,25 @@ def test_external_to_hive_log_str():
     _stage("after conversion ledger (5/7)", f)
 
     # HIVE payout — 62.963 HIVE sent to customer
-    f.add_event(_op("transfer", group_id="gid_hive", short_id="sid_hive", event_value="5815 sats"))
     f.add_event(
-        _ledger(
-            LedgerType.CUSTOMER_HIVE_OUT,
-            group_id="gid_hive",
-            short_id="sid_hive",
-            event_value="62.963 HIVE",
+        _with_payout_text(
+            _op("transfer", group_id="gid_hive", short_id="sid_hive", event_value="5815 sats"),
+            ledger=False,
+        )
+    )
+    f.add_event(
+        _with_payout_text(
+            _ledger(
+                LedgerType.CUSTOMER_HIVE_OUT,
+                group_id="gid_hive",
+                short_id="sid_hive",
+                event_value="62.963 HIVE",
+            ),
+            ledger=True,
         )
     )
     _stage("COMPLETED (7/7 required)", f)
+    assert f.status == FlowStatus.COMPLETED
 
 
 # ---------------------------------------------------------------------------

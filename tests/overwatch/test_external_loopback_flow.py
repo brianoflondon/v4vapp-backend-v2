@@ -65,6 +65,32 @@ def _ledger_event(
     )
 
 
+_PAYOUT_MEMO = (
+    "Converted 11,150 sats to 189.752 HIVE with fee: 59 sats for al-hamad | #lightningaddress"
+)
+
+
+def _with_payout_text(event: FlowEvent, *, ledger: bool) -> FlowEvent:
+    """Stamp the conversion sentence the hive payout filter requires."""
+    text = _PAYOUT_MEMO
+    if ledger:
+        text = f"Withdrawal: 189.752 HIVE from v4vapp to al-hamad {text}"
+    fields = event.model_dump()
+    if ledger:
+        fields["ledger_entry"] = type(
+            "LedgerStub",
+            (),
+            {"description": text, "user_memo": "", "log_str": text},
+        )()
+    else:
+        fields["op"] = type(
+            "OpStub",
+            (),
+            {"memo": text, "d_memo": "", "change_memo": ""},
+        )()
+    return FlowEvent.model_construct(**fields)
+
+
 def _fake_op(
     op_type: str = "invoice",
     group_id: str = "gid_invoice_loopback",
@@ -266,12 +292,20 @@ class TestExternalToKeepsatsLoopbackOverwatch:
                 short_id="B9XaNJm/x4",
             )
         )
-        await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"))
         await ow._dispatch(
-            _ledger_event(
-                LedgerType.CUSTOMER_HIVE_OUT,
-                group_id="gid_hive",
-                short_id="3802_abc123_1",
+            _with_payout_text(
+                _op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"),
+                ledger=False,
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _ledger_event(
+                    LedgerType.CUSTOMER_HIVE_OUT,
+                    group_id="gid_hive",
+                    short_id="3802_abc123_1",
+                ),
+                ledger=True,
             )
         )
 
@@ -370,12 +404,20 @@ class TestLoopbackWithNormalFlow:
                 short_id="B9XaNJm/x4",
             )
         )
-        await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"))
         await ow._dispatch(
-            _ledger_event(
-                LedgerType.CUSTOMER_HIVE_OUT,
-                group_id="gid_hive",
-                short_id="3802_abc123_1",
+            _with_payout_text(
+                _op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"),
+                ledger=False,
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _ledger_event(
+                    LedgerType.CUSTOMER_HIVE_OUT,
+                    group_id="gid_hive",
+                    short_id="3802_abc123_1",
+                ),
+                ledger=True,
             )
         )
 
@@ -409,12 +451,20 @@ class TestLoopbackWithNormalFlow:
                 short_id="B9XaNJm/x4",
             )
         )
-        await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"))
         await ow._dispatch(
-            _ledger_event(
-                LedgerType.CUSTOMER_HIVE_OUT,
-                group_id="gid_hive",
-                short_id="3802_abc123_1",
+            _with_payout_text(
+                _op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"),
+                ledger=False,
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _ledger_event(
+                    LedgerType.CUSTOMER_HIVE_OUT,
+                    group_id="gid_hive",
+                    short_id="3802_abc123_1",
+                ),
+                ledger=True,
             )
         )
 
