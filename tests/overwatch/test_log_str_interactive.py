@@ -400,12 +400,12 @@ def test_external_to_keepsats_log_str():
 
 
 # ---------------------------------------------------------------------------
-# 6. external_to_hive — invoice trigger, 6 required + 1 optional
+# 6. external_to_hive — invoice trigger, 7 required + 1 optional
 # ---------------------------------------------------------------------------
 
 
 def test_external_to_hive_log_str():
-    _banner("external_to_hive (invoice → 6 required, 1 optional)")
+    _banner("external_to_hive (invoice → 7 required, 1 optional)")
     f = _make_flow(EXTERNAL_TO_HIVE_FLOW, short_id="B9XaNJm/x4")
 
     # Trigger — 5,815 sat invoice received, converting to HIVE
@@ -414,7 +414,7 @@ def test_external_to_hive_log_str():
 
     # Deposit lightning
     f.add_event(_ledger(LedgerType.DEPOSIT_LIGHTNING, event_value="5815 sats"))
-    _stage("after deposit (2/6)", f)
+    _stage("after deposit (2/7)", f)
 
     # Keepsats notification
     f.add_event(
@@ -428,7 +428,17 @@ def test_external_to_hive_log_str():
             event_value="5815 sats",
         )
     )
-    _stage("after keepsats notification (4/6)", f)
+    _stage("after keepsats notification (4/7)", f)
+
+    f.add_event(
+        _ledger(
+            LedgerType.CONV_KEEPSATS_TO_HIVE,
+            group_id="gid_conv",
+            short_id="B9XaNJm/x4",
+            event_value="62.963 HIVE",
+        )
+    )
+    _stage("after conversion ledger (5/7)", f)
 
     # HIVE payout — 62.963 HIVE sent to customer
     f.add_event(_op("transfer", group_id="gid_hive", short_id="sid_hive", event_value="5815 sats"))
@@ -440,7 +450,7 @@ def test_external_to_hive_log_str():
             event_value="62.963 HIVE",
         )
     )
-    _stage("COMPLETED (6/6 required)", f)
+    _stage("COMPLETED (7/7 required)", f)
 
 
 # ---------------------------------------------------------------------------

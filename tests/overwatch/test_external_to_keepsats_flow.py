@@ -167,7 +167,7 @@ class TestExternalToKeepsatsOverwatch:
 
     @pytest.mark.asyncio
     async def test_full_flow_with_hive_notification(self):
-        """Complete flow with HIVE notification (normal amount)."""
+        """A HIVE receipt after the deposit does not complete external_to_hive."""
         ow = self._register_all()
 
         # Trigger
@@ -195,7 +195,7 @@ class TestExternalToKeepsatsOverwatch:
         assert "external_to_keepsats" in completed_names
         assert "external_to_keepsats_loopback" in completed_names
 
-        # HIVE notification — absorbed by active external_to_hive
+        # HIVE receipt — absorbed, but it is not a sats-to-Hive conversion.
         await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3145_02a914_1"))
         await ow._dispatch(
             _ledger_event(
@@ -205,10 +205,11 @@ class TestExternalToKeepsatsOverwatch:
             )
         )
 
-        # All matching flows completed
         completed_names = {f.flow_definition.name for f in ow.completed_flows}
         assert "external_to_keepsats" in completed_names
-        assert "external_to_hive" in completed_names
+        assert "external_to_hive" not in completed_names
+        hive_flow = next(f for f in ow.active_flows if f.flow_definition.name == "external_to_hive")
+        assert hive_flow.superset_grace_expires is not None
 
     @pytest.mark.asyncio
     async def test_full_flow_without_hive_notification(self):

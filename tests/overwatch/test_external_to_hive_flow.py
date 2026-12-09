@@ -1,13 +1,14 @@
 """
 Tests for the External-to-Hive flow and superset resolution.
 
-The external_to_hive flow is a superset of external_to_keepsats — it
-includes all the same stages but the HIVE notification transfer and
-CUSTOMER_HIVE_OUT are required (not optional).  Tests verify that:
+The external_to_hive flow is a superset of external_to_keepsats. It
+adds CONV_KEEPSATS_TO_HIVE and requires the conversion payout. The
+0.001 HIVE "You received N sats from Lightning" receipt does not
+complete it. Tests verify that:
   - Both candidates are created on an invoice trigger
   - The superset flow survives when external_to_keepsats completes first
-  - The superset flow is correctly removed for simple deposits (no HIVE payout)
-  - Both flows can complete independently when HIVE payout events arrive
+  - A keepsats receipt notice leaves the superset on its grace timer
+  - The conversion ledger and payout complete external_to_hive
 """
 
 from datetime import datetime, timedelta, timezone
@@ -94,13 +95,42 @@ _SHARED_EVENTS = [
     ),
 ]
 
-# HIVE payout events (only in external_to_hive as required)
+# Conversion plus HIVE payout (required only on external_to_hive)
 _HIVE_PAYOUT_EVENTS = [
+    lambda: _ledger_event(
+        LedgerType.CONV_KEEPSATS_TO_HIVE, group_id="gid_conv", short_id="B9XaNJm/x4"
+    ),
     lambda: _op_event("transfer", group_id="gid_hive", short_id="2692_f8f57d_1"),
     lambda: _ledger_event(
         LedgerType.CUSTOMER_HIVE_OUT, group_id="gid_hive", short_id="2692_f8f57d_1"
     ),
 ]
+
+_RECEIPT_MEMO = "You received 11,150 sats from Lightning | #SATS #lightningaddress"
+
+
+def _with_receipt_text(event: FlowEvent, *, ledger: bool) -> FlowEvent:
+    """Attach the keepsats receipt wording to a structural test event."""
+    fields = event.model_dump()
+    if ledger:
+        fields["ledger_entry"] = type(
+            "LedgerStub",
+            (),
+            {
+                "description": (
+                    "Withdrawal: 0.001 HIVE from v4vapp to al-hamad "
+                    "You received 11,150 sats from Lightning"
+                ),
+                "user_memo": "",
+            },
+        )()
+    else:
+        fields["op"] = type(
+            "OpStub",
+            (),
+            {"memo": _RECEIPT_MEMO, "d_memo": "", "change_memo": ""},
+        )()
+    return FlowEvent.model_construct(**fields)
 
 
 # ---------------------------------------------------------------------------
@@ -115,11 +145,11 @@ class TestExternalToHiveDefinition:
         assert EXTERNAL_TO_HIVE_FLOW.name == "external_to_hive"
         assert EXTERNAL_TO_HIVE_FLOW.trigger_op_type == "invoice"
 
-    def test_has_6_required_stages(self):
-        assert len(EXTERNAL_TO_HIVE_FLOW.required_stages) == 6
+    def test_has_7_required_stages(self):
+        assert len(EXTERNAL_TO_HIVE_FLOW.required_stages) == 7
 
-    def test_has_7_total_stages(self):
-        assert len(EXTERNAL_TO_HIVE_FLOW.stages) == 7
+    def test_has_8_total_stages(self):
+        assert len(EXTERNAL_TO_HIVE_FLOW.stages) == 8
 
     def test_includes_all_external_to_keepsats_stages(self):
         base_names = set(EXTERNAL_TO_KEEPSATS_FLOW.stage_names)
@@ -128,8 +158,12 @@ class TestExternalToHiveDefinition:
 
     def test_has_required_hive_payout_stages(self):
         required_names = {s.name for s in EXTERNAL_TO_HIVE_FLOW.required_stages}
+        assert "conv_keepsats_to_hive" in required_names
         assert "hive_notification_transfer_op" in required_names
         assert "customer_hive_out" in required_names
+
+    def test_conversion_stage_is_absent_from_keepsats(self):
+        assert "conv_keepsats_to_hive" not in EXTERNAL_TO_KEEPSATS_FLOW.stage_names
 
     def test_hive_payout_optional_in_keepsats_required_in_hive(self):
         """The hive notification stages are optional in external_to_keepsats
@@ -242,29 +276,29 @@ class TestExternalToHiveSuperset:
         hive_flow = next(
             f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"
         )
-        assert hive_flow.progress == "1/6 required stages complete"
+        assert hive_flow.progress == "1/7 required stages complete"
 
         # Feed shared events
         for factory in _SHARED_EVENTS[1:]:
             await ow._dispatch(factory())
 
-        # After shared events: 4/6 required
+        # After shared events: 4/7 required (conversion and payout still open)
         hive_flow = next(
             (f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"),
             None,
         )
         assert hive_flow is not None
-        assert hive_flow.progress == "4/6 required stages complete"
+        assert hive_flow.progress == "4/7 required stages complete"
 
         # Feed HIVE payout events
         for factory in _HIVE_PAYOUT_EVENTS:
             await ow._dispatch(factory())
 
-        # Now 6/6 completed
+        # Now 7/7 completed
         hive_flow = next(
             f for f in ow.completed_flows if f.flow_definition.name == "external_to_hive"
         )
-        assert hive_flow.progress == "6/6 required stages complete"
+        assert hive_flow.progress == "7/7 required stages complete"
         assert hive_flow.status == FlowStatus.COMPLETED
 
 
@@ -325,8 +359,54 @@ class TestExternalToHiveGracePeriod:
         assert len(remaining) == 0
 
     @pytest.mark.asyncio
-    async def test_grace_cleared_by_hive_payout(self):
-        """Grace timer should be cleared when a HIVE payout event arrives."""
+    async def test_receipt_notice_does_not_clear_grace_or_complete(self):
+        """The 0.001 HIVE keepsats receipt must not finish external_to_hive.
+
+        exPOh7mus8 was a #SATS lightning-address deposit. Overwatch logged
+        it as External To Hive because that receipt filled the payout stages.
+        """
+        ow = self._register_all()
+        await ow._try_create_flow(_op_event("invoice"), _fake_op())
+        for factory in _SHARED_EVENTS[1:]:
+            await ow._dispatch(factory())
+
+        hive_flow = next(
+            f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"
+        )
+        assert hive_flow.superset_grace_expires is not None
+        grace_ts = hive_flow.superset_grace_expires
+
+        notice_transfer = _with_receipt_text(
+            _op_event("transfer", group_id="gid_hive", short_id="8180_708c12_1"),
+            ledger=False,
+        )
+        notice_ledger = _with_receipt_text(
+            _ledger_event(
+                LedgerType.CUSTOMER_HIVE_OUT,
+                group_id="gid_hive",
+                short_id="8180_708c12_1",
+            ),
+            ledger=True,
+        )
+        await ow._dispatch(notice_transfer)
+        await ow._dispatch(notice_ledger)
+
+        hive_flow = next(
+            f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"
+        )
+        assert hive_flow.status != FlowStatus.COMPLETED
+        assert hive_flow.superset_grace_expires == grace_ts
+        assert "conv_keepsats_to_hive" in {s.name for s in hive_flow.missing_stages}
+        assert "external_to_keepsats" in {f.flow_definition.name for f in ow.completed_flows}
+        assert "external_to_hive" not in {f.flow_definition.name for f in ow.completed_flows}
+
+        hive_flow.superset_grace_expires = datetime.now(tz=timezone.utc) - timedelta(seconds=1)
+        await ow.check_stalls()
+        assert "external_to_hive" not in {f.flow_definition.name for f in ow.flow_instances}
+
+    @pytest.mark.asyncio
+    async def test_grace_cleared_by_conversion_ledger(self):
+        """CONV_KEEPSATS_TO_HIVE is the event that proves a sats-to-Hive payout."""
         ow = self._register_all()
         await ow._try_create_flow(_op_event("invoice"), _fake_op())
 
@@ -338,12 +418,29 @@ class TestExternalToHiveGracePeriod:
         )
         assert hive_flow.superset_grace_expires is not None
 
-        # HIVE transfer arrives — grace should be cleared
         await ow._dispatch(_HIVE_PAYOUT_EVENTS[0]())
         hive_flow = next(
             f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"
         )
         assert hive_flow.superset_grace_expires is None
+        assert hive_flow.status != FlowStatus.COMPLETED
+
+    @pytest.mark.asyncio
+    async def test_conversion_ledger_before_keepsats_completes_skips_grace(self):
+        """A conversion that starts before keepsats closes is not grace-cancelled."""
+        ow = self._register_all()
+        await ow._try_create_flow(_op_event("invoice"), _fake_op())
+        await ow._dispatch(_ledger_event(LedgerType.DEPOSIT_LIGHTNING))
+        await ow._dispatch(_HIVE_PAYOUT_EVENTS[0]())
+
+        for factory in _SHARED_EVENTS[2:]:
+            await ow._dispatch(factory())
+
+        hive_flow = next(
+            f for f in ow.active_flows if f.flow_definition.name == "external_to_hive"
+        )
+        assert hive_flow.superset_grace_expires is None
+        assert "external_to_keepsats" in {f.flow_definition.name for f in ow.completed_flows}
 
     @pytest.mark.asyncio
     async def test_transfer_not_creating_false_hive_to_keepsats(self):
@@ -366,8 +463,8 @@ class TestExternalToHiveGracePeriod:
         # external_to_keepsats completed, external_to_hive still active
         assert len(ow.completed_flows) >= 1
 
-        # HIVE transfer arrives — should be absorbed by external_to_hive
-        result = await ow._dispatch(_HIVE_PAYOUT_EVENTS[0]())
+        # Conversion payout transfer arrives — absorbed by external_to_hive
+        result = await ow._dispatch(_HIVE_PAYOUT_EVENTS[1]())
         assert result is not None
 
         # No hive_to_keepsats candidates created
