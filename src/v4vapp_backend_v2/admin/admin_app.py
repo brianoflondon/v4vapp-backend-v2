@@ -403,7 +403,7 @@ class AdminApp:
 
         @self.app.get("/admin/api/exchange-hold")
         async def get_exchange_hold_state(request: Request) -> JSONResponse:
-            """Live hold flag. ``preview=1`` also reads the HIVE/BTC net."""
+            """Live hold flag. ``preview=1`` also reads the HIVE/BTC and DASH/BTC nets."""
             include_net = request.query_params.get("preview") == "1"
             try:
                 return JSONResponse(await exchange_hold_status(include_net=include_net))
@@ -417,7 +417,7 @@ class AdminApp:
 
         @self.app.post("/admin/api/exchange-hold")
         async def set_exchange_hold_state(request: Request) -> JSONResponse:
-            """Set the live hold. Releasing it tries one HIVE/BTC net.
+            """Set the live hold. Releasing it tries the HIVE/BTC and DASH/BTC nets.
 
             This does not edit the config file. A later restart copies
             ``hold_trades`` again and does not send an order by itself.

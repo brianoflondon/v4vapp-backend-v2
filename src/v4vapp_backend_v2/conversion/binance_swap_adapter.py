@@ -641,8 +641,10 @@ class BinanceSwapAdapter(BaseExchangeAdapter):
             ) from exc
         min_qty = minimums.min_qty
         if base_px > 0 and minimums.min_notional > 0:
-            needed = (minimums.min_notional / base_px).to_integral_value(rounding=ROUND_UP)
-            min_qty = max(min_qty, needed)
+            needed = minimums.min_notional / base_px
+            step = minimums.step_size if minimums.step_size > 0 else Decimal(1)
+            units = (needed / step).to_integral_value(rounding=ROUND_UP)
+            min_qty = max(min_qty, units * step)
         override = self._base_qty_floor(base)
         if override and min_qty < override:
             min_qty = override

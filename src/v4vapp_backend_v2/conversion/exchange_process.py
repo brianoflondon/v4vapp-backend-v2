@@ -78,10 +78,8 @@ async def rebalance_queue_task(
             )
             return
 
-        # HIVE/BTC customer orders on Binance net buy against sell.
-        # DASH/BTC still trades each side on its own. Magi is comparison-only
-        # and must not receive these orders. Revisit both before either is
-        # used for live rebalancing.
+        # HIVE/BTC and DASH/BTC on Binance net buy against sell.
+        # Magi is comparison-only and must not receive these orders.
         net = customer_hive_btc(base_asset, quote_asset) and provider_name == "binance"
 
         logger.info(
@@ -163,6 +161,16 @@ _SATS_MATCH_FRACTION = Decimal("0.05")
 _SATS_MATCH_FLOOR = Decimal(1000)
 
 
+def _chunk_asset_label(base_asset: str) -> str:
+    """Name shown when a chunk box is empty or not a number."""
+    asset = base_asset.upper()
+    if asset == "DASH":
+        return "Dash"
+    if asset == "HIVE":
+        return "Hive"
+    return asset
+
+
 def _parse_chunk_amount(value: str | None, label: str) -> Decimal | None:
     """Blank means the box was left empty. Anything else has to be a positive number."""
     if value is None:
@@ -215,18 +223,21 @@ def resolve_chunk_qty(
     chunk_hive: Decimal | None,
     chunk_sats: Decimal | None,
     price: Decimal,
+    base_asset: str = "HIVE",
 ) -> Decimal | None:
-    """HIVE size of one chunk. None means send the whole net.
+    """Base-asset size of one chunk. None means send the whole net.
 
-    Sats convert at ``price`` and round down to 0.001 HIVE. When both boxes
-    are filled, Hive is the order size and sats have to agree with the price.
+    ``chunk_hive`` is that base quantity (HIVE or DASH). Sats convert at
+    ``price`` and round down to 0.001. When both boxes are filled, the base
+    amount is the order size and sats have to agree with the price.
     """
+    asset = base_asset.upper()
     if chunk_hive is None and chunk_sats is None:
         return None
     if chunk_sats is not None and price <= 0:
         raise ManualNetRefusal(
             400,
-            "No HIVE price is available, so sats cannot be converted.",
+            f"No {asset} price is available, so sats cannot be converted.",
         )
     if chunk_hive is not None and chunk_sats is not None:
         expected_sats = chunk_hive * price * SATS_PER_BTC
@@ -234,7 +245,7 @@ def resolve_chunk_qty(
         if abs(expected_sats - chunk_sats) > tolerance:
             raise ManualNetRefusal(
                 400,
-                "Hive and sats do not match this price. Enter one of them.",
+                f"{asset} and sats do not match this price. Enter one of them.",
             )
         return chunk_hive
     if chunk_hive is not None:
@@ -244,7 +255,7 @@ def resolve_chunk_qty(
         rounding=ROUND_DOWN,
     )
     if from_sats <= 0:
-        raise ManualNetRefusal(400, "That sats amount is below 0.001 HIVE.")
+        raise ManualNetRefusal(400, f"That sats amount is below 0.001 {asset}.")
     return from_sats
 
 
@@ -341,12 +352,12 @@ async def execute_manual_net_trade(
     chunk_side: str | None = None,
     confirm_resend: bool = False,
 ) -> RebalanceResult:
-    """Send one HIVE/BTC net order, a smaller chunk, or a development trade.
+    """Send one HIVE/BTC or DASH/BTC net order, a smaller chunk, or a development trade.
 
     Allowed while hold_trades is on. ``no_trade`` still refuses. The confirmed
     quantity has to match the whole net, so a stale page cannot send the old
-    amount. Hive and sats boxes, when filled, send only that chunk and leave
-    the other side in place.
+    amount. The base-asset and sats boxes, when filled, send only that chunk
+    and leave the other side in place.
 
     In development (``development.enabled``), ``chunk_side`` buy or sell sends
     that amount with no net or minimum limit. Production ignores ``chunk_side``.
@@ -370,7 +381,8 @@ async def execute_manual_net_trade(
             f"This row is on {exchange}, but the live adapter is {exchange_adapter.exchange_name}.",
         )
 
-    hive_amount = _parse_chunk_amount(chunk_hive, "Hive")
+    label = _chunk_asset_label(base_asset)
+    hive_amount = _parse_chunk_amount(chunk_hive, label)
     sats_amount = _parse_chunk_amount(chunk_sats, "Sats")
     dev_side = _dev_trade_side(chunk_side)
     net_position = await get_net_position(
@@ -380,11 +392,16 @@ async def execute_manual_net_trade(
     )
     if dev_side is not None:
         if hive_amount is None and sats_amount is None:
-            raise ManualNetRefusal(400, "Enter a Hive amount, a sats amount, or both.")
+            raise ManualNetRefusal(400, f"Enter a {label} amount, a sats amount, or both.")
         price = _hive_price(exchange_adapter, base_asset, quote_asset, net_position)
-        chunk = resolve_chunk_qty(chunk_hive=hive_amount, chunk_sats=sats_amount, price=price)
+        chunk = resolve_chunk_qty(
+            chunk_hive=hive_amount,
+            chunk_sats=sats_amount,
+            price=price,
+            base_asset=base_asset,
+        )
         if chunk is None:
-            raise ManualNetRefusal(400, "Enter a Hive amount, a sats amount, or both.")
+            raise ManualNetRefusal(400, f"Enter a {label} amount, a sats amount, or both.")
         client_order_id = "dev" + uuid4().hex[:16]
         logger.warning(
             f"{ICON} Development {dev_side.value} {chunk} "
@@ -431,9 +448,10 @@ async def execute_manual_net_trade(
                 chunk_hive=hive_amount,
                 chunk_sats=sats_amount,
                 price=price,
+                base_asset=base_asset,
             )
             if chunk is None:
-                raise ManualNetRefusal(400, "Enter a Hive amount, a sats amount, or both.")
+                raise ManualNetRefusal(400, f"Enter a {label} amount, a sats amount, or both.")
             _refuse_chunk(chunk, net_position, base_asset, price)
         if net_position.net_direction is None:
             raise ManualNetRefusal(
@@ -499,18 +517,19 @@ async def execute_manual_net_trade(
     return result
 
 
-async def _hive_btc_net_preview() -> dict[str, Any]:
-    """Live HIVE/BTC net for the release dialog. Does not send an order."""
+async def _btc_net_preview(base_asset: str) -> dict[str, Any]:
+    """Live net for one base/BTC pair. Does not send an order."""
+    label = f"{base_asset}/BTC"
     try:
         exchange_adapter = get_exchange_adapter()
         position = await get_net_position(
             exchange_adapter=exchange_adapter,
-            base_asset="HIVE",
+            base_asset=base_asset,
             quote_asset="BTC",
         )
     except Exception as exc:
         logger.warning(
-            f"{ICON} Could not read the HIVE/BTC net: {exc}",
+            f"{ICON} Could not read the {label} net: {exc}",
             extra={"notification": False},
         )
         return {
@@ -518,8 +537,8 @@ async def _hive_btc_net_preview() -> dict[str, Any]:
             "direction": None,
             "qty": "0",
             "can_execute": False,
-            "reason": f"Could not read the HIVE/BTC net: {exc}",
-            "base_asset": "HIVE",
+            "reason": f"Could not read the {label} net: {exc}",
+            "base_asset": base_asset,
             "quote_asset": "BTC",
         }
     direction = position.net_direction.value if position.net_direction else None
@@ -529,9 +548,14 @@ async def _hive_btc_net_preview() -> dict[str, Any]:
         "qty": str(position.abs_net_qty),
         "can_execute": bool(position.can_execute and position.net_direction is not None),
         "reason": position.reason,
-        "base_asset": "HIVE",
+        "base_asset": base_asset,
         "quote_asset": "BTC",
     }
+
+
+async def _customer_net_previews() -> list[dict[str, Any]]:
+    """HIVE/BTC then DASH/BTC. The release dialog lists both."""
+    return [await _btc_net_preview(base) for base in ("HIVE", "DASH")]
 
 
 async def exchange_hold_status(*, include_net: bool = False) -> dict[str, Any]:
@@ -543,9 +567,15 @@ async def exchange_hold_status(*, include_net: bool = False) -> dict[str, Any]:
         "config_hold": config_hold_trades(),
         "no_trade": config_no_trade(),
         "net": None,
+        "nets": None,
     }
     if include_net:
-        status["net"] = await _hive_btc_net_preview()
+        nets = await _customer_net_previews()
+        status["nets"] = nets
+        status["net"] = next(
+            (item for item in nets if item["base_asset"] == "HIVE"),
+            nets[0] if nets else None,
+        )
     return status
 
 
@@ -555,11 +585,53 @@ def _open_without_order(reason: str) -> str:
     return f"{reason} No order was sent. Trading stays open."
 
 
-async def _drain_hive_btc_net() -> dict[str, Any]:
-    """Send the HIVE/BTC net once. DASH is left for its own single-side path.
+async def _drain_one_net(base_asset: str, exchange_adapter) -> tuple[bool, str]:
+    """Send one base/BTC net. A skip or a failure does not stop the other pair."""
+    label = f"{base_asset}/BTC"
+    try:
+        position = await get_net_position(
+            exchange_adapter=exchange_adapter,
+            base_asset=base_asset,
+            quote_asset="BTC",
+        )
+    except Exception as exc:
+        logger.warning(
+            f"{ICON} Exchange hold released but the {label} net could not be read: {exc}",
+            extra={"notification": True, "exchange_hold": False, "base_asset": base_asset},
+        )
+        return False, f"Could not read the {label} net: {exc}"
+    if (
+        not position.can_execute
+        or position.net_direction is None
+        or position.abs_net_qty <= Decimal(0)
+    ):
+        return False, position.reason or f"{label} net is below the exchange minimum."
+    try:
+        result = await execute_manual_net_trade(
+            base_asset=base_asset,
+            quote_asset="BTC",
+            exchange=exchange_adapter.exchange_name,
+            confirm_qty=position.abs_net_qty,
+        )
+    except ManualNetRefusal as exc:
+        return False, exc.detail
+    except Exception as exc:
+        logger.exception(
+            f"{ICON} Exchange hold released but the {label} net was not sent: {exc}",
+            extra={"notification": True, "exchange_hold": False, "base_asset": base_asset},
+        )
+        return False, f"{label} net order was not sent."
+    reason = result.reason or f"{label} net sent."
+    if result.error == "accounting_error":
+        reason = f"{reason} The fill was sent, but the ledger entry failed."
+    return True, reason
 
-    The live flag is already false. ``no_trade`` and a below-minimum net do
-    not send. The flag stays off either way.
+
+async def _drain_customer_nets() -> dict[str, Any]:
+    """Send each ready HIVE/BTC and DASH/BTC net once.
+
+    The live flag is already false. ``no_trade`` sends nothing. A pair under
+    its minimum is skipped. The flag stays off either way.
     """
     if config_no_trade():
         return {
@@ -568,53 +640,25 @@ async def _drain_hive_btc_net() -> dict[str, Any]:
         }
     try:
         exchange_adapter = get_exchange_adapter()
-        position = await get_net_position(
-            exchange_adapter=exchange_adapter,
-            base_asset="HIVE",
-            quote_asset="BTC",
-        )
     except Exception as exc:
-        logger.warning(
-            f"{ICON} Exchange hold released but the HIVE/BTC net could not be read: {exc}",
-            extra={"notification": True, "exchange_hold": False},
-        )
         return {
             "traded": False,
-            "trade_reason": _open_without_order(f"Could not read the HIVE/BTC net: {exc}"),
+            "trade_reason": _open_without_order(f"Could not read the exchange: {exc}"),
         }
-    if (
-        not position.can_execute
-        or position.net_direction is None
-        or position.abs_net_qty <= Decimal(0)
-    ):
-        reason = position.reason or "Net is below the exchange minimum."
-        return {"traded": False, "trade_reason": _open_without_order(reason)}
-    try:
-        result = await execute_manual_net_trade(
-            base_asset="HIVE",
-            quote_asset="BTC",
-            exchange=exchange_adapter.exchange_name,
-            confirm_qty=position.abs_net_qty,
-        )
-    except ManualNetRefusal as exc:
-        return {"traded": False, "trade_reason": _open_without_order(exc.detail)}
-    except Exception as exc:
-        logger.exception(
-            f"{ICON} Exchange hold released but the HIVE/BTC net was not sent: {exc}",
-            extra={"notification": True, "exchange_hold": False},
-        )
-        return {
-            "traded": False,
-            "trade_reason": _open_without_order("Net order was not sent."),
-        }
-    reason = result.reason or "HIVE/BTC net sent."
-    if result.error == "accounting_error":
-        reason = f"{reason} The fill was sent, but the ledger entry failed."
-    return {"traded": True, "trade_reason": reason}
+    traded = False
+    reasons: list[str] = []
+    for base_asset in ("HIVE", "DASH"):
+        sent, reason = await _drain_one_net(base_asset, exchange_adapter)
+        traded = traded or sent
+        reasons.append(reason)
+    text = " ".join(reasons)
+    if not traded:
+        text = _open_without_order(text)
+    return {"traded": traded, "trade_reason": text}
 
 
 async def set_exchange_hold(hold: bool) -> dict[str, Any]:
-    """Write the live flag. Releasing a hold tries one HIVE/BTC net.
+    """Write the live flag. Releasing a hold tries the HIVE/BTC and DASH/BTC nets.
 
     The config file is not changed. Posting false when trading is already
     open does not send another order. Turning the hold on does not trade.
@@ -635,10 +679,15 @@ async def set_exchange_hold(hold: bool) -> dict[str, Any]:
     if not current:
         status["trade_reason"] = "Trading was already open. No net order was sent."
         return status
-    trade = await _drain_hive_btc_net()
+    trade = await _drain_customer_nets()
     status["traded"] = trade["traded"]
     status["trade_reason"] = trade["trade_reason"]
-    status["net"] = await _hive_btc_net_preview()
+    nets = await _customer_net_previews()
+    status["nets"] = nets
+    status["net"] = next(
+        (item for item in nets if item["base_asset"] == "HIVE"),
+        nets[0] if nets else None,
+    )
     logger.warning(
         f"Exchange hold released. {trade['trade_reason']}",
         extra={

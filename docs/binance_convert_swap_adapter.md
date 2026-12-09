@@ -162,7 +162,9 @@ Both adapters build a `QuoteResponse` (trade_quote) reflecting the actual execut
 
 The Convert API is mainnet-only. When Binance `exchange_mode` is `testnet`, `get_exchange_adapter` still returns `BinanceSwapAdapter`. The current testnet book does not list `HIVEBTC`. It lists `HIVEUSDT` and `BTCUSDT`. A HIVE/BTC order is those two spot legs, and the result is still one HIVE/BTC fill with `exchange="binance_convert"`. Pending rows, the net check, and the ledger sub match production. A direct spot symbol, when one is listed, is still a single order.
 
-Testnet does not call `send_quote_request`, `accept_quote`, or any other Convert endpoint, and it does not use mainnet keys. Minimums come from the USDT book, raised so the HIVE leg can meet the USDT notional, then `min_base_qty` on the active Binance network is applied. That map defaults to HIVE 50 and DASH 0.5. A higher spot minimum is kept. The HIVE/BTC price is the HIVEUSDT price divided by the BTCUSDT price. HIVE quantities are whole numbers.
+Testnet does not call `send_quote_request`, `accept_quote`, or any other Convert endpoint, and it does not use mainnet keys. Minimums come from the USDT book. The notional is raised to the lot step, then `min_base_qty` on the active Binance network is applied. That map defaults to HIVE 50 and DASH 0.5. A higher spot minimum is kept. The HIVE/BTC price is the HIVEUSDT price divided by the BTCUSDT price. HIVE quantities are whole numbers.
+
+DASH/BTC uses the same testnet cross. The testnet book does not list DASHBTC. A Dash order is DASHUSDT and then BTCUSDT, and the Dash quantity is rounded down to 0.001. The USDT notional is raised to that 0.001 step, then to the 0.5 DASH floor when the floor is higher. A DASH/BTC fill sets `dash_usd` from the execution price so sats per Dash match the fill.
 
 A direct spot fill keeps its fee. The USDT cross reports a zero fee, like Convert, and stores both leg responses on the order. `scripts/test_binance_swap.py` still constructs the adapter with `testnet=False` and trades on mainnet.
 

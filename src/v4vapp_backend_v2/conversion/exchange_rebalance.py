@@ -10,10 +10,8 @@ This module provides functionality to:
 The rebalancing is decoupled from the main conversion flow - it runs as a
 background task that doesn't affect customer transactions.
 
-HIVE/BTC customer orders net buy against sell before an order is sent.
-DASH/BTC still trades each side on its own. Magi is comparison-only and does
-not receive these orders. Both need a fresh check before they are used for
-live rebalancing.
+HIVE/BTC and DASH/BTC customer orders net buy against sell before an order
+is sent. Magi is comparison-only and does not receive these orders.
 """
 
 import asyncio
@@ -45,19 +43,30 @@ ICON = "⚖️"
 
 # Shown in the admin UI and returned by the manual net-trade endpoint.
 UNNETTED_PAIR_NOTE = (
-    "DASH/BTC still trades each side on its own when automatic trading is open. "
-    "Magi is comparison-only and does not receive rebalance orders. "
-    "Both need a fresh check before they are used for live rebalancing."
+    "This pair is not on the Binance net. "
+    "Magi is comparison-only and does not receive rebalance orders."
 )
+
+# Customer pairs that offset buy against sell before one Binance order.
+NETTED_BTC_BASES = frozenset({"HIVE", "DASH"})
 
 LOCK_COLLECTION = "rebalance_trade_locks"
 LOCK_TTL = timedelta(seconds=90)
 _lock_index_ready = False
 
 
+def customer_net_pair(base_asset: str, quote_asset: str) -> bool:
+    """True when this Binance pair nets buy against sell.
+
+    HIVE/BTC and DASH/BTC share that path. Other pairs, including Magi,
+    stay on a single side.
+    """
+    return quote_asset.upper() == "BTC" and base_asset.upper() in NETTED_BTC_BASES
+
+
 def customer_hive_btc(base_asset: str, quote_asset: str) -> bool:
-    """The only pair whose live path nets buy against sell."""
-    return base_asset.upper() == "HIVE" and quote_asset.upper() == "BTC"
+    """Historical name for :func:`customer_net_pair`."""
+    return customer_net_pair(base_asset, quote_asset)
 
 
 class RebalanceDirection(StrEnum):
@@ -591,7 +600,7 @@ async def add_pending_rebalance(
 
     When ``hold`` is True the amount is saved and no order is sent.
     When ``net`` is True the saved buy and sell rows are offset and only the
-    difference is traded. DASH stays on the single-side path (``net`` false).
+    difference is traded. HIVE/BTC and DASH/BTC on Binance pass ``net`` true.
 
     Args:
         exchange_adapter: Exchange adapter implementing ExchangeProtocol
@@ -1659,18 +1668,19 @@ async def execute_dev_hive_trade(
     *,
     replace_in_flight: bool = False,
 ) -> RebalanceResult:
-    """Send one HIVE amount in development, in the chosen direction.
+    """Send one base amount in development, in the chosen direction.
 
     The size is not checked against the net or the exchange minimum. The
     traded pending side is reduced by the fill, and the other side stays.
     The caller must already know ``development.enabled`` is true.
+    The function name is historical. HIVE and DASH both use it.
     ``replace_in_flight`` lets a confirmed operator resend replace a marker
     left by an order that may already have reached Binance.
     """
     if quantity <= Decimal(0):
         return RebalanceResult(
             executed=False,
-            reason="Hive amount must be greater than zero.",
+            reason=f"{base_asset.upper()} amount must be greater than zero.",
             pending_qty=Decimal(0),
             pending_notional=Decimal(0),
         )
