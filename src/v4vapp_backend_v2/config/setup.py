@@ -272,6 +272,7 @@ class DashConnectionConfig(BaseConfig):
     payouts_enabled: bool = False
     lightning_payments_enabled: bool = False
     routing_fee_sats: Decimal = Decimal(300)
+    binance_destination: str = Field("", description="Binance destination address for rebalancing")
 
     @property
     def rpc_configured(self) -> bool:
