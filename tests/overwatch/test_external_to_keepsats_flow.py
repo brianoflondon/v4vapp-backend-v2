@@ -167,7 +167,7 @@ class TestExternalToKeepsatsOverwatch:
 
     @pytest.mark.asyncio
     async def test_full_flow_with_hive_notification(self):
-        """Complete flow with HIVE notification (normal amount)."""
+        """A HIVE receipt after the deposit does not complete external_to_hive."""
         ow = self._register_all()
 
         # Trigger
@@ -195,7 +195,7 @@ class TestExternalToKeepsatsOverwatch:
         assert "external_to_keepsats" in completed_names
         assert "external_to_keepsats_loopback" in completed_names
 
-        # HIVE notification — absorbed by active external_to_hive
+        # HIVE receipt — absorbed, but it is not a sats-to-Hive conversion.
         await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3145_02a914_1"))
         await ow._dispatch(
             _ledger_event(
@@ -205,10 +205,11 @@ class TestExternalToKeepsatsOverwatch:
             )
         )
 
-        # All matching flows completed
         completed_names = {f.flow_definition.name for f in ow.completed_flows}
         assert "external_to_keepsats" in completed_names
-        assert "external_to_hive" in completed_names
+        assert "external_to_hive" not in completed_names
+        hive_flow = next(f for f in ow.active_flows if f.flow_definition.name == "external_to_hive")
+        assert hive_flow.superset_grace_expires is not None
 
     @pytest.mark.asyncio
     async def test_full_flow_without_hive_notification(self):
@@ -266,8 +267,12 @@ class TestExternalToKeepsatsOverwatch:
 
     @pytest.mark.asyncio
     async def test_transfer_absorbed_not_creating_false_candidates(self):
-        """The HIVE notification transfer should be absorbed by the active
-        external_to_keepsats flow — NOT trigger hive_to_keepsats candidates."""
+        """A receipt notice is absorbed by the completed keepsats flow.
+
+        It must not fill the external_to_hive payout or open a
+        hive_to_keepsats candidate. The fixture timestamps are months old,
+        so the late-event window is reopened here.
+        """
         ow = self._register_all()
 
         # Start and partially advance
@@ -285,14 +290,29 @@ class TestExternalToKeepsatsOverwatch:
             )
         )
 
-        # Flow completed. Transfer arrives — absorbed by active external_to_hive.
         completed_names = {f.flow_definition.name for f in ow.completed_flows}
         assert "external_to_keepsats" in completed_names
+        now = datetime.now(tz=timezone.utc)
+        for flow in ow.completed_flows:
+            flow.completed_at = now
 
         transfer_event = _op_event("transfer", group_id="gid_hive", short_id="3145_02a914_1")
+        fields = transfer_event.model_dump()
+        fields["op"] = type(
+            "OpStub",
+            (),
+            {
+                "memo": "You received 11,150 sats from Lightning | #SATS",
+                "d_memo": "",
+                "change_memo": "",
+            },
+        )()
+        transfer_event = FlowEvent.model_construct(**fields)
         result = await ow._dispatch(transfer_event)
-        # Transfer absorbed by active external_to_hive
         assert result is not None
+
+        hive_flow = next(f for f in ow.active_flows if f.flow_definition.name == "external_to_hive")
+        assert "hive_notification_transfer_op" not in hive_flow.matched_stage_names
 
         # No hive_to_keepsats candidates created
         flow_names = {f.flow_definition.name for f in ow.flow_instances}

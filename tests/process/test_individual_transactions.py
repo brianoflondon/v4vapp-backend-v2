@@ -218,7 +218,7 @@ async def test_hive_to_lnd_and_lnd_to_hive():
 
     Process Overwatch Output should be:
         🌟 ✅ External To Keepsats for v4vapp.qrc 16.161 HIVE / 1,234 sats (76) 41byEvHuDl completed 4/4 required stages complete  [flow] 🔔
-        🌟 ✅ External To Hive for v4vapp.qrc 16.161 HIVE / 1,234 sats (76) 41byEvHuDl completed 6/6 required stages complete  [flow] 🔔
+        🌟 ✅ External To Hive for v4vapp.qrc 16.161 HIVE / 1,234 sats (76) 41byEvHuDl completed 7/7 required stages complete  [flow] 🔔
     """
     # await test_just_clear()
     net_msats_before, balance_before = await keepsats_balance_printout(cust_id="v4vapp.qrc")

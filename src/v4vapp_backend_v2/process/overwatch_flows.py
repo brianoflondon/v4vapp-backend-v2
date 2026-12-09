@@ -6,8 +6,13 @@ for a particular transaction type. These are used by FlowInstance to determine
 whether a transaction flow completed successfully.
 """
 
+from decimal import Decimal, InvalidOperation
+
 from v4vapp_backend_v2.accounting.ledger_type_class import LedgerType
 from v4vapp_backend_v2.process.process_overwatch import FlowDefinition, FlowEvent, FlowStage
+
+# Keepsats deposits notify the customer with this exact Hive dust amount.
+_KEEPSATS_RECEIPT_HIVE = Decimal("0.001")
 
 
 def check_balance_request(event: FlowEvent) -> bool:
@@ -23,6 +28,127 @@ def check_magisats_invoice(event: FlowEvent) -> bool:
 def check_not_magisats_invoice(event: FlowEvent) -> bool:
     """Return True for Lightning invoices WITHOUT the #MAGISATS tag (standard flows)."""
     return not bool(getattr(event.op, "is_magisats", False))
+
+
+def _event_memo_text(event: FlowEvent) -> str:
+    """Memo and ledger description text used to tell a receipt from a payout."""
+    parts: list[str] = []
+    op = event.op
+    if op is not None:
+        for attr in ("memo", "d_memo", "change_memo"):
+            value = getattr(op, attr, "") or ""
+            if value:
+                parts.append(str(value))
+    ledger = event.ledger_entry
+    if ledger is not None:
+        for attr in ("description", "user_memo"):
+            value = getattr(ledger, attr, "") or ""
+            if value:
+                parts.append(str(value))
+    return " ".join(parts).lower()
+
+
+def _is_keepsats_receipt_notice(event: FlowEvent) -> bool:
+    """True for the 0.001 HIVE 'You received N sats from Lightning' receipt.
+
+    That transfer is how a sats-to-keepsats deposit tells the customer the
+    sats arrived. It is not a conversion of those sats into HIVE.
+    """
+    text = _event_memo_text(event)
+    return "you received" in text and "sats from lightning" in text
+
+
+def _is_conversion_sentence(text: str) -> bool:
+    """True for 'Converted N sats to X HIVE' written by keepsats_to_hive."""
+    return "converted" in text and "sats to" in text
+
+
+def _symbol_name(unit: object) -> str:
+    name = getattr(unit, "name", None) or getattr(unit, "symbol", None) or unit
+    return str(name or "").upper()
+
+
+def _decimal_amount(value: object) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _server_reply_amount(event: FlowEvent) -> Decimal | None:
+    """Hive or HBD amount on a transfer op or its withdrawal ledger."""
+    op = event.op
+    if op is not None:
+        amount = getattr(op, "amount", None)
+        qty = _decimal_amount(getattr(amount, "amount_decimal", None))
+        if qty is not None and _symbol_name(amount) in {"HIVE", "HBD"}:
+            return qty
+    ledger = event.ledger_entry
+    if ledger is None:
+        return None
+    for unit_attr, qty_attr in (("debit_unit", "debit_amount"), ("credit_unit", "credit_amount")):
+        qty = _decimal_amount(getattr(ledger, qty_attr, None))
+        if qty is not None and _symbol_name(getattr(ledger, unit_attr, None)) in {"HIVE", "HBD"}:
+            return qty
+    return None
+
+
+def _is_clean_conversion_payout(event: FlowEvent) -> bool:
+    """A #clean conversion keeps the customer memo and skips 'Converted'.
+
+    It is still a server reply, marked with ``§``, for more than the
+    0.001 HIVE receipt.
+    """
+    text = _event_memo_text(event)
+    amount = _server_reply_amount(event)
+    return (
+        amount is not None
+        and amount > _KEEPSATS_RECEIPT_HIVE
+        and "§" in text
+        and not _is_keepsats_receipt_notice(event)
+        and not _is_conversion_sentence(text)
+    )
+
+
+def check_keepsats_receipt_notice(event: FlowEvent) -> bool:
+    """Optional stage: the keepsats receipt, or a bare event with no memo.
+
+    Bare events still match so structural tests can attach a transfer
+    without building a Hive op. A conversion payout memo does not match.
+    A #clean deposit sends the customer's own memo on the 0.001 HIVE receipt.
+    """
+    text = _event_memo_text(event)
+    if not text.strip():
+        return True
+    if _is_keepsats_receipt_notice(event):
+        return True
+    amount = _server_reply_amount(event)
+    return (
+        amount is not None
+        and amount <= _KEEPSATS_RECEIPT_HIVE
+        and "§" in text
+        and not _is_conversion_sentence(text)
+    )
+
+
+def check_hive_conversion_payout(event: FlowEvent) -> bool:
+    """Required sats-to-Hive payout.
+
+    Matches the 'Converted N sats to X HIVE' sentence, or a #clean server
+    reply larger than the 0.001 HIVE receipt. An empty memo, the keepsats
+    receipt, and any other transfer do not match. The receipt wins when a
+    customer memo also contains the conversion words.
+    """
+    if _is_keepsats_receipt_notice(event):
+        return False
+    text = _event_memo_text(event)
+    if _is_conversion_sentence(text):
+        return True
+    if not text.strip():
+        return False
+    return _is_clean_conversion_payout(event)
 
 
 def check_vsc_call(event: FlowEvent) -> bool:
@@ -593,13 +719,16 @@ EXTERNAL_TO_KEEPSATS_FLOW = FlowDefinition(
             ledger_type=LedgerType.RECEIVE_LIGHTNING,
             group="keepsats_notification",
         ),
-        # --- HIVE notification stages (reply group, optional) ---
+        # --- HIVE receipt stages (reply group, optional) ---
+        # The 0.001 HIVE "You received N sats" notice. A conversion payout
+        # uses a different memo and does not match these stages.
         FlowStage(
             name="hive_notification_transfer_op",
             event_type="op",
             op_type="transfer",
             group="hive_notification",
             required=False,
+            event_filter=check_keepsats_receipt_notice,
         ),
         FlowStage(
             name="customer_hive_out",
@@ -607,6 +736,7 @@ EXTERNAL_TO_KEEPSATS_FLOW = FlowDefinition(
             ledger_type=LedgerType.CUSTOMER_HIVE_OUT,
             group="hive_notification",
             required=False,
+            event_filter=check_keepsats_receipt_notice,
         ),
         # --- Small-amount notification (optional, replaces HIVE transfer) ---
         FlowStage(
@@ -624,15 +754,17 @@ EXTERNAL_TO_KEEPSATS_FLOW = FlowDefinition(
 # External-to-Hive Lightning flow
 # ---------------------------------------------------------------------------
 # Flow: An external Lightning invoice is paid to the server, the sats are
-# stored in the recipient's keepsats balance, and then immediately converted
-# to HIVE and sent back to the customer.  This is a superset of
-# external_to_keepsats — it includes all the same stages but the HIVE
-# notification transfer and CUSTOMER_HIVE_OUT are required (not optional).
+# stored in the recipient's keepsats balance, and then converted to HIVE
+# and sent to the customer.  This is a superset of external_to_keepsats.
 #
-# When the invoice arrives, both external_to_keepsats and external_to_hive
-# candidates are created.  external_to_keepsats completes at 4/4, and the
-# superset grace period keeps external_to_hive alive until the HIVE transfer
-# and CUSTOMER_HIVE_OUT arrive to complete it at 6/6.
+# The 0.001 HIVE "You received N sats from Lightning" receipt is part of a
+# keepsats deposit. It must not complete this flow. The distinguisher is
+# CONV_KEEPSATS_TO_HIVE, which only conversion_keepsats_to_hive writes,
+# plus the conversion payout transfer (memo "Converted N sats to X HIVE").
+#
+# When the invoice arrives, both candidates are created.
+# external_to_keepsats completes at 4/4. The superset grace period keeps
+# external_to_hive alive until the conversion ledger and payout arrive.
 #
 # Primary events (same short_id as trigger — invoice hash):
 #   1. invoice op (trigger)
@@ -642,14 +774,15 @@ EXTERNAL_TO_KEEPSATS_FLOW = FlowDefinition(
 #   3. custom_json op — Keepsats balance notification on Hive
 #   4. recv_l ledger — RECEIVE_LIGHTNING (sats credited to customer)
 #
-# HIVE payout (reply group — different short_id, REQUIRED):
-#   5. transfer op — HIVE transfer to the customer
-#   6. cust_h_out ledger — CUSTOMER_HIVE_OUT
+# Conversion (same short_id as the invoice, REQUIRED):
+#   5. conv_k_h ledger — CONV_KEEPSATS_TO_HIVE
 #
-# Small-amount notification (reply group — different short_id, OPTIONAL):
-#   7. custom_json op — Notification custom_json (replaces HIVE transfer
-#      for very small amounts — but in this flow the HIVE transfer IS
-#      expected, so this remains optional)
+# HIVE payout (reply group — different short_id, REQUIRED):
+#   6. transfer op — converted HIVE sent to the customer
+#   7. cust_h_out ledger — CUSTOMER_HIVE_OUT for that payout
+#
+# Small-amount notification remains optional. A keepsats deposit uses it
+# instead of the 0.001 HIVE receipt when the amount is under the threshold.
 # ---------------------------------------------------------------------------
 
 EXTERNAL_TO_HIVE_FLOW = FlowDefinition(
@@ -684,18 +817,27 @@ EXTERNAL_TO_HIVE_FLOW = FlowDefinition(
             ledger_type=LedgerType.RECEIVE_LIGHTNING,
             group="keepsats_notification",
         ),
+        # --- Conversion (required; absent from a keepsats deposit) ---
+        FlowStage(
+            name="conv_keepsats_to_hive",
+            event_type="ledger",
+            ledger_type=LedgerType.CONV_KEEPSATS_TO_HIVE,
+            group="conversion",
+        ),
         # --- HIVE payout stages (reply group, REQUIRED) ---
         FlowStage(
             name="hive_notification_transfer_op",
             event_type="op",
             op_type="transfer",
             group="hive_notification",
+            event_filter=check_hive_conversion_payout,
         ),
         FlowStage(
             name="customer_hive_out",
             event_type="ledger",
             ledger_type=LedgerType.CUSTOMER_HIVE_OUT,
             group="hive_notification",
+            event_filter=check_hive_conversion_payout,
         ),
         # --- Small-amount notification (optional) ---
         FlowStage(
@@ -794,6 +936,7 @@ EXTERNAL_TO_KEEPSATS_LOOPBACK_FLOW = FlowDefinition(
             op_type="transfer",
             group="hive_notification",
             required=False,
+            event_filter=check_keepsats_receipt_notice,
         ),
         FlowStage(
             name="customer_hive_out",
@@ -801,6 +944,7 @@ EXTERNAL_TO_KEEPSATS_LOOPBACK_FLOW = FlowDefinition(
             ledger_type=LedgerType.CUSTOMER_HIVE_OUT,
             group="hive_notification",
             required=False,
+            event_filter=check_keepsats_receipt_notice,
         ),
         FlowStage(
             name="small_notification_custom_json_op",
@@ -817,15 +961,15 @@ EXTERNAL_TO_KEEPSATS_LOOPBACK_FLOW = FlowDefinition(
 # External-to-Hive Lightning flow (loopback / self-payment)
 # ---------------------------------------------------------------------------
 # Flow: Same as external_to_hive but without the Lightning ledger entries
-# (deposit_l and recv_l).  This is the loopback/self-payment variant where
-# the keepsats deposit is immediately followed by HIVE conversion and
-# payout.  The HIVE notification transfer and CUSTOMER_HIVE_OUT are
-# required (not optional).
+# (deposit_l and recv_l).  Loopback/self-payment variant. The keepsats
+# receipt notice does not complete it. CONV_KEEPSATS_TO_HIVE and the
+# conversion payout do.
 #
 #   1. invoice op (trigger)
 #   2. custom_json op — Keepsats balance notification
-#   3. transfer op — HIVE notification transfer to customer (required)
-#   4. cust_h_out ledger — CUSTOMER_HIVE_OUT (required)
+#   3. conv_k_h ledger — CONV_KEEPSATS_TO_HIVE (required)
+#   4. transfer op — converted HIVE sent to the customer (required)
+#   5. cust_h_out ledger — CUSTOMER_HIVE_OUT (required)
 # ---------------------------------------------------------------------------
 
 EXTERNAL_TO_HIVE_LOOPBACK_FLOW = FlowDefinition(
@@ -847,16 +991,24 @@ EXTERNAL_TO_HIVE_LOOPBACK_FLOW = FlowDefinition(
             group="keepsats_notification",
         ),
         FlowStage(
+            name="conv_keepsats_to_hive",
+            event_type="ledger",
+            ledger_type=LedgerType.CONV_KEEPSATS_TO_HIVE,
+            group="conversion",
+        ),
+        FlowStage(
             name="hive_notification_transfer_op",
             event_type="op",
             op_type="transfer",
             group="hive_notification",
+            event_filter=check_hive_conversion_payout,
         ),
         FlowStage(
             name="customer_hive_out",
             event_type="ledger",
             ledger_type=LedgerType.CUSTOMER_HIVE_OUT,
             group="hive_notification",
+            event_filter=check_hive_conversion_payout,
         ),
         FlowStage(
             name="small_notification_custom_json_op",

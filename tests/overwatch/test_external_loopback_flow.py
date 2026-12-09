@@ -65,6 +65,32 @@ def _ledger_event(
     )
 
 
+_PAYOUT_MEMO = (
+    "Converted 11,150 sats to 189.752 HIVE with fee: 59 sats for al-hamad | #lightningaddress"
+)
+
+
+def _with_payout_text(event: FlowEvent, *, ledger: bool) -> FlowEvent:
+    """Stamp the conversion sentence the hive payout filter requires."""
+    text = _PAYOUT_MEMO
+    if ledger:
+        text = f"Withdrawal: 189.752 HIVE from v4vapp to al-hamad {text}"
+    fields = event.model_dump()
+    if ledger:
+        fields["ledger_entry"] = type(
+            "LedgerStub",
+            (),
+            {"description": text, "user_memo": "", "log_str": text},
+        )()
+    else:
+        fields["op"] = type(
+            "OpStub",
+            (),
+            {"memo": text, "d_memo": "", "change_memo": ""},
+        )()
+    return FlowEvent.model_construct(**fields)
+
+
 def _fake_op(
     op_type: str = "invoice",
     group_id: str = "gid_invoice_loopback",
@@ -148,11 +174,11 @@ class TestExternalToHiveLoopbackDefinition:
         assert EXTERNAL_TO_HIVE_LOOPBACK_FLOW.name == "external_to_hive_loopback"
         assert EXTERNAL_TO_HIVE_LOOPBACK_FLOW.trigger_op_type == "invoice"
 
-    def test_has_4_required_stages(self):
-        assert len(EXTERNAL_TO_HIVE_LOOPBACK_FLOW.required_stages) == 4
+    def test_has_5_required_stages(self):
+        assert len(EXTERNAL_TO_HIVE_LOOPBACK_FLOW.required_stages) == 5
 
-    def test_has_5_total_stages(self):
-        assert len(EXTERNAL_TO_HIVE_LOOPBACK_FLOW.stages) == 5
+    def test_has_6_total_stages(self):
+        assert len(EXTERNAL_TO_HIVE_LOOPBACK_FLOW.stages) == 6
 
     def test_no_lightning_ledger_stages(self):
         names = EXTERNAL_TO_HIVE_LOOPBACK_FLOW.stage_names
@@ -163,12 +189,14 @@ class TestExternalToHiveLoopbackDefinition:
         names = EXTERNAL_TO_HIVE_LOOPBACK_FLOW.stage_names
         assert "trigger_invoice" in names
         assert "keepsats_notification_op" in names
+        assert "conv_keepsats_to_hive" in names
         assert "hive_notification_transfer_op" in names
         assert "customer_hive_out" in names
         assert "small_notification_custom_json_op" in names
 
     def test_required_hive_payout_stages(self):
         required_names = {s.name for s in EXTERNAL_TO_HIVE_LOOPBACK_FLOW.required_stages}
+        assert "conv_keepsats_to_hive" in required_names
         assert "hive_notification_transfer_op" in required_names
         assert "customer_hive_out" in required_names
 
@@ -256,13 +284,28 @@ class TestExternalToKeepsatsLoopbackOverwatch:
             _op_event("custom_json", group_id="gid_notif", short_id="3800_61dc3b_1")
         )
 
-        # HIVE payout
-        await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"))
+        # Conversion ledger, then the HIVE payout
         await ow._dispatch(
             _ledger_event(
-                LedgerType.CUSTOMER_HIVE_OUT,
-                group_id="gid_hive",
-                short_id="3802_abc123_1",
+                LedgerType.CONV_KEEPSATS_TO_HIVE,
+                group_id="gid_conv",
+                short_id="B9XaNJm/x4",
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"),
+                ledger=False,
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _ledger_event(
+                    LedgerType.CUSTOMER_HIVE_OUT,
+                    group_id="gid_hive",
+                    short_id="3802_abc123_1",
+                ),
+                ledger=True,
             )
         )
 
@@ -354,12 +397,27 @@ class TestLoopbackWithNormalFlow:
                 short_id="3800_61dc3b_1",
             )
         )
-        await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"))
         await ow._dispatch(
             _ledger_event(
-                LedgerType.CUSTOMER_HIVE_OUT,
-                group_id="gid_hive",
-                short_id="3802_abc123_1",
+                LedgerType.CONV_KEEPSATS_TO_HIVE,
+                group_id="gid_conv",
+                short_id="B9XaNJm/x4",
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"),
+                ledger=False,
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _ledger_event(
+                    LedgerType.CUSTOMER_HIVE_OUT,
+                    group_id="gid_hive",
+                    short_id="3802_abc123_1",
+                ),
+                ledger=True,
             )
         )
 
@@ -385,13 +443,28 @@ class TestLoopbackWithNormalFlow:
         completed_names = {f.flow_definition.name for f in ow.completed_flows}
         assert "external_to_keepsats_loopback" in completed_names
 
-        # HIVE payout
-        await ow._dispatch(_op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"))
+        # Conversion ledger, then the HIVE payout
         await ow._dispatch(
             _ledger_event(
-                LedgerType.CUSTOMER_HIVE_OUT,
-                group_id="gid_hive",
-                short_id="3802_abc123_1",
+                LedgerType.CONV_KEEPSATS_TO_HIVE,
+                group_id="gid_conv",
+                short_id="B9XaNJm/x4",
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _op_event("transfer", group_id="gid_hive", short_id="3802_abc123_1"),
+                ledger=False,
+            )
+        )
+        await ow._dispatch(
+            _with_payout_text(
+                _ledger_event(
+                    LedgerType.CUSTOMER_HIVE_OUT,
+                    group_id="gid_hive",
+                    short_id="3802_abc123_1",
+                ),
+                ledger=True,
             )
         )
 

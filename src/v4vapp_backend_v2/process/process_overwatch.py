@@ -1119,18 +1119,15 @@ class Overwatch:
             if result is not None:
                 if first_result is None:
                     first_result = result
-                # Clear superset grace only when the event is a
-                # *distinguishing* one — i.e. it matches a stage the
-                # candidate has but the simpler (winner) sibling does not.
-                # Events that match *required* stages shared with the winner
-                # (e.g. a notification custom_json common to both flows) are
-                # NOT enough evidence that this candidate is the real flow.
-                # Matching an optional-only stage in the winner IS
-                # distinguishing because the winner completed without it.
+                # Clear superset grace only when the event matches no
+                # stage on the simpler sibling, including optional ones.
+                # The 0.001 HIVE "You received N sats" receipt is optional
+                # on external_to_keepsats. It is not evidence that
+                # external_to_hive is the real flow.
                 if flow.superset_grace_expires is not None:
                     winner_def = self._flow_definitions.get(flow.superset_winner_name or "")
                     shared_event = winner_def is not None and any(
-                        s.matches(event) for s in winner_def.required_stages
+                        s.matches(event) for s in winner_def.stages
                     )
                     if not shared_event:
                         flow.superset_grace_expires = None
@@ -1481,7 +1478,14 @@ class Overwatch:
                 reason = "has unique events" if has_unique_events else "is a superset flow"
                 # Start the superset grace period so the candidate gets
                 # cancelled automatically if no distinguishing events arrive.
-                if winner_is_proper_subset and candidate.superset_grace_expires is None:
+                # A required event the winner cannot explain already
+                # distinguishes this candidate, so the grace timer must not
+                # cancel it while the rest of the payout is still in flight.
+                if (
+                    winner_is_proper_subset
+                    and not has_unique_events
+                    and candidate.superset_grace_expires is None
+                ):
                     candidate.superset_grace_expires = (
                         datetime.now(tz=UTC) + self.superset_grace_period
                     )
