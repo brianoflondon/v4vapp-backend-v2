@@ -203,7 +203,7 @@
                 <div id="exchange-hold-banner" class="alert alert-warning no-auto-dismiss d-none" role="alert">
                     <strong>Exchange trading is held.</strong>
                     Rebalance orders accumulate and are not sent.
-                    Release the hold under Sanity Checks to send the HIVE/BTC net.
+                    Release the hold under Sanity Checks to send the HIVE/BTC and DASH/BTC nets.
                 </div>
 
                 <!-- Flash messages -->
@@ -380,11 +380,11 @@
                 </div>
                 <div class="modal-body">
                     <p id="exchange-hold-modal-body">
-                        This turns trading back on and sends the HIVE/BTC net to Binance now.
+                        This turns trading back on and sends the HIVE/BTC and DASH/BTC nets to Binance now.
                         The switch does not change the config file.
                         A later restart follows hold_trades in that file and does not send an order by itself.
                     </p>
-                    <p class="mb-0">DASH is not sent by this switch. Turning the hold back on does not trade.</p>
+                    <p class="mb-0">Turning the hold back on does not trade.</p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -643,7 +643,7 @@
         refreshProcessingPause();
         setInterval(refreshProcessingPause, 5000);
 
-        // Exchange hold. Checked means trading is open. Releasing the hold sends the HIVE/BTC net.
+        // Exchange hold. Checked means trading is open. Releasing the hold sends the HIVE/BTC and DASH/BTC nets.
         var exchangeHoldBusy = false;
         var exchangeHoldSnapshot = null;
 
@@ -671,8 +671,8 @@
             toggle.checked = !held;
             label.textContent = held ? 'Exchange held' : 'Exchange trading';
             var note = held
-                ? 'Rebalance trades accumulate and are not sent. Release the hold to send the HIVE/BTC net now.'
-                : 'Customer HIVE/BTC orders trade the net.';
+                ? 'Rebalance trades accumulate and are not sent. Release the hold to send the HIVE/BTC and DASH/BTC nets now.'
+                : 'Customer HIVE/BTC and DASH/BTC orders trade the net.';
             if (data.no_trade) {
                 note += ' no_trade is on, so releasing the hold does not send an order.';
             }
@@ -691,15 +691,29 @@
             if (data && data.no_trade) {
                 return 'Trading is disabled (no_trade). Releasing the hold does not send an order.';
             }
-            var net = data && data.net;
-            if (!net || (net.reason && String(net.reason).indexOf('Could not read') === 0)) {
-                return 'The HIVE/BTC net could not be read, so no order is sent until it can.';
+            var nets = (data && data.nets) || ((data && data.net) ? [data.net] : []);
+            if (!nets.length) {
+                return 'The nets could not be read, so no order is sent until they can.';
             }
-            if (net.can_execute && net.direction && net.qty) {
-                return 'This sends a ' + net.direction + ' of ' + net.qty + ' HIVE to Binance now.';
+            var ready = [];
+            var waiting = [];
+            nets.forEach(function (net) {
+                var asset = net.base_asset || 'HIVE';
+                if (net.reason && String(net.reason).indexOf('Could not read') === 0) {
+                    waiting.push(net.reason);
+                    return;
+                }
+                if (net.can_execute && net.direction && net.qty) {
+                    ready.push('a ' + net.direction + ' of ' + net.qty + ' ' + asset);
+                    return;
+                }
+                waiting.push((net.reason || 'The net is below the minimum.') + ' (' + asset + '/BTC)');
+            });
+            if (ready.length) {
+                return 'This sends ' + ready.join(' and ') + ' to Binance now.';
             }
-            var reason = (net && net.reason) ? net.reason : 'The net is below the minimum.';
-            return reason + ' No order is sent. Trading stays open, and the next customer HIVE/BTC order can try the net.';
+            return waiting.join(' ')
+                + ' No order is sent. Trading stays open, and the next customer order can try the net.';
         }
 
         function fillExchangeHoldModal(data) {
@@ -745,7 +759,7 @@
                     if (hold) {
                         showAlert('Exchange hold is on. Rebalance trades will accumulate.');
                     } else if (data.traded) {
-                        showAlert('Exchange hold released. The HIVE/BTC net was sent.');
+                        showAlert('Exchange hold released. A net order was sent.');
                     } else {
                         showAlert('Exchange hold released. No net order was sent.', 'warning');
                     }

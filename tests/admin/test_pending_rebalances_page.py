@@ -68,8 +68,9 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     trades = html.index('id="rebalance-results-list"')
     assert pending < trades
     assert "Buy and sell sums stay listed per side" in html
-    assert "even while automatic trading is held" in html
-    assert "DASH/BTC still trades each side" in html
+    assert "including while automatic trading is held" in html
+    assert "HIVE/BTC and DASH/BTC trade" in html
+    assert "DASH/BTC still trades each side" not in html
     assert "Magi is comparison-only" in html
     assert "Releasing the exchange hold in the sidebar" in html
     assert "/admin/api/dashboard/pending-rebalances" in html
@@ -83,7 +84,10 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "payload.accounting_error === 'accounting_error'" in html
     assert "data-chunk-side" in html
     assert "chunkTradeButton(pair, net, 'buy', 'Buy'" in html
-    assert "Development: Sell or Buy any Hive amount" in html
+    assert "Development: Sell or Buy any " in html
+    assert "assetLabel" in html
+    assert "Enter a Hive amount" not in html
+    assert "this Hive amount" not in html
     assert "data.development" in html
     assert "window.confirm" in html
     assert "payload.confirm_resend" in html

@@ -610,12 +610,16 @@ def _format_order_age(when: datetime | None, *, now: datetime | None = None) -> 
     return f"{hours}h {mins}m"
 
 
-def _format_sats_per_hive(rate: Decimal) -> str:
+def _format_sats_per_base(rate: Decimal, asset: str = "HIVE") -> str:
     if rate <= 0:
         return ""
     quantized = rate.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
     text = f"{quantized:,.3f}".rstrip("0").rstrip(".")
-    return f"{text} sats/HIVE"
+    return f"{text} sats/{asset.upper()}"
+
+
+def _format_sats_per_hive(rate: Decimal) -> str:
+    return _format_sats_per_base(rate, "HIVE")
 
 
 def _format_average_rate(
@@ -662,13 +666,14 @@ def _order_detail(
     hive_qty: Decimal = Decimal(0),
     sats: Decimal = Decimal(0),
     now: datetime | None = None,
+    rate_asset: str = "HIVE",
 ) -> dict[str, str]:
     whole = sats.quantize(Decimal(1), rounding=ROUND_HALF_UP) if sats > 0 else Decimal(0)
     return {
         "account": account,
         "value_fmt": value_fmt,
         "age": _format_order_age(when, now=now),
-        "rate_fmt": _format_sats_per_hive(sats_per_hive),
+        "rate_fmt": _format_sats_per_base(sats_per_hive, rate_asset),
         "sats_per_hive": f"{sats_per_hive}" if sats_per_hive > 0 else "",
         "hive_qty": f"{hive_qty}" if hive_qty > 0 else "",
         "sats": f"{int(whole)}" if whole > 0 else "",
@@ -695,7 +700,20 @@ def _ledger_sats(entry: LedgerEntry) -> Decimal:
 
 
 def _entry_hive_qty(entry: LedgerEntry, amount: Decimal, unit: Currency) -> Decimal:
-    """HIVE equivalent of one order, for weighting the side's average rate."""
+    """Base quantity of one order, for weighting the side's average rate.
+
+    The field name is historical. A Dash order contributes Dash, not the
+    Hive equivalent stored on the same conversion.
+    """
+    if unit in (Currency.DASH, Currency.DUFFS):
+        for conv in (entry.debit_conv, entry.credit_conv):
+            if conv is not None and conv.dash > 0:
+                return conv.dash
+        if unit == Currency.DASH and amount > 0:
+            return amount
+        if unit == Currency.DUFFS and amount > 0:
+            return amount / DUFFS_PER_DASH
+        return Decimal(0)
     for conv in (entry.debit_conv, entry.credit_conv):
         if conv is not None and conv.hive > 0:
             return conv.hive
@@ -704,18 +722,30 @@ def _entry_hive_qty(entry: LedgerEntry, amount: Decimal, unit: Currency) -> Deci
     return Decimal(0)
 
 
+def _order_rate(entry: LedgerEntry, unit: Currency) -> tuple[Decimal, str]:
+    """Sats per base asset recorded on the conversion, and that asset's name."""
+    if unit in (Currency.DASH, Currency.DUFFS):
+        for conv in (entry.debit_conv, entry.credit_conv):
+            if conv is not None and conv.sats_dash > 0:
+                return conv.sats_dash, "DASH"
+        return Decimal(0), "DASH"
+    return _conv_sats_per_hive(entry), "HIVE"
+
+
 def describe_ledger_order(entry: LedgerEntry, *, now: datetime | None = None) -> dict[str, str]:
     amount, unit = _ledger_order_amount(entry)
     value_fmt = _format_order_amount(amount, unit) if amount else ""
     sats = Decimal(0) if unit in (Currency.MSATS, Currency.SATS) else _ledger_sats(entry)
+    rate, rate_asset = _order_rate(entry, unit)
     return _order_detail(
         account=_ledger_account(entry),
         value_fmt=value_fmt,
         when=_as_datetime(entry.timestamp),
-        sats_per_hive=_conv_sats_per_hive(entry),
+        sats_per_hive=rate,
         hive_qty=_entry_hive_qty(entry, amount, unit),
         sats=sats,
         now=now,
+        rate_asset=rate_asset,
     )
 
 
@@ -1132,12 +1162,12 @@ def summarize_pending_rebalances(
     records: list[PendingRebalance],
     order_details: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Group pending rebalances into buy and sell sums, plus a HIVE/BTC net preview.
+    """Group pending rebalances into buy and sell sums, plus a net preview.
 
     Per-side progress is unchanged. A side's own quantity and notional are
     compared with the minimums stored on that side. The net preview is separate:
-    HIVE/BTC trades abs(sell − buy), and only from a confirmed manual order
-    while trading is held. DASH stays on its own sides.
+    HIVE/BTC and DASH/BTC trade abs(sell − buy), including from a confirmed
+    manual order while trading is held.
     """
     grouped: dict[tuple[str, str, str], dict[str, list[PendingRebalance]]] = {}
     for record in records:
@@ -1301,15 +1331,14 @@ class NetTradeBody(BaseModel):
 
 @router.post("/pending-rebalances/net-trade")
 async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
-    """Send one confirmed HIVE/BTC net order, or a smaller chunk of it.
+    """Send one confirmed HIVE/BTC or DASH/BTC net order, or a smaller chunk of it.
 
     This does not run on page load. Allowed while hold_trades is on. Refused
-    for no_trade, for any pair other than HIVE/BTC, and when confirm_qty no
-    longer matches the whole net. chunk_hive and chunk_sats, when set, send
-    only that much and leave the other side in place. In development,
-    chunk_side buy or sell sends that amount with no net or minimum limit.
-    confirm_resend replaces an in-flight marker after the operator confirms
-    that a failed order should be sent again.
+    for no_trade, for a pair that is not on the Binance net, and when
+    confirm_qty no longer matches the whole net. chunk_hive and chunk_sats,
+    when set, send only that much and leave the other side in place. In
+    development, chunk_side buy or sell sends that amount with no net or
+    minimum limit.
     """
     try:
         confirm_qty = Decimal(body.confirm_qty)
@@ -1397,7 +1426,7 @@ def _price_fmt(avg_price: Decimal, quote: str, base: str = "") -> str:
         return ""
     if quote.upper() == "BTC":
         sats = avg_price * SATS_PER_BTC
-        if base.upper() == "HIVE":
+        if base.upper() in {"HIVE", "DASH"}:
             quantized = sats.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
             return f"{quantized:,.1f} sats"
         return f"{sats:,.0f} sats"

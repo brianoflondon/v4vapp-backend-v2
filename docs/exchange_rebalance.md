@@ -8,6 +8,8 @@ When a customer converts value between Hive and Lightning, the system's on-excha
 
 The rebalance runs as a **background task** (`asyncio.create_task`) and never blocks or affects the customer's transaction. If a rebalance fails, the customer's conversion still succeeds.
 
+HIVE/BTC and DASH/BTC on Binance trade the net of the two pending sides. That rule is in `docs/plans/net_rebalance_plan.md`. The worked examples in this file follow one side at a time.
+
 ---
 
 ## When Rebalancing Is Triggered

@@ -623,6 +623,18 @@ class TestBinanceAdapterBuildTradeQuote:
         # hive_usd should come from market quote
         assert quote.hive_usd > 0
 
+    def test_build_trade_quote_dash_btc(self):
+        """A DASH/BTC fill sets dash_usd so sats per Dash match the execution price."""
+        adapter = BinanceAdapter()
+        avg_price = Decimal("0.0006")
+
+        quote = adapter._build_trade_quote("DASH", "BTC", avg_price, {})
+
+        assert quote.source == "binance_trade"
+        assert quote.sats_per_dash == Decimal("60000.000000")
+        assert quote.hive_usd == Decimal("0.08")
+        assert quote.btc_usd == Decimal(60000)
+
     def test_build_trade_quote_other_pair(self):
         """Test building trade quote for non-HIVE/HBD pairs returns market quote."""
         adapter = BinanceAdapter()
@@ -634,6 +646,7 @@ class TestBinanceAdapterBuildTradeQuote:
         # For other pairs, uses market quote values
         assert quote.btc_usd > 0
         assert quote.hive_usd > 0
+        assert quote.dash_usd == 0
 
     def test_build_trade_quote_testnet(self):
         """Test trade quote includes testnet in source when using testnet."""
@@ -653,6 +666,7 @@ class TestBinanceAdapterAssetDecimals:
         adapter = BinanceAdapter()
 
         assert adapter.get_asset_decimals("HIVE") == 0
+        assert adapter.get_asset_decimals("DASH") == 3
         assert adapter.get_asset_decimals("BTC") == 8
         assert adapter.get_asset_decimals("BNB") == 2
         assert adapter.get_asset_decimals("USDT") == 2
@@ -680,6 +694,14 @@ class TestBinanceAdapterAssetDecimals:
 
         assert adapter.round_quantity("HIVE", Decimal("100")) == Decimal("100")
         assert adapter.round_quantity("HIVE", Decimal("1")) == Decimal("1")
+
+    def test_round_quantity_dash_three_decimals(self):
+        """DASH rounds down to the 0.001 spot lot."""
+        adapter = BinanceAdapter()
+
+        assert adapter.round_quantity("DASH", Decimal("1.2349")) == Decimal("1.234")
+        assert adapter.round_quantity("DASH", Decimal("0.5009")) == Decimal("0.500")
+        assert adapter.round_quantity("DASH", Decimal("0.5")) == Decimal("0.500")
 
     def test_round_quantity_btc_8_decimals(self):
         """Test BTC is rounded to 8 decimal places."""

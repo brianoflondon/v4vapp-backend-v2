@@ -1,4 +1,4 @@
-"""Live exchange-hold flag and the admin release that tries the HIVE/BTC net."""
+"""Live exchange-hold flag and the admin release that tries the HIVE/BTC and DASH/BTC nets."""
 
 from decimal import Decimal
 from pathlib import Path
@@ -70,10 +70,30 @@ def _position(*, qty: str, can_execute: bool, reason: str):
     )
 
 
-def _patch_drain(monkeypatch, position):
+def _flat_position(base: str) -> NetPosition:
+    return NetPosition(
+        base_asset=base,
+        quote_asset="BTC",
+        exchange="binance_convert",
+        sell_pending_qty=Decimal(0),
+        buy_pending_qty=Decimal(0),
+        net_qty=Decimal(0),
+        net_direction=None,
+        min_qty_threshold=Decimal("0.5"),
+        min_notional_threshold=Decimal("0.0001"),
+        can_execute=False,
+        reason=f"{base}/BTC net is below the exchange minimum.",
+    )
+
+
+def _patch_drain(monkeypatch, position, dash_position=None):
     calls: list[dict] = []
+    other = dash_position if dash_position is not None else _flat_position("DASH")
 
     async def fake_position(**kwargs):
+        base = str(kwargs.get("base_asset") or "HIVE").upper()
+        if base == "DASH":
+            return other
         return position
 
     async def fake_execute(**kwargs):
@@ -108,7 +128,9 @@ def test_exchange_hold_switch_sits_under_processing():
     assert "/admin/api/exchange-hold?preview=1" in template
     assert "The switch does not change the config file." in template
     assert "does not send an order by itself." in template
-    assert "DASH is not sent by this switch." in template
+    assert "sends the HIVE/BTC and DASH/BTC nets" in template
+    assert "Customer HIVE/BTC and DASH/BTC orders trade the net." in template
+    assert "DASH is not sent by this switch." not in template
     assert "sendExchangeHold(false)" in template
     assert "sendExchangeHold(true)" in template
     assert "refreshExchangeHold();" in template
@@ -201,6 +223,7 @@ async def test_status_without_preview_does_not_read_the_net(fake_redis, monkeypa
     assert status["source"] == "redis"
     assert status["config_hold"] is True
     assert status["net"] is None
+    assert status["nets"] is None
 
 
 @pytest.mark.asyncio
@@ -244,6 +267,48 @@ async def test_release_sends_the_hive_net_once_and_clears_the_flag_first(fake_re
     assert calls[0]["quote_asset"] == "BTC"
     assert calls[0]["exchange"] == "binance_convert"
     assert calls[0]["confirm_qty"] == Decimal(60)
+
+
+@pytest.mark.asyncio
+async def test_release_sends_a_ready_dash_net_as_well(fake_redis, monkeypatch):
+    dash = _position(qty="1.5", can_execute=True, reason="ready")
+    dash.base_asset = "DASH"
+    dash.net_qty = Decimal("1.5")
+    dash.sell_pending_qty = Decimal("1.5")
+    dash.min_qty_threshold = Decimal("0.5")
+    calls = _patch_drain(
+        monkeypatch,
+        _position(qty="60", can_execute=True, reason="ready"),
+        dash_position=dash,
+    )
+    _set_hold(hold=True)
+    fake_redis.store[hold_redis_key()] = "1"
+    status = await set_exchange_hold(False)
+    assert status["traded"] is True
+    assert [call["base_asset"] for call in calls] == ["HIVE", "DASH"]
+    assert calls[1]["confirm_qty"] == Decimal("1.5")
+    assert calls[1]["quote_asset"] == "BTC"
+
+
+@pytest.mark.asyncio
+async def test_release_sends_dash_when_hive_is_below_minimum(fake_redis, monkeypatch):
+    dash = _position(qty="1.5", can_execute=True, reason="ready")
+    dash.base_asset = "DASH"
+    dash.net_qty = Decimal("1.5")
+    dash.sell_pending_qty = Decimal("1.5")
+    calls = _patch_drain(
+        monkeypatch,
+        _position(qty="20", can_execute=False, reason="Net qty 20 below minimum 50"),
+        dash_position=dash,
+    )
+    _set_hold(hold=True)
+    fake_redis.store[hold_redis_key()] = "1"
+    status = await set_exchange_hold(False)
+    assert status["traded"] is True
+    assert len(calls) == 1
+    assert calls[0]["base_asset"] == "DASH"
+    assert "below minimum" in status["trade_reason"]
+    assert "No order was sent" not in status["trade_reason"]
 
 
 @pytest.mark.asyncio

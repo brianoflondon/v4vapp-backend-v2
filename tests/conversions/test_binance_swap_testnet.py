@@ -385,3 +385,121 @@ def test_usdt_cross_price_and_hive_floor(monkeypatch):
     hive = adapter.get_min_order_requirements("HIVE", "BTC")
     assert hive.min_qty == Decimal(50)
     assert hive.min_notional == Decimal(5) / Decimal(100000)
+
+
+def test_missing_dashbtc_sells_through_usdt(monkeypatch):
+    seen: list[dict] = []
+
+    def fake_sell(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append(
+            {
+                "side": "SELL",
+                "symbol": symbol,
+                "quantity": quantity,
+                "id": client_order_id,
+                "testnet": testnet,
+            }
+        )
+        return _spot_fill(symbol, "SELL", quantity, Decimal("35.70"), 41)
+
+    def fake_buy(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append(
+            {
+                "side": "BUY",
+                "symbol": symbol,
+                "quote": quote_quantity,
+                "id": client_order_id,
+            }
+        )
+        return _spot_fill(symbol, "BUY", Decimal("0.0007"), quote_quantity, 42)
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_sell", fake_sell
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_buy", fake_buy
+    )
+    adapter = _cross_adapter(monkeypatch)
+    sold = adapter.market_sell("DASH", "BTC", Decimal("1.2349"), client_order_id="netdash")
+
+    assert seen[0]["symbol"] == "DASHUSDT"
+    assert seen[0]["quantity"] == Decimal("1.234")
+    assert seen[0]["id"] == "netdashh"
+    assert seen[0]["testnet"] is True
+    assert seen[1]["symbol"] == "BTCUSDT"
+    assert seen[1]["quote"] == Decimal("35.70")
+    assert seen[1]["id"] == "netdashb"
+    assert sold.exchange == "binance_convert"
+    assert sold.symbol == "DASHBTC"
+    assert sold.base_asset == "DASH"
+    assert sold.executed_qty == Decimal("1.234")
+    assert sold.quote_qty == Decimal("0.0007")
+
+
+def test_missing_dashbtc_buys_through_usdt(monkeypatch):
+    seen: list[dict] = []
+
+    def fake_price(symbol, testnet=False):
+        return {"ask_price": "28", "bid_price": "27", "current_price": "28"}
+
+    def fake_sell(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append({"symbol": symbol, "quote": quote_quantity, "side": "SELL"})
+        return _spot_fill(symbol, "SELL", Decimal("0.0007"), quote_quantity, 51)
+
+    def fake_buy(symbol, quantity, testnet=False, client_order_id=None, quote_quantity=None):
+        seen.append({"symbol": symbol, "quantity": quantity, "side": "BUY"})
+        return _spot_fill(symbol, "BUY", quantity, Decimal("34.90"), 52)
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.book_ticker", fake_price
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_sell", fake_sell
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.spot_market_buy", fake_buy
+    )
+    adapter = _cross_adapter(monkeypatch)
+    bought = adapter.market_buy("DASH", "BTC", Decimal("1.2349"), client_order_id="netbuy")
+
+    assert seen[0]["symbol"] == "BTCUSDT"
+    assert seen[0]["quote"] == Decimal("34.90")
+    assert seen[1]["symbol"] == "DASHUSDT"
+    assert seen[1]["quantity"] == Decimal("1.234")
+    assert bought.symbol == "DASHBTC"
+    assert bought.base_asset == "DASH"
+    assert bought.executed_qty == Decimal("1.234")
+
+
+def _dash_cross_minimums(monkeypatch, dash_usdt: str):
+    def fake_mid(symbol, testnet=False):
+        return {"DASHUSDT": Decimal(dash_usdt), "BTCUSDT": Decimal(50000)}[symbol]
+
+    def fake_min(self, base_asset, quote_asset):
+        return ExchangeMinimums(
+            min_qty=Decimal("0.001"),
+            min_notional=Decimal(5),
+            step_size=Decimal("0.001"),
+        )
+
+    monkeypatch.setattr(BinanceSwapAdapter, "_spot_symbol_listed", lambda self, symbol: False)
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.binance_swap_adapter.get_mid_price", fake_mid
+    )
+    monkeypatch.setattr(BinanceAdapter, "get_min_order_requirements", fake_min)
+    return BinanceSwapAdapter(testnet=True)
+
+
+def test_usdt_cross_dash_floor_wins_over_a_smaller_notional(monkeypatch):
+    adapter = _dash_cross_minimums(monkeypatch, "40")
+    dash = adapter.get_min_order_requirements("DASH", "BTC")
+    assert dash.min_qty == Decimal("0.5")
+    assert dash.step_size == Decimal("0.001")
+    assert dash.min_notional == Decimal(5) / Decimal(50000)
+
+
+def test_usdt_cross_dash_notional_can_beat_the_floor(monkeypatch):
+    adapter = _dash_cross_minimums(monkeypatch, "4")
+    dash = adapter.get_min_order_requirements("DASH", "BTC")
+    assert dash.min_qty == Decimal("1.25")
+    assert dash.step_size == Decimal("0.001")

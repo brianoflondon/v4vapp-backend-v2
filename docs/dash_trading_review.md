@@ -3,14 +3,18 @@
 | Field | Value |
 |---|---|
 | **Date** | 2026-12-09 |
-| **Checkout** | `fix/external-to-hive-receipt-notice` at `5a799f69` |
+| **Checkout** | `feat/dash-net-rebalance`, branched from `develop` at `a829679f` |
 | **Question** | Is Dash/BTC traded on Binance the same back-to-back way as Hive/BTC, and does Dash need its own pending page? |
 
 Back-to-back here means the Hive pattern: customer buys and customer sells land on one pair, offset each other, and Binance sees only the net once that net clears the minimum.
 
+## Status
+
+On `feat/dash-net-rebalance`, DASH/BTC uses the same Binance net as HIVE/BTC. `rebalance_queue_task` passes `net=True` when the base is HIVE or DASH, the quote is BTC, and the provider is `binance`. The pending page shows the net button and the chunk boxes for both pairs. Releasing the hold tries the HIVE/BTC net and then the DASH/BTC net. Testnet has no DASHBTC book, so a Dash order is the DASHUSDT and BTCUSDT spot legs, rounded down to 0.001 DASH. Mainnet still uses Convert. Magi stays comparison-only. A refund or a development probe does not cancel a sell that was already queued. There is still no Lightning-to-Dash buy.
+
 ## Short answer
 
-Dash/BTC is a real Binance Convert pair, and a settled Dash invoice does queue a sell of that Dash for BTC. It does not offset a buy. There is no customer flow that buys Dash with BTC. The pending page already shows a Dash card beside Hive when a Dash row exists. A second pending page would split one book and one hold switch. Keep one page.
+Dash/BTC is a real Binance Convert pair, and a settled Dash invoice queues a sell of that Dash for BTC. That sell now offsets a Dash buy on the same pair, and Binance sees only the net. There is no customer flow that buys Dash with BTC, so with only sells the net equals the sell side. The pending page already shows a Dash card beside Hive. A second pending page would split one book and one hold switch. Keep one page.
 
 ## What the Dash product does today
 
@@ -50,24 +54,25 @@ Checked against public Binance on 2026-12-09.
 - Testnet has no DASHBTC book. `_needs_usdt_cross` sends the order as two spot legs (DASHUSDT and BTCUSDT), the same cross Hive uses when HIVEBTC is missing. A failed second leg names the filled first order and leaves pending unreduced.
 - `min_base_qty` replaces the built-in floor for assets it names. The built-in floor is HIVE 50 and DASH 0.5. A higher exchange minimum still wins. Convert’s 0.00035 DASH is below 0.5, so 0.5 Dash is the quantity that must clear. At the prices above, 0.5 Dash is about 29,700 sats, far above the 21-sat Convert notional.
 
-So the exchange adapter can sell or buy Dash for BTC. The application only asks it to sell, and only the whole sell pile.
+So the exchange adapter can sell or buy Dash for BTC. The application queues sells from settled invoices. A buy row, when one exists, offsets that sell before the order.
 
-## Hive nets. Dash sells its own side.
+## Hive and Dash both net
 
-`rebalance_queue_task` sets `net=True` only when `customer_hive_btc` is true and the provider is `binance`. `customer_hive_btc` is HIVE and BTC. Dash always passes `net=False`.
+`rebalance_queue_task` sets `net=True` when `customer_net_pair` is true and the provider is `binance`. That pair is HIVE/BTC or DASH/BTC. `customer_hive_btc` is the older name and calls the same check. Magi and any other pair stay on one side.
 
 | | Hive/BTC | Dash/BTC |
 |---|---|---|
 | Sell queued from | Hive or HBD deposit → Lightning (`hive_to_keepsats`). HBD is stored as HIVE. | Settled Dash invoice (`_queue_dash_sell`). |
 | Buy queued from | Lightning → Hive or HBD (`keepsats_to_hive`). | Nothing. Payouts do not buy. |
-| What Binance receives | `abs(sell − buy)` once that net clears quantity and notional. The smaller side is an internal offset. | The whole sell row, once that row alone clears 0.5 Dash and the sats minimum. A Dash buy row, if one were written by hand, is ignored. `test_dash_still_trades_its_own_side` locks this in. |
-| Pair lock | `rebalance_trade_locks` around the net order. | The single-side path does not claim the lock. Two overlapping Dash sells can both read the same row and both send. |
-| Save before the order | The new quantity is saved, then the net is traded. A Binance reject keeps the add. | The add is in memory until a successful fill or a local below-minimum return. `ExchangeBelowMinimumError` and connection errors return without saving that add. |
-| Manual button | `POST /admin/api/dashboard/pending-rebalances/net-trade`. Chunks and, in development, any-size Hive buy or sell. | `execute_manual_net_trade` refuses with `UNNETTED_PAIR_NOTE`. |
-| Hold release | Sidebar release writes the Redis flag off and sends one HIVE/BTC net. | The same release leaves Dash pending. The sidebar says Dash is not sent by this switch. |
+| What Binance receives | `abs(sell − buy)` once that net clears quantity and notional. The smaller side is an internal offset. | The same net. With only sells, the net is the sell side. A buy row offsets it. `test_dash_nets_the_difference` locks this in. |
+| Pair lock | `rebalance_trade_locks` around the net order. | The same lock, keyed by DASH, BTC, and the exchange. |
+| Save before the order | The new quantity is saved, then the net is traded. A Binance reject keeps the add. | The same save-first path. |
+| Manual button | `POST /admin/api/dashboard/pending-rebalances/net-trade`. Chunks and, in development, any-size buy or sell. | The same endpoint. The chunk label says Dash. The API field stays `chunk_hive`. |
+| Hold release | Sidebar release writes the Redis flag off and sends the HIVE/BTC net, then the DASH/BTC net. | A pair under its minimum does not stop the other. |
 | Testnet treasury top-up | `binance_monitor.testnet_rebalance` buys HIVE toward a target and must not pass `net=True`. | No Dash target buy. |
+| Testnet order | HIVEUSDT then BTCUSDT, whole HIVE. | DASHUSDT then BTCUSDT, quantity rounded down to 0.001 DASH. |
 
-`hold_trades` is one flag for the default exchange, not per pair. `rebalance_queue_task` reads it after the 10 second wait and passes it into `add_pending_rebalance` for Hive and Dash. While the hold is on, a Dash sell is saved and the result is HELD. Customer settlement still completes. The next Dash invoice, after the hold is off, is what trades the accumulated sell. Releasing the hold does not.
+`hold_trades` is one flag for the default exchange, not per pair. `rebalance_queue_task` reads it after the 10 second wait and passes it into `add_pending_rebalance` for Hive and Dash. While the hold is on, a Dash sell is saved and the result is HELD. Customer settlement still completes. Releasing the hold sends a ready Dash net without waiting for the next invoice.
 
 `no_trade` returns before any pending write, for every pair.
 
@@ -79,11 +84,11 @@ Ledger booking of a fill is ready for either direction. `exchange_accounting` us
 
 One Mongo collection, `pending_rebalances`. One row per base, quote, direction, and exchange. `GET /admin/api/dashboard/pending-rebalances` groups those rows into pairs. Hive/BTC and Dash/BTC are separate groups. HBD does not get its own group.
 
-`/admin/pending-rebalances` renders every pair the API returns. For Dash, `net.wired` is false, so the card shows the note that Dash still trades each side on its own, and it hides the net button and the Hive/sats chunk boxes. The dashboard card “Pending Buys and Sells” draws the same split chart for every pair and links to that page. It does not repeat the note. Side progress on a Dash row is the number that decides the automatic trade. The net bar on that chart is a picture of sell minus buy. Nothing trades that net.
+`/admin/pending-rebalances` renders every pair the API returns. For Dash, `net.wired` is true, so the card shows the net button and the Dash/sats chunk boxes. The dashboard card “Pending Buys and Sells” draws the same split chart for every pair and links to that page. The net bar is the quantity the button and the automatic path both trade.
 
-Order lines are Hive-shaped. `describe_ledger_order` reads `sats_hive` and the Hive equivalent on the conversion. A Dash conversion also stores `sats_dash` and the Dash amount. A Dash line can therefore show a sats-per-Hive rate, and the side average can weight sats by Hive and then label the result `sats/DASH`. Amount formatting of the duff debit itself is correct (`0.000 DASH` style via duffs / 1e8). Recent fills already mix symbols. Hive/BTC rates print to one decimal sat. Other BTC pairs stay whole sats.
+A Dash order line reads `sats_dash` and the Dash quantity. The rate is labelled `sats/DASH`. Recent HIVE/BTC and DASH/BTC fills print the rate to one decimal sat. Other BTC pairs stay whole sats.
 
-The in-flight lock, the chunk boxes, development any-size trades, and the hold-release preview are all Hive/BTC. Widening them is a pair allow-list change in `customer_hive_btc`, `execute_manual_net_trade`, and `_drain_hive_btc_net`. It is not a second collection or a second route.
+The in-flight lock, the chunk boxes, development any-size trades, and the hold-release preview cover HIVE/BTC and DASH/BTC. The allow-list is `customer_net_pair`. It is not a second collection or a second route. In development, with no pending row, the page offers a HIVE/BTC card and a DASH/BTC card so a testnet operator can send either pair.
 
 ## Separate pending page
 
@@ -91,21 +96,21 @@ Do not add `/admin/pending-rebalances/dash` or a second sidebar entry.
 
 - Both pairs already share the collection, the API, the chart, and the recent-fills list. A Dash card appears on the current page as soon as a row exists.
 - The controls that differ are already hidden for Dash. A second page would duplicate the chart and the fills, and it would hide that the hold switch covers both.
-- There is no Dash buy side yet. A dedicated page would be a single sell pile plus the unnetted note.
-- When a Lightning-to-Dash flow exists, it should call `rebalance_queue_task` with direction buy, base Dash, quote BTC, and then Dash should join the same net rule as Hive: one order for `abs(sell − buy)`, same pair lock, same save-before-trade. That still belongs on this page, as a second pair section.
-- If the Hive controls make a busy page hard to scan, add an All / HIVE/BTC / DASH/BTC filter on the same route. The dashboard summary can keep both charts.
+- There is no customer Dash buy yet. With only sells, the Dash card is a sell pile whose net equals that sell.
+- When a Lightning-to-Dash flow exists, it should call `rebalance_queue_task` with direction buy, base Dash, quote BTC. That buy joins the net already wired for the pair. It belongs on this page.
+- If the two pair cards make a busy page hard to scan, add an All / HIVE/BTC / DASH/BTC filter on the same route. The dashboard summary can keep both charts.
 
-Before Dash is turned on for live hedging, three behaviours should change in the existing path. Cancel or reverse the queued sell when Lightning is only probed or the Dash is refunded. Save the Dash add before the order, and take the pair lock, the way the Hive net already does. Read `sats_dash` and the Dash quantity for Dash order lines and the side average.
+One gap remains before Dash is used for live hedging. A refund or a development probe does not cancel the queued sell. The sell is saved before the order and takes the pair lock, and Dash order lines read `sats_dash`.
 
 ## Where this lives
 
 | Piece | Path |
 |---|---|
 | Sell queue | `src/v4vapp_backend_v2/process/process_dash.py` `_queue_dash_sell` |
-| Net gate | `exchange_process.rebalance_queue_task`, `exchange_rebalance.customer_hive_btc` |
+| Net gate | `exchange_process.rebalance_queue_task`, `exchange_rebalance.customer_net_pair` |
 | Single-side vs net | `add_pending_rebalance` |
 | Convert and the USDT cross | `conversion/binance_swap_adapter.py` |
-| Pending API and the unnetted note | `admin/routers/dashboard_api.py` `_net_preview` |
+| Pending API and the net preview | `admin/routers/dashboard_api.py` `_net_preview` |
 | Pending page | `admin/templates/pending_rebalances/index.html.jinja` |
 | Hive net plan | `docs/plans/net_rebalance_plan.md` |
 | Older rebalance write-up | `docs/exchange_rebalance.md` (Hive directions only; it still describes the pre-net single-side check) |
