@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import json
 import pickle
 from abc import ABC, abstractmethod
@@ -164,7 +165,9 @@ def _log_disabled_quote_services(disabled: tuple[str, ...]) -> None:
     )
 
 
-def _log_rates_insert_done(t: asyncio.Task) -> None:
+def _log_rates_insert_done(
+    t: asyncio.Task[Any] | concurrent.futures.Future[Any],
+) -> None:
     try:
         res = t.result()
         # summarize_write_result is optional; remove if not available
@@ -175,6 +178,95 @@ def _log_rates_insert_done(t: asyncio.Task) -> None:
         logger.debug(f"{ICON} Rates insert completed: {msg}")
     except Exception as e:
         logger.warning(f"{ICON} Rates insert task failed: {e}", extra={"notification": False})
+
+
+# Kept until the done callback runs so a fire-and-forget future is not collected
+# before the insert finishes.
+_pending_rates_inserts: set[concurrent.futures.Future[Any]] = set()
+
+
+def _close_coroutine(coro: object) -> None:
+    close = getattr(coro, "close", None)
+    if not callable(close):
+        return
+    try:
+        close()
+    except RuntimeError:
+        return
+
+
+def _mongo_client_loop() -> asyncio.AbstractEventLoop | None:
+    """Loop the shared AsyncMongoClient is bound to, if it has been used.
+
+    PyMongo stores that loop on ``AsyncMongoClient._loop`` the first time the
+    client is used, and refuses a later call from any other loop.
+    """
+    client = getattr(InternalConfig, "db_client", None)
+    loop = getattr(client, "_loop", None)
+    if isinstance(loop, asyncio.AbstractEventLoop):
+        return loop
+    return None
+
+
+def _rates_insert_finished(fut: concurrent.futures.Future[Any]) -> None:
+    _pending_rates_inserts.discard(fut)
+    _log_rates_insert_done(fut)
+
+
+def _schedule_rates_insert(coro: Any, *, name: str) -> None:
+    """Run the rates insert on the loop that owns the shared Mongo client.
+
+    ``get_all_quotes`` is sometimes driven by ``asyncio.run`` inside a
+    ``ThreadPoolExecutor`` worker. ``create_task`` would then bind the insert
+    to that worker loop, and the client rejects it. Schedule the same
+    coroutine on the client's loop instead. The quote is already built; this
+    does not wait for the insert.
+    """
+    try:
+        current = asyncio.get_running_loop()
+    except RuntimeError:
+        current = None
+
+    owner = _mongo_client_loop()
+    if owner is None or owner is current:
+        if current is None:
+            _close_coroutine(coro)
+            logger.warning(
+                f"{ICON} Rates insert task failed: no running event loop",
+                extra={"notification": False},
+            )
+            return
+        try:
+            task = current.create_task(coro, name=name)
+        except RuntimeError as exc:
+            _close_coroutine(coro)
+            logger.warning(
+                f"{ICON} Rates insert task failed: {exc}",
+                extra={"notification": False},
+            )
+            return
+        task.add_done_callback(_log_rates_insert_done)
+        return
+
+    if owner.is_closed() or not owner.is_running():
+        _close_coroutine(coro)
+        logger.warning(
+            f"{ICON} Rates insert task failed: MongoDB client event loop is not running",
+            extra={"notification": False},
+        )
+        return
+
+    try:
+        future = asyncio.run_coroutine_threadsafe(coro, owner)
+    except RuntimeError as exc:
+        _close_coroutine(coro)
+        logger.warning(
+            f"{ICON} Rates insert task failed: {exc}",
+            extra={"notification": False},
+        )
+        return
+    _pending_rates_inserts.add(future)
+    future.add_done_callback(_rates_insert_finished)
 
 
 # def currency_to_receive(memo: str) -> Currency:
@@ -1139,8 +1231,10 @@ class AllQuotes(BaseModel):
             document = record.model_dump()
             document = convert_decimals_for_mongodb(document)
 
-            # Do not await: runs in background
-            task = asyncio.create_task(
+            # Do not await: the quote is already returned. The insert runs on
+            # the loop that owns InternalConfig.db_client, which may not be
+            # the loop that fetched the quote.
+            _schedule_rates_insert(
                 mongo_call(
                     lambda: AllQuotes.collection().insert_one(document=document),
                     error_code="mongodb_rates_insert",
@@ -1148,7 +1242,6 @@ class AllQuotes(BaseModel):
                 ),
                 name=f"rates_insert:{self.fetch_date.isoformat()}",
             )
-            task.add_done_callback(_log_rates_insert_done)
             return record
         except Exception as e:
             logger.warning(

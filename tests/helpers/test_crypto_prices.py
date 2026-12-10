@@ -1,8 +1,12 @@
 import asyncio
+import concurrent.futures
 import json
+import logging
+import threading
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
@@ -629,6 +633,167 @@ async def test_per_service_timeout(mocker, monkeypatch: pytest.MonkeyPatch):
     # the other providers should have succeeded
     for svc in ("Binance", "CoinMarketCap", "HiveInternalMarket"):
         assert not all_quotes.quotes[svc].error
+
+
+class _LoopBoundClient:
+    """Stand-in whose ``_loop`` is the loop PyMongo would bind the client to."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._loop = loop
+
+
+def _usable_service_quote(source: str) -> QuoteResponse:
+    return QuoteResponse(
+        source=source,
+        hive_usd=Decimal("0.25"),
+        hbd_usd=Decimal("1"),
+        btc_usd=Decimal("100000"),
+        hive_hbd=Decimal("0.25"),
+        dash_usd=Decimal("30"),
+        fetch_date=datetime.now(tz=timezone.utc),
+    )
+
+
+def _capture_backend(caplog: pytest.LogCaptureFixture) -> None:
+    """Re-attach pytest's handler after InternalConfig replaces root handlers."""
+    root = logging.getLogger()
+    if caplog.handler not in root.handlers:
+        root.addHandler(caplog.handler)
+    caplog.clear()
+    caplog.set_level(logging.WARNING, logger="backend")
+
+
+def _patch_quote_fetch(mocker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fetch path with no network and no real Mongo client."""
+
+    async def fake_get_quote(self, use_cache=True):
+        return _usable_service_quote(type(self).__name__)
+
+    for cls in (CoinGecko, Binance, CoinMarketCap, HiveInternalMarket):
+        mocker.patch.object(cls, "get_quote", fake_get_quote)
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.helpers.crypto_prices.pause_outbound",
+        lambda *_args, **_kwargs: False,
+    )
+    AllQuotes.db_store_timestamp = None
+
+
+@pytest.mark.asyncio
+async def test_rates_insert_from_worker_thread_uses_client_loop(
+    mocker, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """Price fetch via asyncio.run on a ThreadPoolExecutor must still insert.
+
+    This is the path in the Binance adapters: a running loop submits
+    ``asyncio.run(get_all_quotes)`` to a worker. The insert has to run on the
+    loop that already owns the AsyncMongoClient.
+    """
+    owner = asyncio.get_running_loop()
+    owner_thread = threading.current_thread()
+    inserted = asyncio.Event()
+    seen: dict[str, object] = {}
+
+    class _RatesCollection:
+        async def insert_one(self, document):
+            loop = asyncio.get_running_loop()
+            seen["loop"] = loop
+            seen["document"] = document
+            if loop is not owner:
+                raise RuntimeError(
+                    "Cannot use AsyncMongoClient in different event loop. "
+                    "AsyncMongoClient uses low-level asyncio APIs that bind it "
+                    "to the event loop it was created on."
+                )
+            inserted.set()
+            return SimpleNamespace(inserted_id="rates-from-worker", acknowledged=True)
+
+    previous_store = AllQuotes.db_store_timestamp
+    _patch_quote_fetch(mocker, monkeypatch)
+    monkeypatch.setattr(InternalConfig, "db_client", _LoopBoundClient(owner))
+    monkeypatch.setattr(
+        AllQuotes,
+        "collection",
+        classmethod(lambda cls: _RatesCollection()),
+    )
+
+    def _fetch_on_worker() -> QuoteResponse:
+        seen["thread"] = threading.current_thread().name
+        quotes = AllQuotes()
+        asyncio.run(quotes.get_all_quotes(use_cache=False, store_db=True, timeout=5))
+        return quotes.quote
+
+    # setup_logging replaces root handlers. Attach caplog after that, before
+    # the worker fetches, so a rates-insert warning is visible to the test.
+    InternalConfig()
+    _capture_backend(caplog)
+    executor = concurrent.futures.ThreadPoolExecutor(
+        max_workers=1, thread_name_prefix="ThreadPoolExecutor"
+    )
+    worker = executor.submit(_fetch_on_worker)
+    try:
+        try:
+            await asyncio.wait_for(inserted.wait(), timeout=5)
+        except TimeoutError:
+            err = worker.exception(timeout=0.1) if worker.done() else None
+            raise AssertionError(
+                f"rates insert did not run on the client loop; worker_error={err!r}; "
+                f"log={caplog.text!r}"
+            ) from err
+        quote = worker.result(timeout=2)
+    finally:
+        executor.shutdown(wait=False)
+        AllQuotes.db_store_timestamp = previous_store
+    assert seen["thread"] != owner_thread.name
+    assert str(seen["thread"]).startswith("ThreadPoolExecutor")
+    assert seen["loop"] is owner
+    assert quote.error == ""
+    assert quote.btc_usd == Decimal("100000")
+    assert "different event loop" not in caplog.text
+    assert "Rates insert task failed" not in caplog.text
+    document = seen["document"]
+    assert isinstance(document, dict)
+    assert document["btc_usd"]
+
+
+@pytest.mark.asyncio
+async def test_rates_insert_failure_still_warns_and_keeps_quote(
+    mocker, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """A real insert error is still logged, and the fetched quote is kept."""
+    owner = asyncio.get_running_loop()
+
+    class _RatesCollection:
+        async def insert_one(self, document):
+            raise RuntimeError("rates collection unavailable")
+
+    previous_store = AllQuotes.db_store_timestamp
+    _patch_quote_fetch(mocker, monkeypatch)
+    monkeypatch.setattr(InternalConfig, "db_client", _LoopBoundClient(owner))
+    monkeypatch.setattr(
+        AllQuotes,
+        "collection",
+        classmethod(lambda cls: _RatesCollection()),
+    )
+
+    quotes = AllQuotes()
+    try:
+        await quotes.get_all_quotes(use_cache=False, store_db=True, timeout=5)
+    finally:
+        AllQuotes.db_store_timestamp = previous_store
+
+    # The insert task runs after this coroutine yields. Capture logs after
+    # setup_logging has replaced the root handlers.
+    _capture_backend(caplog)
+    for _ in range(5):
+        if "Rates insert task failed" in caplog.text:
+            break
+        await asyncio.sleep(0)
+
+    assert quotes.quote.error == ""
+    assert quotes.quote.btc_usd == Decimal("100000")
+    assert "Rates insert task failed" in caplog.text
+    assert "rates collection unavailable" in caplog.text
+    assert "different event loop" not in caplog.text
 
 
 async def fetch_all_quote_json_files():
