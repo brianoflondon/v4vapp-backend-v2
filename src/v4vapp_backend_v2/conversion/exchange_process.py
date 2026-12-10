@@ -151,10 +151,11 @@ async def rebalance_queue_task(
 class ManualNetRefusal(Exception):
     """The operator net trade was refused before or instead of a fill."""
 
-    def __init__(self, status_code: int, detail: str):
+    def __init__(self, status_code: int, detail: str, *, confirm_resend: bool = False):
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail
+        self.confirm_resend = confirm_resend
 
 
 _CHUNK_QTY_STEP = Decimal("0.001")
@@ -338,6 +339,7 @@ async def execute_manual_net_trade(
     chunk_hive: str | None = None,
     chunk_sats: str | None = None,
     chunk_side: str | None = None,
+    confirm_resend: bool = False,
 ) -> RebalanceResult:
     """Send one HIVE/BTC net order, a smaller chunk, or a development trade.
 
@@ -348,6 +350,11 @@ async def execute_manual_net_trade(
 
     In development (``development.enabled``), ``chunk_side`` buy or sell sends
     that amount with no net or minimum limit. Production ignores ``chunk_side``.
+
+    ``confirm_resend`` replaces an in-flight marker left by an order that may
+    already have reached Binance. The pending page sets it only after the
+    operator confirms that second send. Hold-release and the automatic path
+    leave it false.
     """
     if not customer_hive_btc(base_asset, quote_asset):
         raise ManualNetRefusal(400, UNNETTED_PAIR_NOTE)
@@ -401,6 +408,7 @@ async def execute_manual_net_trade(
             side=dev_side,
             quantity=chunk,
             client_order_id=client_order_id,
+            replace_in_flight=confirm_resend,
         )
     else:
         if confirm_qty <= Decimal(0):
@@ -454,6 +462,7 @@ async def execute_manual_net_trade(
                 base_asset=base_asset,
                 quote_asset=quote_asset,
                 client_order_id=client_order_id,
+                replace_in_flight=confirm_resend,
             )
         else:
             result = await execute_net_rebalance(
@@ -462,10 +471,19 @@ async def execute_manual_net_trade(
                 quote_asset=quote_asset,
                 client_order_id=client_order_id,
                 quantity=chunk,
+                replace_in_flight=confirm_resend,
             )
     if not result.executed:
+        needs_confirm = (
+            not confirm_resend
+            and result.reason.startswith("A net order may already have been sent")
+        )
         status = 409 if result.reason.startswith(("Another net trade", "A net order")) else 400
-        raise ManualNetRefusal(status, result.reason or "Net order was not sent.")
+        raise ManualNetRefusal(
+            status,
+            result.reason or "Net order was not sent.",
+            confirm_resend=needs_confirm,
+        )
 
     if result.order_result is not None and not result.order_result.client_order_id:
         result.order_result.client_order_id = client_order_id

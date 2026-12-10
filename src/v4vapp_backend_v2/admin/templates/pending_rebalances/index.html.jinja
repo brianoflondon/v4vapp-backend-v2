@@ -563,19 +563,38 @@
             if (!confirmed) return;
             button.disabled = true;
             try {
-                const response = await fetch(
-                    '/admin/api/dashboard/pending-rebalances/net-trade',
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(requestBody),
-                    }
-                );
+                let response;
                 let payload = {};
-                try {
-                    payload = await response.json();
-                } catch (parseErr) {
-                    payload = {};
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    response = await fetch(
+                        '/admin/api/dashboard/pending-rebalances/net-trade',
+                        {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(requestBody),
+                        }
+                    );
+                    try {
+                        payload = await response.json();
+                    } catch (parseErr) {
+                        payload = {};
+                    }
+                    if (
+                        (response.ok && payload.ok)
+                        || requestBody.confirm_resend
+                        || !payload.confirm_resend
+                    ) {
+                        break;
+                    }
+                    const resend = window.confirm(
+                        (payload.detail || 'A previous order may already have been sent.')
+                        + '\n\nSend this again? Confirm only if you mean to place another Binance order.'
+                    );
+                    if (!resend) {
+                        button.disabled = false;
+                        return;
+                    }
+                    requestBody.confirm_resend = true;
                 }
                 if (!response.ok || !payload.ok) {
                     window.alert(payload.detail || ('Net trade was not sent (' + response.status + ')'));

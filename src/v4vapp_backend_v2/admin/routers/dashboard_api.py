@@ -1296,6 +1296,7 @@ class NetTradeBody(BaseModel):
     chunk_hive: str | None = None
     chunk_sats: str | None = None
     chunk_side: str | None = None
+    confirm_resend: bool = False
 
 
 @router.post("/pending-rebalances/net-trade")
@@ -1307,6 +1308,8 @@ async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
     longer matches the whole net. chunk_hive and chunk_sats, when set, send
     only that much and leave the other side in place. In development,
     chunk_side buy or sell sends that amount with no net or minimum limit.
+    confirm_resend replaces an in-flight marker after the operator confirms
+    that a failed order should be sent again.
     """
     try:
         confirm_qty = Decimal(body.confirm_qty)
@@ -1324,9 +1327,13 @@ async def dashboard_net_trade(body: NetTradeBody) -> JSONResponse:
             chunk_hive=body.chunk_hive,
             chunk_sats=body.chunk_sats,
             chunk_side=body.chunk_side,
+            confirm_resend=body.confirm_resend,
         )
     except ManualNetRefusal as exc:
-        return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
+        payload = {"ok": False, "detail": exc.detail}
+        if exc.confirm_resend:
+            payload["confirm_resend"] = True
+        return JSONResponse(payload, status_code=exc.status_code)
     except Exception as exc:
         logger.warning(
             f"Manual net trade failed: {exc}",

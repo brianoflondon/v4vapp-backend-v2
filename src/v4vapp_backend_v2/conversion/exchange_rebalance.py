@@ -1090,7 +1090,7 @@ def lock_block_reason(document: dict | None, now: datetime) -> str | None:
         order_id = in_flight.get("client_order_id") or "unknown"
         return (
             f"A net order may already have been sent ({order_id}). "
-            "Reconcile it before sending another."
+            "Sending another can duplicate it."
         )
     expires_at = document.get("expires_at")
     if expires_at is not None and expires_at >= now:
@@ -1103,8 +1103,15 @@ async def claim_rebalance_pair(
     quote_asset: str,
     exchange: str,
     owner: str,
+    *,
+    replace_in_flight: bool = False,
 ) -> tuple[bool, str]:
-    """Claim one pair so Hive and Dash processes cannot send the same net."""
+    """Claim one pair so Hive and Dash processes cannot send the same net.
+
+    ``replace_in_flight`` is only for an operator who confirmed a resend of an
+    order that may already have reached Binance. It clears that marker and
+    takes the lock. A live claim with no in-flight marker still refuses.
+    """
     await _ensure_lock_index()
     now = datetime.now(tz=UTC)
     collection = _lock_collection()
@@ -1137,6 +1144,30 @@ async def claim_rebalance_pair(
     )
     if taken is not None:
         return True, ""
+    if replace_in_flight:
+        replaced = await mongo_call(
+            lambda: collection.find_one_and_update(
+                {**filt, "in_flight": {"$ne": None}},
+                {"$set": {"owner": owner, "expires_at": expires_at, "in_flight": None}},
+            ),
+            notify_on_error=False,
+            context="rebalance lock resend",
+        )
+        if replaced is not None:
+            prior = replaced.get("in_flight") or {}
+            prior_id = prior.get("client_order_id") if isinstance(prior, dict) else None
+            logger.warning(
+                f"{ICON} Confirmed resend replaced in-flight order {prior_id or 'unknown'}",
+                extra={
+                    "notification": True,
+                    "confirm_resend": True,
+                    "prior_order_id": prior_id,
+                    "base_asset": base_asset,
+                    "quote_asset": quote_asset,
+                    "exchange": exchange,
+                },
+            )
+            return True, ""
     document = await mongo_call(
         lambda: collection.find_one(filt),
         notify_on_error=False,
@@ -1271,6 +1302,8 @@ async def execute_net_rebalance(
     quote_asset: str,
     client_order_id: str | None = None,
     quantity: Decimal | None = None,
+    *,
+    replace_in_flight: bool = False,
 ) -> RebalanceResult:
     """Trade abs(sell − buy), or a smaller chunk of that net.
 
@@ -1281,10 +1314,18 @@ async def execute_net_rebalance(
     Claims the pair in Mongo first so two processes cannot send the same net.
     The in-flight marker is written before the order. It is cleared when the
     exchange rejects the size, and left in place if the order may have been sent.
+    ``replace_in_flight`` lets a confirmed operator resend replace that marker.
+    Automatic callers leave it false.
     """
     owner = uuid4().hex
     exchange = exchange_adapter.exchange_name
-    claimed, block_reason = await claim_rebalance_pair(base_asset, quote_asset, exchange, owner)
+    claimed, block_reason = await claim_rebalance_pair(
+        base_asset,
+        quote_asset,
+        exchange,
+        owner,
+        replace_in_flight=replace_in_flight,
+    )
     if not claimed:
         return RebalanceResult(
             executed=False,
@@ -1615,12 +1656,16 @@ async def execute_dev_hive_trade(
     side: RebalanceDirection,
     quantity: Decimal,
     client_order_id: str | None = None,
+    *,
+    replace_in_flight: bool = False,
 ) -> RebalanceResult:
     """Send one HIVE amount in development, in the chosen direction.
 
     The size is not checked against the net or the exchange minimum. The
     traded pending side is reduced by the fill, and the other side stays.
     The caller must already know ``development.enabled`` is true.
+    ``replace_in_flight`` lets a confirmed operator resend replace a marker
+    left by an order that may already have reached Binance.
     """
     if quantity <= Decimal(0):
         return RebalanceResult(
@@ -1632,7 +1677,13 @@ async def execute_dev_hive_trade(
 
     owner = uuid4().hex
     exchange = exchange_adapter.exchange_name
-    claimed, block_reason = await claim_rebalance_pair(base_asset, quote_asset, exchange, owner)
+    claimed, block_reason = await claim_rebalance_pair(
+        base_asset,
+        quote_asset,
+        exchange,
+        owner,
+        replace_in_flight=replace_in_flight,
+    )
     if not claimed:
         return RebalanceResult(
             executed=False,

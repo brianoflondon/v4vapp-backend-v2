@@ -86,6 +86,9 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "Development: Sell or Buy any Hive amount" in html
     assert "data.development" in html
     assert "window.confirm" in html
+    assert "payload.confirm_resend" in html
+    assert "requestBody.confirm_resend = true" in html
+    assert "Send this again?" in html
     assert "rebalance-results-scroll" in html
     assert "overflow-y: auto" in html
     assert "The last 20 fills" in html

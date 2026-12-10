@@ -43,6 +43,10 @@ class FakeLockCollection:
                 if value is None or not value < expected["$lt"]:
                     return False
                 continue
+            if isinstance(expected, dict) and "$ne" in expected:
+                if doc.get(key) == expected["$ne"]:
+                    return False
+                continue
             if doc.get(key) != expected:
                 return False
         return True
@@ -65,8 +69,9 @@ class FakeLockCollection:
     async def find_one_and_update(self, filt, update):
         for doc in self.docs:
             if self._match(doc, filt):
+                before = dict(doc)
                 doc.update(update.get("$set", {}))
-                return doc
+                return before
         return None
 
     async def update_one(self, filt, update):
@@ -380,6 +385,99 @@ async def test_connection_error_leaves_the_in_flight_marker(rows, locks):
     assert again.executed is False
     assert again.reason.startswith("A net order may already have been sent (net-first)")
     assert len(adapter.sells) == 1
+
+
+@pytest.mark.asyncio
+async def test_confirmed_resend_replaces_a_failed_order(rows, locks):
+    _seed(rows, sell="90", buy="30")
+    adapter = _Adapter(fail=ExchangeConnectionError("timeout"))
+    failed = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        client_order_id="net-first",
+    )
+    assert failed.executed is False
+    assert locks.docs[0]["in_flight"]["client_order_id"] == "net-first"
+
+    adapter.fail = None
+    resent = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        client_order_id="net-second",
+        replace_in_flight=True,
+    )
+    assert resent.executed is True
+    assert len(adapter.sells) == 2
+    assert adapter.sells[1]["client_order_id"] == "net-second"
+    assert locks.docs[0]["in_flight"] is None
+    assert _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE).pending_qty == Decimal(0)
+    assert _row(rows, RebalanceDirection.BUY_BASE_WITH_QUOTE).pending_qty == Decimal(0)
+
+
+@pytest.mark.asyncio
+async def test_confirmed_resend_does_not_steal_a_live_claim(rows, locks):
+    _seed(rows, sell="90", buy="30")
+    claimed, reason = await claim_rebalance_pair("HIVE", "BTC", "binance_convert", "owner-live")
+    assert claimed is True
+    assert reason == ""
+    adapter = _Adapter()
+    blocked = await execute_net_rebalance(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        client_order_id="net-second",
+        replace_in_flight=True,
+    )
+    assert blocked.executed is False
+    assert blocked.reason.startswith("Another net trade")
+    assert adapter.sells == []
+    assert locks.docs[0]["owner"] == "owner-live"
+    assert locks.docs[0]["in_flight"] is None
+
+
+@pytest.mark.asyncio
+async def test_confirmed_dev_resend_replaces_a_failed_order(rows, locks):
+    _seed(rows, sell="90", buy="30")
+    adapter = _Adapter(fail=ExchangeConnectionError("timeout"))
+    failed = await execute_dev_hive_trade(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        side=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+        quantity=Decimal(10),
+        client_order_id="dev-first",
+    )
+    assert failed.executed is False
+    assert locks.docs[0]["in_flight"]["client_order_id"] == "dev-first"
+
+    quiet = await execute_dev_hive_trade(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        side=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+        quantity=Decimal(10),
+        client_order_id="dev-quiet",
+    )
+    assert quiet.executed is False
+    assert quiet.reason.startswith("A net order may already have been sent (dev-first)")
+    assert len(adapter.sells) == 1
+
+    adapter.fail = None
+    resent = await execute_dev_hive_trade(
+        exchange_adapter=adapter,
+        base_asset="HIVE",
+        quote_asset="BTC",
+        side=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+        quantity=Decimal(10),
+        client_order_id="dev-second",
+        replace_in_flight=True,
+    )
+    assert resent.executed is True
+    assert adapter.sells[1]["client_order_id"] == "dev-second"
+    assert locks.docs[0]["in_flight"] is None
+    assert _row(rows, RebalanceDirection.SELL_BASE_FOR_QUOTE).pending_qty == Decimal(80)
 
 
 @pytest.mark.asyncio

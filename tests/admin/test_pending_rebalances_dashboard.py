@@ -737,6 +737,148 @@ async def test_net_trade_refuses_the_wrong_exchange(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_in_flight_block_asks_before_it_resends(monkeypatch):
+    from v4vapp_backend_v2.conversion.exchange_rebalance import RebalanceResult
+
+    sent, _accounting = _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="60", can_execute=True),
+    )
+    calls: list[dict] = []
+
+    async def fake_execute(**kwargs):
+        calls.append(kwargs)
+        sent.update(kwargs)
+        if kwargs.get("replace_in_flight"):
+            return RebalanceResult(executed=True, reason="resent", pending_qty=Decimal(0))
+        return RebalanceResult(
+            executed=False,
+            reason=(
+                "A net order may already have been sent (net-first). "
+                "Sending another can duplicate it."
+            ),
+            pending_qty=Decimal(60),
+        )
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.execute_net_rebalance",
+        fake_execute,
+    )
+    blocked = await dashboard_api.dashboard_net_trade(
+        dashboard_api.NetTradeBody(
+            base_asset="HIVE",
+            quote_asset="BTC",
+            exchange="binance_convert",
+            confirm_qty="60",
+        )
+    )
+    blocked_body = json.loads(blocked.body)
+    assert blocked.status_code == 409
+    assert blocked_body["ok"] is False
+    assert blocked_body["confirm_resend"] is True
+    assert "net-first" in blocked_body["detail"]
+    assert calls[0]["replace_in_flight"] is False
+
+    resent = await dashboard_api.dashboard_net_trade(
+        dashboard_api.NetTradeBody(
+            base_asset="HIVE",
+            quote_asset="BTC",
+            exchange="binance_convert",
+            confirm_qty="60",
+            confirm_resend=True,
+        )
+    )
+    resent_body = json.loads(resent.body)
+    assert resent.status_code == 200
+    assert resent_body["ok"] is True
+    assert calls[1]["replace_in_flight"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_live_net_lock_stays_a_refusal(monkeypatch):
+    from v4vapp_backend_v2.conversion.exchange_rebalance import RebalanceResult
+
+    _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="60", can_execute=True),
+    )
+
+    async def fake_execute(**kwargs):
+        return RebalanceResult(
+            executed=False,
+            reason="Another net trade is already in progress",
+            pending_qty=Decimal(0),
+        )
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.execute_net_rebalance",
+        fake_execute,
+    )
+    response = await dashboard_api.dashboard_net_trade(
+        dashboard_api.NetTradeBody(
+            base_asset="HIVE",
+            quote_asset="BTC",
+            exchange="binance_convert",
+            confirm_qty="60",
+            confirm_resend=True,
+        )
+    )
+    body = json.loads(response.body)
+    assert response.status_code == 409
+    assert body["ok"] is False
+    assert "confirm_resend" not in body
+    assert body["detail"].startswith("Another net trade")
+
+
+@pytest.mark.asyncio
+async def test_development_resend_confirmation_reaches_the_dev_trade(monkeypatch):
+    from v4vapp_backend_v2.conversion.exchange_rebalance import RebalanceResult
+
+    _patch_manual_net(
+        monkeypatch,
+        trading="held",
+        position=_net_position(qty="60", can_execute=True),
+        price=Decimal("0.00001"),
+    )
+    calls: list[dict] = []
+
+    async def fake_dev(**kwargs):
+        calls.append(kwargs)
+        if kwargs.get("replace_in_flight"):
+            return RebalanceResult(executed=True, reason="dev resent", pending_qty=Decimal(0))
+        return RebalanceResult(
+            executed=False,
+            reason="A net order may already have been sent (dev-first). Sending another can duplicate it.",
+            pending_qty=Decimal(10),
+        )
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.development_mode",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.conversion.exchange_process.execute_dev_hive_trade",
+        fake_dev,
+    )
+    blocked = await dashboard_api.dashboard_net_trade(
+        _chunk_body(confirm_qty="0", chunk_hive="10", chunk_side="sell")
+    )
+    blocked_body = json.loads(blocked.body)
+    assert blocked.status_code == 409
+    assert blocked_body["confirm_resend"] is True
+    assert calls[0]["replace_in_flight"] is False
+
+    resent = await dashboard_api.dashboard_net_trade(
+        _chunk_body(confirm_qty="0", chunk_hive="10", chunk_side="sell", confirm_resend=True)
+    )
+    assert resent.status_code == 200
+    assert json.loads(resent.body)["ok"] is True
+    assert calls[1]["replace_in_flight"] is True
+
+
+@pytest.mark.asyncio
 async def test_net_trade_sends_the_confirmed_amount_while_held(monkeypatch):
     sent, accounting = _patch_manual_net(
         monkeypatch,
