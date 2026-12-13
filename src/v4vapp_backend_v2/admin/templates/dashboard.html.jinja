@@ -61,14 +61,22 @@
 
     .pending-split-buy {
         right: 50%;
-        background: var(--bs-success, #198754);
+        background: #0891b2;
         border-radius: 0.6rem 0 0 0.6rem;
     }
 
     .pending-split-sell {
         left: 50%;
-        background: var(--bs-danger, #dc3545);
+        background: #c026d3;
         border-radius: 0 0.6rem 0.6rem 0;
+    }
+
+    .pending-split-buy-label {
+        color: #0891b2;
+    }
+
+    .pending-split-sell-label {
+        color: #c026d3;
     }
 
     .pending-split-net {
@@ -436,11 +444,11 @@
             ? '<div class="w-50"></div><div class="w-50 text-end">' + netLabel + '</div>'
             : '<div class="w-50">' + netLabel + '</div><div class="w-50"></div>';
         return '<div class="d-flex justify-content-between align-items-baseline small mb-1">'
-            + '<span><span class="text-success">Buy</span> <strong>'
+            + '<span><span class="pending-split-buy-label">Buy</span> <strong>'
             + escHtml(buy.pending_qty_fmt || '—') + '</strong></span>'
             + '<span class="text-muted">' + escHtml(scaleText) + '</span>'
             + '<span><strong>' + escHtml(sell.pending_qty_fmt || '—')
-            + '</strong> <span class="text-danger">Sell</span></span></div>'
+            + '</strong> <span class="pending-split-sell-label">Sell</span></span></div>'
             + '<div class="pending-split-track" role="img" aria-label="' + escAttr(described) + '">'
             + '<div class="pending-split-buy" style="width: ' + buyWidth.toFixed(1) + '%"></div>'
             + '<div class="pending-split-sell" style="width: ' + sellWidth.toFixed(1) + '%"></div>'
@@ -454,11 +462,17 @@
             + '<div class="d-flex small mt-1">' + netSide + '</div>';
     }
 
+    function pairHasPending(pair) {
+        const chart = (pair && pair.chart) || {};
+        return (Number(chart.buy_half_pct) || 0) > 0 || (Number(chart.sell_half_pct) || 0) > 0;
+    }
+
     function renderPendingSummary(data) {
         const section = document.getElementById('pending-summary-section');
         const statusEl = document.getElementById('pending-summary-status');
         if (!section) return;
         if (data.error) {
+            section.hidden = false;
             if (statusEl) statusEl.textContent = 'Unavailable';
             section.innerHTML = '<div class="text-danger small">Failed to load: '
                 + escHtml(String(data.error)) + '</div>';
@@ -481,12 +495,15 @@
                 statusEl.textContent += ' · no trade';
             }
         }
-        if (pairs.length === 0) {
-            section.innerHTML = '<div class="text-muted">No pending rebalances.</div>';
+        const pendingPairs = pairs.filter(pairHasPending);
+        if (pendingPairs.length === 0) {
+            section.hidden = true;
+            section.innerHTML = '';
             return;
         }
+        section.hidden = false;
         let html = '';
-        for (const pair of pairs) {
+        for (const pair of pendingPairs) {
             html += '<div class="mb-3">'
                 + '<div class="d-flex justify-content-between align-items-baseline mb-2">'
                 + '<strong>' + escHtml(pair.symbol || '') + '</strong>'
@@ -713,6 +730,7 @@
                 if (statusEl) statusEl.textContent = 'Unavailable';
                 const section = document.getElementById('pending-summary-section');
                 if (section) {
+                    section.hidden = false;
                     section.innerHTML = '<div class="text-danger small">Failed to load: '
                         + escHtml(String(err)) + '</div>';
                 }

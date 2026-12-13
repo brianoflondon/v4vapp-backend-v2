@@ -566,6 +566,13 @@ def test_dashboard_template_puts_the_buy_sell_summary_above_the_moved_links():
     assert "renderPendingSplit" in html
     assert "pending-split-track" in html
     assert "pending-split-min" in html
+    assert 'background: #0891b2' in html
+    assert 'background: #c026d3' in html
+    assert "pending-split-buy-label" in html
+    assert "pending-split-sell-label" in html
+    assert "pairs.filter(pairHasPending)" in html
+    assert "section.hidden = true" in html
+    assert "No pending rebalances." not in html
     assert "data-net-trade" not in html
     assert "data-chunk-trade" not in html
     assert "data-chunk-hive" not in html

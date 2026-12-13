@@ -98,12 +98,37 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "The last 20 fills" in html
     assert "side.avg_rate_fmt" in html
     assert "row.sats_fmt" in html
+    skipped = html.index("if (!pairHasPending(pair))")
     head = html.index("renderRebalanceSideHead(pair.buy")
     graph = html.index("+ renderPendingSplit(pair)")
-    detail = html.index("renderRebalanceSideDetail(pair.buy")
+    detail = html.index("renderRebalanceSideDetail(pair.buy || {}, 'buy')")
+    sell_detail = html.index("renderRebalanceSideDetail(pair.sell || {}, 'sell')")
     net = html.index("+ renderNetTrade(pair, !!data.development)")
-    assert head < graph < detail < net
+    assert skipped < head < graph < detail < sell_detail < net
+    assert "data-order-detail" in html
+    assert "pending-segment-tip" in html
+    assert "order.rate_fmt" in html
+    assert "order.sats_fmt" in html
     assert "pending-split-min" in html
+    assert "pending-split-segment" in html
+    assert "pending-order-key" in html
+    assert "BUY_SHADES" in html
+    assert "SELL_SHADES" in html
+    assert "#0891b2" in html
+    assert "#c026d3" in html
+    assert "pending-split-buy-label" in html
+    assert "pending-split-sell-label" in html
+    assert "pending-split-range-buy" in html
+    assert "pending-split-range-sell" in html
+    assert "buyWidth > 0" in html
+    assert "sellWidth > 0" in html
+    assert "=== 'DASH'" in html
+    assert "renderDevPairFallback(data, 'HIVE')" in html
+    assert "renderDevPairFallback(data, 'DASH')" not in html
+    assert "['HIVE', 'DASH']" not in html
+    assert "renderSideSegments('buy'" in html
+    assert "renderSideSegments('sell'" in html
+    assert "orderShade(sideName, index)" in html
     assert "Qty " in html
     assert "Notional " in html
 

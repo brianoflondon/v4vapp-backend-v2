@@ -10,9 +10,27 @@
     .pending-split-track {
         position: relative;
         height: 1.15rem;
-        background: var(--bs-tertiary-bg, #e9ecef);
+        background: transparent;
         border-radius: 0.6rem;
         overflow: hidden;
+    }
+
+    .pending-split-range {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 50%;
+        background: var(--bs-tertiary-bg, #e9ecef);
+    }
+
+    .pending-split-range-buy {
+        left: 0;
+        border-radius: 0.6rem 0 0 0.6rem;
+    }
+
+    .pending-split-range-sell {
+        left: 50%;
+        border-radius: 0 0.6rem 0.6rem 0;
     }
 
     .pending-split-center {
@@ -23,7 +41,7 @@
         width: 2px;
         transform: translateX(-1px);
         background: var(--bs-body-color, #212529);
-        z-index: 1;
+        z-index: 2;
     }
 
     .pending-split-buy,
@@ -31,18 +49,51 @@
         position: absolute;
         top: 0;
         bottom: 0;
+        z-index: 1;
+        display: flex;
+        overflow: hidden;
     }
 
     .pending-split-buy {
         right: 50%;
-        background: var(--bs-success, #198754);
+        flex-direction: row-reverse;
         border-radius: 0.6rem 0 0 0.6rem;
     }
 
     .pending-split-sell {
         left: 50%;
-        background: var(--bs-danger, #dc3545);
         border-radius: 0 0.6rem 0.6rem 0;
+    }
+
+    .pending-split-buy.pending-split-solid {
+        background: #0891b2;
+    }
+
+    .pending-split-sell.pending-split-solid {
+        background: #c026d3;
+    }
+
+    .pending-split-buy-label {
+        color: #0891b2;
+    }
+
+    .pending-split-sell-label {
+        color: #c026d3;
+    }
+
+    .pending-split-segment {
+        height: 100%;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+    }
+
+    .pending-order-key {
+        display: inline-block;
+        width: 0.65rem;
+        height: 0.65rem;
+        margin-right: 0.35rem;
+        border-radius: 0.15rem;
+        vertical-align: -0.1em;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
     }
 
     .pending-split-net {
@@ -57,6 +108,21 @@
         margin-left: -1px;
         background: var(--bs-body-color, #212529);
         z-index: 2;
+    }
+
+    .pending-segment-tip {
+        position: fixed;
+        z-index: 1080;
+        display: none;
+        max-width: 24rem;
+        padding: 0.3rem 0.5rem;
+        border-radius: 0.35rem;
+        background: var(--bs-body-color, #212529);
+        color: var(--bs-body-bg, #fff);
+        font-size: 0.75rem;
+        line-height: 1.35;
+        pointer-events: none;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
     }
 </style>
 {% endblock %}
@@ -139,21 +205,101 @@
             + '</div>';
     }
 
-    function renderRebalanceSideDetail(side) {
+    const BUY_SHADES = [
+        '#083344', '#155e75', '#0e7490', '#0891b2',
+        '#06b6d4', '#22d3ee', '#67e8f9', '#0b6278'
+    ];
+    const SELL_SHADES = [
+        '#4a044e', '#701a75', '#86198f', '#a21caf',
+        '#c026d3', '#d946ef', '#e879f9', '#f0abfc'
+    ];
+
+    function orderShade(sideName, index) {
+        const palette = sideName === 'sell' ? SELL_SHADES : BUY_SHADES;
+        const shade = palette[Math.abs(index) % palette.length];
+        return shade;
+    }
+
+    function sideOrders(side) {
+        if (Array.isArray(side.orders) && side.orders.length) {
+            return side.orders;
+        }
+        return (Array.isArray(side.transaction_ids) ? side.transaction_ids : []).map(function (id) {
+            return { short_id: id, account: '', value_fmt: '', hive_qty: '' };
+        });
+    }
+
+    function orderShares(orders) {
+        const count = orders.length;
+        if (!count) return [];
+        const qtys = orders.map(function (order) {
+            const qty = Number(order && order.hive_qty);
+            return Number.isFinite(qty) && qty > 0 ? qty : 0;
+        });
+        const total = qtys.reduce(function (sum, qty) { return sum + qty; }, 0);
+        if (total <= 0 || qtys.some(function (qty) { return qty <= 0; })) {
+            return qtys.map(function () { return 1 / count; });
+        }
+        const floor = Math.min(0.03, 1 / count);
+        if (floor * count >= 0.999) {
+            return qtys.map(function () { return 1 / count; });
+        }
+        const rest = 1 - floor * count;
+        return qtys.map(function (qty) { return floor + rest * (qty / total); });
+    }
+
+    function orderDetailText(order) {
+        if (!order || typeof order === 'string') return String(order || '');
+        const parts = [];
+        if (order.age) parts.push(String(order.age));
+        if (order.rate_fmt) parts.push(String(order.rate_fmt));
+        if (order.value_fmt) parts.push(String(order.value_fmt));
+        if (order.sats_fmt) parts.push(String(order.sats_fmt));
+        if (order.account) parts.push(String(order.account));
+        return parts.join(' · ') || String(order.short_id || '');
+    }
+
+    function renderSideSegments(sideName, side, totalWidth) {
+        if (!(totalWidth > 0)) return '';
+        const orders = sideOrders(side);
+        const cls = 'pending-split-' + sideName;
+        if (!orders.length) {
+            return '<div class="' + cls + ' pending-split-solid" style="width: '
+                + totalWidth.toFixed(1) + '%"></div>';
+        }
+        const shares = orderShares(orders);
+        let html = '<div class="' + cls + '" style="width: ' + totalWidth.toFixed(1) + '%">';
+        orders.forEach(function (order, index) {
+            const share = shares[index] || 0;
+            if (share <= 0) return;
+            const pct = (share * 100).toFixed(2);
+            const basis = index === orders.length - 1 ? '1 1 ' : '0 0 ';
+            const detail = orderDetailText(order);
+            html += '<div class="pending-split-segment" style="flex: ' + basis + pct
+                + '%; background: ' + orderShade(sideName, index)
+                + '" data-order-detail="' + escAttr(detail)
+                + '" title="' + escAttr(detail) + '"></div>';
+        });
+        html += '</div>';
+        return html;
+    }
+
+    function pairHasPending(pair) {
+        const chart = (pair && pair.chart) || {};
+        return (Number(chart.buy_half_pct) || 0) > 0 || (Number(chart.sell_half_pct) || 0) > 0;
+    }
+
+    function renderRebalanceSideDetail(side, sideName) {
         const qtyPct = side.qty_pct == null ? 'no minimum' : (Number(side.qty_pct).toFixed(0) + '%');
         const notionalPct = side.notional_pct == null
             ? 'no minimum'
             : (Number(side.notional_pct).toFixed(0) + '%');
-        const orderRows = Array.isArray(side.orders) && side.orders.length
-            ? side.orders
-            : (Array.isArray(side.transaction_ids) ? side.transaction_ids : []).map(function (id) {
-                return { short_id: id, account: '', value_fmt: '' };
-            });
+        const orderRows = sideOrders(side);
         let idHtml = '';
         if (orderRows.length) {
             const shown = orderRows.slice(0, 20);
             idHtml = '<details class="small mt-2"><summary class="text-muted">Orders</summary><ul class="mb-0 ps-3">';
-            for (const order of shown) {
+            shown.forEach(function (order, index) {
                 const row = typeof order === 'string'
                     ? { age: '', rate_fmt: '', value_fmt: '', account: '', short_id: order }
                     : order;
@@ -166,9 +312,12 @@
                 const titleAttr = row.short_id
                     ? ' title="' + escAttr(row.short_id) + '"'
                     : '';
-                idHtml += '<li' + titleAttr + '>'
+                const key = '<span class="pending-order-key" style="background: '
+                    + orderShade(sideName, index) + '" title="'
+                    + escAttr(orderDetailText(row)) + '"></span>';
+                idHtml += '<li' + titleAttr + '>' + key
                     + (parts.join(' · ') || escHtml(String(row.short_id || ''))) + '</li>';
-            }
+            });
             if (orderRows.length > shown.length) {
                 idHtml += '<li class="text-muted">+' + (orderRows.length - shown.length) + ' more</li>';
             }
@@ -189,6 +338,7 @@
         const buyWidth = Math.max(0, Math.min(50, Number(chart.buy_half_pct) || 0));
         const sellWidth = Math.max(0, Math.min(50, Number(chart.sell_half_pct) || 0));
         const netWidth = Math.max(0, Math.min(50, Number(chart.net_half_pct) || 0));
+        if (!(buyWidth > 0) && !(sellWidth > 0)) return '';
         const direction = chart.net_direction || '';
         const minWidth = Number(chart.min_half_pct);
         const hasMin = Number.isFinite(minWidth) && minWidth > 0;
@@ -204,25 +354,34 @@
         let netFill = '';
         let netLabel = '<span class="text-muted">Net flat</span>';
         if (direction === 'buy') {
-            netFill = '<div class="pending-split-buy" style="width: ' + netWidth.toFixed(1) + '%"></div>';
+            netFill = '<div class="pending-split-buy pending-split-solid" style="width: '
+                + netWidth.toFixed(1) + '%"></div>';
             netLabel = '<span>← Net buy ' + escHtml(chart.net_qty_fmt || '') + '</span>';
         } else if (direction === 'sell') {
-            netFill = '<div class="pending-split-sell" style="width: ' + netWidth.toFixed(1) + '%"></div>';
+            netFill = '<div class="pending-split-sell pending-split-solid" style="width: '
+                + netWidth.toFixed(1) + '%"></div>';
             netLabel = '<span>Net sell ' + escHtml(chart.net_qty_fmt || '') + ' →</span>';
         }
         let minMarks = '';
         let minNote = '';
         if (hasMin) {
             const clamped = Math.max(0, Math.min(50, minWidth));
-            const left = (50 - clamped).toFixed(1);
-            const right = (50 + clamped).toFixed(1);
             const minTitle = 'Minimum ' + (chart.min_qty_fmt || '');
-            minMarks = '<div class="pending-split-min" style="left: ' + left
-                + '%" title="' + escAttr(minTitle) + '"></div>'
-                + '<div class="pending-split-min" style="left: ' + right
-                + '%" title="' + escAttr(minTitle) + '"></div>';
-            minNote = '. Minimum ' + (chart.min_qty_fmt || '') + ' marked on both sides';
+            const mark = function (left) {
+                return '<div class="pending-split-min" style="left: ' + left
+                    + '%" title="' + escAttr(minTitle) + '"></div>';
+            };
+            if (buyWidth > 0) minMarks += mark((50 - clamped).toFixed(1));
+            if (sellWidth > 0) minMarks += mark((50 + clamped).toFixed(1));
+            minNote = '. Minimum ' + (chart.min_qty_fmt || '') + ' marked on a side that has a bar';
         }
+        const ranges = (buyWidth > 0 ? '<div class="pending-split-range pending-split-range-buy"></div>' : '')
+            + (sellWidth > 0 ? '<div class="pending-split-range pending-split-range-sell"></div>' : '');
+        const netRange = direction === 'buy' && buyWidth > 0
+            ? '<div class="pending-split-range pending-split-range-buy"></div>'
+            : (direction === 'sell' && sellWidth > 0
+                ? '<div class="pending-split-range pending-split-range-sell"></div>'
+                : '');
         const netDescribed = (direction
             ? ('Net ' + direction + ' ' + (chart.net_qty_fmt || ''))
             : 'Net flat') + minNote;
@@ -230,21 +389,25 @@
             ? '<div class="w-50"></div><div class="w-50 text-end">' + netLabel + '</div>'
             : '<div class="w-50">' + netLabel + '</div><div class="w-50"></div>';
         return '<div class="d-flex justify-content-between align-items-baseline small mb-1">'
-            + '<span><span class="text-success">Buy</span> <strong>'
+            + '<span><span class="pending-split-buy-label">Buy</span> <strong>'
             + escHtml(buy.pending_qty_fmt || '—') + '</strong></span>'
             + '<span class="text-muted">' + escHtml(scaleText) + '</span>'
             + '<span><strong>' + escHtml(sell.pending_qty_fmt || '—')
-            + '</strong> <span class="text-danger">Sell</span></span></div>'
+            + '</strong> <span class="pending-split-sell-label">Sell</span></span></div>'
             + '<div class="pending-split-track" role="img" aria-label="' + escAttr(described) + '">'
-            + '<div class="pending-split-buy" style="width: ' + buyWidth.toFixed(1) + '%"></div>'
-            + '<div class="pending-split-sell" style="width: ' + sellWidth.toFixed(1) + '%"></div>'
+            + ranges
+            + renderSideSegments('buy', buy, buyWidth)
+            + renderSideSegments('sell', sell, sellWidth)
             + '<div class="pending-split-center"></div></div>'
-            + '<div class="pending-split-net mt-2">'
-            + '<div class="pending-split-track" role="img" aria-label="' + escAttr(netDescribed) + '">'
-            + netFill
-            + '<div class="pending-split-center"></div></div>'
-            + minMarks
-            + '</div>'
+            + (netRange
+                ? ('<div class="pending-split-net mt-2">'
+                    + '<div class="pending-split-track" role="img" aria-label="' + escAttr(netDescribed) + '">'
+                    + netRange
+                    + netFill
+                    + '<div class="pending-split-center"></div></div>'
+                    + minMarks
+                    + '</div>')
+                : '')
             + '<div class="d-flex small mt-1">' + netSide + '</div>';
     }
 
@@ -387,18 +550,17 @@
             }
         }
         let html = '';
-        if (data.development) {
-            ['HIVE', 'DASH'].forEach(function (base) {
-                if (!hasWiredBase(pairs, base)) {
-                    html += renderDevPairFallback(data, base);
-                }
-            });
+        if (data.development && !hasWiredBase(pairs, 'HIVE')) {
+            html += renderDevPairFallback(data, 'HIVE');
         }
         if (pairs.length === 0 && !html) {
             section.innerHTML = '<div class="text-muted">No pending rebalances.</div>';
             return;
         }
         for (const pair of pairs) {
+            if (!pairHasPending(pair)) {
+                if (String(pair.base_asset || '').toUpperCase() === 'DASH') continue;
+            }
             html += '<div class="border rounded p-3 mb-3">'
                 + '<div class="d-flex justify-content-between align-items-baseline mb-3">'
                 + '<strong>' + escHtml(pair.symbol || '') + '</strong>'
@@ -409,8 +571,8 @@
                 + '</div>'
                 + renderPendingSplit(pair)
                 + '<div class="row g-3 mt-2">'
-                + '<div class="col-md-6">' + renderRebalanceSideDetail(pair.buy || {}) + '</div>'
-                + '<div class="col-md-6">' + renderRebalanceSideDetail(pair.sell || {}) + '</div>'
+                + '<div class="col-md-6">' + renderRebalanceSideDetail(pair.buy || {}, 'buy') + '</div>'
+                + '<div class="col-md-6">' + renderRebalanceSideDetail(pair.sell || {}, 'sell') + '</div>'
                 + '</div>'
                 + renderNetTrade(pair, !!data.development)
                 + '</div>';
@@ -511,7 +673,45 @@
     }
 
     const pendingSection = document.getElementById('pending-rebalances-section');
+    const segmentTip = document.createElement('div');
+    segmentTip.className = 'pending-segment-tip';
+    document.body.appendChild(segmentTip);
+
+    function placeSegmentTip(segment) {
+        const text = segment.getAttribute('data-order-detail') || '';
+        if (!text) {
+            segmentTip.style.display = 'none';
+            return;
+        }
+        segmentTip.textContent = text;
+        segmentTip.style.display = 'block';
+        segmentTip.style.transform = 'translate(-50%, -100%)';
+        const rect = segment.getBoundingClientRect();
+        const tipRect = segmentTip.getBoundingClientRect();
+        const half = tipRect.width / 2;
+        const left = Math.max(half + 8, Math.min(rect.left + rect.width / 2, window.innerWidth - half - 8));
+        let top = rect.top - 8;
+        if (top < tipRect.height + 8) {
+            segmentTip.style.transform = 'translate(-50%, 0)';
+            top = rect.bottom + 8;
+        }
+        segmentTip.style.left = left + 'px';
+        segmentTip.style.top = top + 'px';
+    }
+
     if (pendingSection) {
+        pendingSection.addEventListener('mouseover', function (event) {
+            const segment = event.target.closest('.pending-split-segment');
+            if (!segment) return;
+            placeSegmentTip(segment);
+        });
+        pendingSection.addEventListener('mouseout', function (event) {
+            const segment = event.target.closest('.pending-split-segment');
+            if (!segment) return;
+            const next = event.relatedTarget;
+            if (next && next.closest && next.closest('.pending-split-segment')) return;
+            segmentTip.style.display = 'none';
+        });
         pendingSection.addEventListener('click', async function (event) {
             const chunkButton = event.target.closest('[data-chunk-trade]');
             const netButton = event.target.closest('[data-net-trade]');
