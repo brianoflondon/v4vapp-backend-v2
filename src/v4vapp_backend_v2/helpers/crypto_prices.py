@@ -1635,7 +1635,7 @@ class CoinMarketCap(QuoteService):
                     hive_hbd = hive_usd / hbd_usd
                 else:
                     hive_hbd = Decimal(0)
-                    logger.warning(
+                    logger.debug(
                         f"{ICON} CoinMarketCap HBD price is missing; keeping the other prices",
                         extra={"notification": False, "source": self.__class__.__name__},
                     )
