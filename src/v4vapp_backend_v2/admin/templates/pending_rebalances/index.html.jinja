@@ -10,27 +10,9 @@
     .pending-split-track {
         position: relative;
         height: 1.15rem;
-        background: transparent;
+        background: var(--bs-tertiary-bg, #e9ecef);
         border-radius: 0.6rem;
         overflow: hidden;
-    }
-
-    .pending-split-range {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        width: 50%;
-        background: var(--bs-tertiary-bg, #e9ecef);
-    }
-
-    .pending-split-range-buy {
-        left: 0;
-        border-radius: 0.6rem 0 0 0.6rem;
-    }
-
-    .pending-split-range-sell {
-        left: 50%;
-        border-radius: 0 0.6rem 0.6rem 0;
     }
 
     .pending-split-center {
@@ -366,22 +348,15 @@
         let minNote = '';
         if (hasMin) {
             const clamped = Math.max(0, Math.min(50, minWidth));
+            const left = (50 - clamped).toFixed(1);
+            const right = (50 + clamped).toFixed(1);
             const minTitle = 'Minimum ' + (chart.min_qty_fmt || '');
-            const mark = function (left) {
-                return '<div class="pending-split-min" style="left: ' + left
-                    + '%" title="' + escAttr(minTitle) + '"></div>';
-            };
-            if (buyWidth > 0) minMarks += mark((50 - clamped).toFixed(1));
-            if (sellWidth > 0) minMarks += mark((50 + clamped).toFixed(1));
-            minNote = '. Minimum ' + (chart.min_qty_fmt || '') + ' marked on a side that has a bar';
+            minMarks = '<div class="pending-split-min" style="left: ' + left
+                + '%" title="' + escAttr(minTitle) + '"></div>'
+                + '<div class="pending-split-min" style="left: ' + right
+                + '%" title="' + escAttr(minTitle) + '"></div>';
+            minNote = '. Minimum ' + (chart.min_qty_fmt || '') + ' marked on both sides';
         }
-        const ranges = (buyWidth > 0 ? '<div class="pending-split-range pending-split-range-buy"></div>' : '')
-            + (sellWidth > 0 ? '<div class="pending-split-range pending-split-range-sell"></div>' : '');
-        const netRange = direction === 'buy' && buyWidth > 0
-            ? '<div class="pending-split-range pending-split-range-buy"></div>'
-            : (direction === 'sell' && sellWidth > 0
-                ? '<div class="pending-split-range pending-split-range-sell"></div>'
-                : '');
         const netDescribed = (direction
             ? ('Net ' + direction + ' ' + (chart.net_qty_fmt || ''))
             : 'Net flat') + minNote;
@@ -395,19 +370,15 @@
             + '<span><strong>' + escHtml(sell.pending_qty_fmt || '—')
             + '</strong> <span class="pending-split-sell-label">Sell</span></span></div>'
             + '<div class="pending-split-track" role="img" aria-label="' + escAttr(described) + '">'
-            + ranges
             + renderSideSegments('buy', buy, buyWidth)
             + renderSideSegments('sell', sell, sellWidth)
             + '<div class="pending-split-center"></div></div>'
-            + (netRange
-                ? ('<div class="pending-split-net mt-2">'
-                    + '<div class="pending-split-track" role="img" aria-label="' + escAttr(netDescribed) + '">'
-                    + netRange
-                    + netFill
-                    + '<div class="pending-split-center"></div></div>'
-                    + minMarks
-                    + '</div>')
-                : '')
+            + '<div class="pending-split-net mt-2">'
+            + '<div class="pending-split-track" role="img" aria-label="' + escAttr(netDescribed) + '">'
+            + netFill
+            + '<div class="pending-split-center"></div></div>'
+            + minMarks
+            + '</div>'
             + '<div class="d-flex small mt-1">' + netSide + '</div>';
     }
 
@@ -487,39 +458,6 @@
             + button + '</div>';
     }
 
-    function hasWiredBase(pairs, base) {
-        return (pairs || []).some(function (pair) {
-            const net = pair.net || {};
-            return net.wired && String(pair.base_asset || '').toUpperCase() === base;
-        });
-    }
-
-    function renderDevPairFallback(data, base) {
-        const exchange = data.development_exchange || '';
-        if (!exchange) {
-            return '<div class="border rounded p-3 mb-3 small text-muted">'
-                + 'Development trading needs a live exchange adapter.</div>';
-        }
-        const pair = {
-            base_asset: base,
-            quote_asset: 'BTC',
-            exchange: exchange,
-            net: {
-                wired: true,
-                direction: null,
-                net_qty: '0',
-                net_qty_fmt: '',
-                reason: 'No pending net',
-                can_execute: false,
-            },
-        };
-        return '<div class="border rounded p-3 mb-3">'
-            + '<div class="d-flex justify-content-between align-items-baseline mb-1">'
-            + '<strong>' + escHtml(base) + '/BTC</strong>'
-            + '<span class="text-muted small">' + escHtml(exchange) + '</span></div>'
-            + renderNetTrade(pair, true) + '</div>';
-    }
-
     function renderPendingRebalances(data) {
         const section = document.getElementById('pending-rebalances-section');
         const statusEl = document.getElementById('pending-rebalances-status');
@@ -550,17 +488,8 @@
             }
         }
         let html = '';
-        if (data.development && !hasWiredBase(pairs, 'HIVE')) {
-            html += renderDevPairFallback(data, 'HIVE');
-        }
-        if (pairs.length === 0 && !html) {
-            section.innerHTML = '<div class="text-muted">No pending rebalances.</div>';
-            return;
-        }
         for (const pair of pairs) {
-            if (!pairHasPending(pair)) {
-                if (String(pair.base_asset || '').toUpperCase() === 'DASH') continue;
-            }
+            if (!pairHasPending(pair)) continue;
             html += '<div class="border rounded p-3 mb-3">'
                 + '<div class="d-flex justify-content-between align-items-baseline mb-3">'
                 + '<strong>' + escHtml(pair.symbol || '') + '</strong>'
@@ -576,6 +505,10 @@
                 + '</div>'
                 + renderNetTrade(pair, !!data.development)
                 + '</div>';
+        }
+        if (!html) {
+            section.innerHTML = '<div class="text-muted">No pending rebalances.</div>';
+            return;
         }
         section.innerHTML = html;
     }

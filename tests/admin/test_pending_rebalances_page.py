@@ -118,14 +118,9 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "#dc3545" in html
     assert "pending-split-buy-label" in html
     assert "pending-split-sell-label" in html
-    assert "pending-split-range-buy" in html
-    assert "pending-split-range-sell" in html
-    assert "buyWidth > 0" in html
-    assert "sellWidth > 0" in html
-    assert "=== 'DASH'" in html
-    assert "renderDevPairFallback(data, 'HIVE')" in html
-    assert "renderDevPairFallback(data, 'DASH')" not in html
-    assert "['HIVE', 'DASH']" not in html
+    assert "background: var(--bs-tertiary-bg, #e9ecef)" in html
+    assert "if (!pairHasPending(pair)) continue" in html
+    assert "pending-split-range" not in html
     assert "renderSideSegments('buy'" in html
     assert "renderSideSegments('sell'" in html
     assert "orderShade(sideName, index)" in html
