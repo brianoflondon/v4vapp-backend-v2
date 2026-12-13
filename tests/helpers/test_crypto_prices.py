@@ -257,6 +257,67 @@ async def test_coin_market_cap_quote_service_error(mocker):
     assert "Rate limit exceeded" in quote.error
 
 
+def _cmc_body_with_null_hbd() -> dict:
+    with open("tests/data/crypto_prices/CoinMarketCap.json") as f_in:
+        body = json.load(f_in)["raw_response"]
+    body["data"]["5375"]["quote"]["USD"]["price"] = None
+    return body
+
+
+@pytest.mark.asyncio
+async def test_coin_market_cap_null_hbd_keeps_other_prices(mocker):
+    """An inactive HBD with a null USD price must not fail the CoinMarketCap quote."""
+    body = _cmc_body_with_null_hbd()
+    mock_response = Response(
+        status_code=200,
+        request=Request(method="GET", url=ALL_PRICES_COINMARKETCAP),
+        json=body,
+    )
+    mocker.patch("httpx.AsyncClient.get", new=AsyncMock(return_value=mock_response))
+
+    quote = await CoinMarketCap().get_quote(use_cache=False)
+
+    assert quote.error == ""
+    assert quote.hbd_usd == Decimal(0)
+    assert quote.hive_hbd == Decimal(0)
+    assert quote.hive_usd > 0
+    assert quote.btc_usd > 0
+    assert quote.dash_usd > 0
+    assert quote.raw_response == body
+
+
+def test_average_quote_skips_missing_hbd():
+    """A CoinMarketCap quote with no HBD price must not pull the HBD average to zero."""
+    all_quotes = AllQuotes()
+    all_quotes.quotes = {
+        "CoinGecko": QuoteResponse(
+            hive_usd=Decimal("0.20"),
+            hbd_usd=Decimal("0.98"),
+            btc_usd=Decimal(50000),
+            hive_hbd=Decimal("0.2040816326530612244897959184"),
+            dash_usd=Decimal(30),
+            source="CoinGecko",
+        ),
+        "CoinMarketCap": QuoteResponse(
+            hive_usd=Decimal("0.22"),
+            hbd_usd=Decimal(0),
+            btc_usd=Decimal(51000),
+            hive_hbd=Decimal(0),
+            dash_usd=Decimal(32),
+            source="CoinMarketCap",
+        ),
+    }
+
+    average = all_quotes.calculate_average_quote()
+
+    assert average is not None
+    assert average.hbd_usd == Decimal("0.98")
+    assert average.hive_hbd == Decimal("0.2040816326530612244897959184")
+    assert average.hive_usd == Decimal("0.21")
+    assert average.btc_usd == Decimal(50500)
+    assert average.dash_usd == Decimal(31)
+
+
 def mock_hive_internal_market(mocker):
     # Load mock response data
     with open("tests/data/crypto_prices/HiveInternalMarket.json") as f_in:

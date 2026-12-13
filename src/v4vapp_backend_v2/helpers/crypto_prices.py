@@ -4,7 +4,7 @@ import json
 import pickle
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
 from timeit import default_timer as timer
 from typing import Annotated, Any, ClassVar
@@ -1304,23 +1304,13 @@ class AllQuotes(BaseModel):
             return None
         self.source = ", ".join([quote.source for quote in good_quotes])
 
-        total_hive_usd = sum(Decimal(str(quote.hive_usd)) for quote in good_quotes)
-        total_hbd_usd = sum(Decimal(str(quote.hbd_usd)) for quote in good_quotes)
-        total_btc_usd = sum(Decimal(str(quote.btc_usd)) for quote in good_quotes)
-        total_hive_hbd = sum(Decimal(str(quote.hive_hbd)) for quote in good_quotes)
-        dash_quotes = [quote for quote in good_quotes if quote.dash_usd > 0]
-        count = Decimal(len(good_quotes))
-
-        avg_hive_usd = total_hive_usd / count
-        avg_hbd_usd = total_hbd_usd / count
-        avg_btc_usd = total_btc_usd / count
-        avg_hive_hbd = total_hive_hbd / count
-        if dash_quotes:
-            avg_dash_usd = sum(Decimal(str(q.dash_usd)) for q in dash_quotes) / Decimal(
-                len(dash_quotes)
-            )
-        else:
-            avg_dash_usd = Decimal(0)
+        # A zero leg is a missing price, not a real zero. CoinMarketCap does
+        # this for an inactive HBD. Leave that leg out of the average.
+        avg_hive_usd = _average_positive(quote.hive_usd for quote in good_quotes)
+        avg_btc_usd = _average_positive(quote.btc_usd for quote in good_quotes)
+        avg_hbd_usd = _average_positive(quote.hbd_usd for quote in good_quotes)
+        avg_hive_hbd = _average_positive(quote.hive_hbd for quote in good_quotes)
+        avg_dash_usd = _average_positive(quote.dash_usd for quote in good_quotes)
 
         # get the latest fetch date of the quotes in good_quotes
         fetch_dates = [quote.fetch_date for quote in good_quotes]
@@ -1391,6 +1381,37 @@ class BinanceError(QuoteServiceError):
 
 class CoinMarketCapError(QuoteServiceError):
     pass
+
+
+def _decimal_price(value: Any) -> Decimal:
+    """Parse a market price. Null, blank, and non-numeric values are 0."""
+    if value is None or value == "":
+        return Decimal(0)
+    try:
+        price = Decimal(str(value))
+    except InvalidOperation:
+        return Decimal(0)
+    if not price.is_finite() or price <= 0:
+        return Decimal(0)
+    return price
+
+
+def _cmc_usd_price(row: Any) -> Decimal:
+    """USD price from one CoinMarketCap asset row. A missing row is 0."""
+    if not isinstance(row, dict):
+        return Decimal(0)
+    usd = (row.get("quote") or {}).get("USD") or {}
+    if not isinstance(usd, dict):
+        return Decimal(0)
+    return _decimal_price(usd.get("price"))
+
+
+def _average_positive(values) -> Decimal:
+    """Mean of the positive values. An empty set is 0."""
+    present = [Decimal(str(value)) for value in values if value and Decimal(str(value)) > 0]
+    if not present:
+        return Decimal(0)
+    return sum(present, Decimal(0)) / Decimal(len(present))
 
 
 class HiveInternalMarketError(QuoteServiceError):
@@ -1601,21 +1622,29 @@ class CoinMarketCap(QuoteService):
                 )
             if response.status_code == 200:
                 resp_json = response.json()
-                quote = resp_json["data"][cmc_ids["Hive_USD"]]["quote"]
-                Hive_USD = quote["USD"]["price"]
-                quote = resp_json["data"][cmc_ids["HBD_USD"]]["quote"]
-                HBD_USD = quote["USD"]["price"]
-                quote = resp_json["data"][cmc_ids["BTC_USD"]]["quote"]
-                BTC_USD = quote["USD"]["price"]
-                Hive_HBD = Decimal(str(Hive_USD)) / Decimal(str(HBD_USD))
-                dash_row = resp_json["data"].get(cmc_ids["DASH_USD"]) or {}
-                DASH_USD = ((dash_row.get("quote") or {}).get("USD") or {}).get("price") or 0
+                data = resp_json["data"]
+                hive_usd = _cmc_usd_price(data[cmc_ids["Hive_USD"]])
+                btc_usd = _cmc_usd_price(data[cmc_ids["BTC_USD"]])
+                # HBD (id 5375) can be inactive, with quote.USD.price null.
+                # That must not discard the Hive, Bitcoin, and Dash prices.
+                hbd_usd = _cmc_usd_price(data.get(cmc_ids["HBD_USD"]))
+                dash_usd = _cmc_usd_price(data.get(cmc_ids["DASH_USD"]))
+                if hive_usd <= 0 or btc_usd <= 0:
+                    raise CoinMarketCapError("CoinMarketCap returned no Hive or Bitcoin price")
+                if hbd_usd > 0:
+                    hive_hbd = hive_usd / hbd_usd
+                else:
+                    hive_hbd = Decimal(0)
+                    logger.warning(
+                        f"{ICON} CoinMarketCap HBD price is missing; keeping the other prices",
+                        extra={"notification": False, "source": self.__class__.__name__},
+                    )
                 quote_response = QuoteResponse(
-                    hive_usd=Decimal(str(Hive_USD)),
-                    hbd_usd=Decimal(str(HBD_USD)),
-                    btc_usd=Decimal(str(BTC_USD)),
-                    hive_hbd=Decimal(str(Hive_HBD)),
-                    dash_usd=Decimal(str(DASH_USD)),
+                    hive_usd=hive_usd,
+                    hbd_usd=hbd_usd,
+                    btc_usd=btc_usd,
+                    hive_hbd=hive_hbd,
+                    dash_usd=dash_usd,
                     raw_response=resp_json,
                     source=self.__class__.__name__,
                     fetch_date=datetime.now(tz=UTC),
