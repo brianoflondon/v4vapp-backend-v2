@@ -114,8 +114,8 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "pending-order-key" in html
     assert "BUY_SHADES" in html
     assert "SELL_SHADES" in html
-    assert "#0891b2" in html
-    assert "#c026d3" in html
+    assert "#198754" in html
+    assert "#dc3545" in html
     assert "pending-split-buy-label" in html
     assert "pending-split-sell-label" in html
     assert "pending-split-range-buy" in html
