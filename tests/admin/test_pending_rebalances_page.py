@@ -151,6 +151,10 @@ def test_page_offers_a_show_zero_graphs_switch_next_to_the_title():
     assert "initShowZeroChartsSwitch" in html
     # toggling re-renders the already loaded data without a refetch
     assert "if (lastPendingData) renderPendingRebalances(lastPendingData);" in html
+    # a failed read clears the cache so the toggle can't revive stale data
+    normalized = " ".join(html.split())
+    assert "lastPendingData = data.error ? null : data;" in normalized
+    assert "lastPendingData = null;" in normalized
 
 
 def test_page_draws_zero_graphs_when_the_switch_is_on():

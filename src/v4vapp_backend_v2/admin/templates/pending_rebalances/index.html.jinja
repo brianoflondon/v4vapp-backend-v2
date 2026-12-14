@@ -507,9 +507,9 @@
     function renderPendingRebalances(data) {
         const section = document.getElementById('pending-rebalances-section');
         const statusEl = document.getElementById('pending-rebalances-status');
-        if (!data.error) {
-            lastPendingData = data;
-        }
+        // Clear the cached data on error so toggling "Show zero graphs"
+        // cannot resurrect stale data over the error display.
+        lastPendingData = data.error ? null : data;
         if (data.error) {
             if (statusEl) statusEl.textContent = 'Unavailable';
             section.innerHTML = '<div class="text-danger small">Failed to load: '
@@ -634,6 +634,7 @@
         return fetchJsonOrThrow('/admin/api/dashboard/pending-rebalances')
             .then(renderPendingRebalances)
             .catch(err => {
+                lastPendingData = null;
                 const statusEl = document.getElementById('pending-rebalances-status');
                 if (statusEl) statusEl.textContent = 'Unavailable';
                 document.getElementById('pending-rebalances-section').innerHTML =

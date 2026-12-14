@@ -506,9 +506,9 @@
         const section = document.getElementById('pending-summary-section');
         const statusEl = document.getElementById('pending-summary-status');
         if (!section) return;
-        if (!data.error) {
-            lastPendingSummary = data;
-        }
+        // Clear the cached data on error so toggling "Show zero graphs"
+        // cannot resurrect a stale summary over the error display.
+        lastPendingSummary = data.error ? null : data;
         if (data.error) {
             section.hidden = false;
             if (statusEl) statusEl.textContent = 'Unavailable';
@@ -766,6 +766,7 @@
         return fetchJsonOrThrow('/admin/api/dashboard/pending-rebalances')
             .then(renderPendingSummary)
             .catch(err => {
+                lastPendingSummary = null;
                 const statusEl = document.getElementById('pending-summary-status');
                 if (statusEl) statusEl.textContent = 'Unavailable';
                 const section = document.getElementById('pending-summary-section');

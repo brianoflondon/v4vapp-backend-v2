@@ -591,7 +591,11 @@ def test_dashboard_template_offers_a_show_zero_graphs_switch():
     assert "v4vShowZeroRebalanceCharts" in html
     assert "initShowZeroChartsSwitch" in html
     # with the switch on every pair is drawn, zeros included
-    assert "showZeroChartsEnabled()\n            ? pairs\n            : pairs.filter(pairHasPending);" in html
+    # (whitespace-normalised so harmless formatting changes don't break this)
+    normalized = " ".join(html.split())
+    assert "showZeroChartsEnabled() ? pairs : pairs.filter(pairHasPending);" in normalized
+    # a failed read clears the cache so the toggle can't revive stale data
+    assert "lastPendingSummary = data.error ? null : data;" in normalized
     # toggling re-renders the already loaded data without a refetch
     assert "if (lastPendingSummary) renderPendingSummary(lastPendingSummary);" in html
 
