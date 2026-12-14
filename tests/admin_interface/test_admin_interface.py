@@ -545,6 +545,24 @@ class TestAdminNavigation:
         for link in expected_links:
             assert link in content, f"Navigation link '{link}' not found"
 
+    def test_mobile_responsive_sidebar(self, admin_client):
+        """Sidebar collapses into an off-canvas drawer on phones with a hamburger topbar."""
+        response = admin_client.get("/admin")
+        content = response.text
+
+        # mobile topbar with hamburger that toggles the sidebar off-canvas
+        assert 'admin-mobile-topbar' in content
+        assert 'data-bs-toggle="offcanvas"' in content
+        assert 'data-bs-target="#adminSidebar"' in content
+
+        # the sidebar is a responsive off-canvas below md, not an always-visible column
+        assert 'id="adminSidebar"' in content
+        assert 'offcanvas-md offcanvas-start sidebar' in content
+        assert 'd-md-block sidebar' not in content
+
+        # the drawer includes a close button visible on phones only
+        assert 'btn-close-white' in content
+
     def test_ledger_entries_page(self, admin_client, mocker):
         """Test ledger entries page loads with the client-side entry container."""
         # Mock get_ledger_entries to keep the AJAX path isolated if the page
