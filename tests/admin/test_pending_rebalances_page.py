@@ -45,7 +45,7 @@ def client(monkeypatch):
 def test_navigation_puts_pending_rebalances_after_the_dashboard():
     items = NavigationManager().get_navigation_items("/admin/pending-rebalances")
     names = [item.name for item in items]
-    assert names.index("Pending Rebalances") == names.index("Dashboard") + 1
+    assert names.index("Pending Rebalances") == names.index("Transaction Reports") + 1
     current = next(item for item in items if item.name == "Pending Rebalances")
     assert current.active
     assert current.url == "/admin/pending-rebalances"

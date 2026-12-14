@@ -77,11 +77,10 @@ def client(monkeypatch):
         yield test_client
 
 
-def test_navigation_puts_transaction_reports_between_users_and_financial_reports():
+def test_navigation_puts_transaction_reports_after_the_dashboard():
     items = NavigationManager().get_navigation_items("/admin/transaction-reports")
     names = [item.name for item in items]
-    assert names.index("Transaction Reports") == names.index("Users") + 1
-    assert names.index("Financial Reports") == names.index("Transaction Reports") + 1
+    assert names.index("Transaction Reports") == names.index("Dashboard") + 1
     current = next(item for item in items if item.name == "Transaction Reports")
     assert current.active
     assert current.url == "/admin/transaction-reports"

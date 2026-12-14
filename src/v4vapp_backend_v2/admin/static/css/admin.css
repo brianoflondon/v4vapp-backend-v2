@@ -232,3 +232,19 @@ body {
     border-top: none !important;
     border-bottom: none !important;
 }
+
+/* Mobile sidebar (off-canvas below the md breakpoint). The drawer is hidden
+   until the hamburger in .admin-mobile-topbar opens it. */
+@media (max-width: 767.98px) {
+    .admin-mobile-topbar .navbar-brand {
+        color: #fff;
+    }
+
+    /* Keep the drawer comfortable on small phones instead of the
+       default 400px off-canvas width. */
+    .sidebar.offcanvas-md.offcanvas-start {
+        width: 80vw;
+        max-width: 320px;
+        min-height: 100%;
+    }
+}

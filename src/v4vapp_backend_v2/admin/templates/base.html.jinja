@@ -37,12 +37,28 @@
 </head>
 
 <body>
+    <!-- Mobile topbar: hidden on md and larger screens. The hamburger opens
+    the sidebar as an off-canvas drawer on phones/small screens. -->
+    <nav class="navbar admin-mobile-topbar navbar-dark sticky-top d-md-none" style="background: {{ sidebar_color }};">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h5">🏠 V4VApp Admin</span>
+            <button class="navbar-toggler border-0" type="button" data-bs-toggle="offcanvas"
+                data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+        </div>
+    </nav>
+
     <div class="container-fluid">
         <div class="row">
-            <!-- Sidebar -->
-            <nav class="col-md-3 col-lg-2 d-md-block sidebar">
+            <!-- Sidebar. Below the md breakpoint this renders as a hidden
+            off-canvas drawer; at md and above it is the normal column. -->
+            <nav class="offcanvas-md offcanvas-start sidebar col-md-3 col-lg-2" id="adminSidebar"
+                tabindex="-1" aria-label="Main navigation">
                 <div class="position-sticky pt-3">
                     <div class="px-3 mb-4">
+                        <button type="button" class="btn-close btn-close-white float-end d-md-none mt-1"
+                            data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Close"></button>
                         <h4 class="text-white">🏠 V4VApp Admin</h4>
                         <small class="text-white-50">Backend Administration</small>
                     </div>
@@ -401,6 +417,19 @@
 
     <!-- Custom JS -->
     <script>
+        // Close the mobile off-canvas sidebar after a navigation link is chosen.
+        (function () {
+            var sidebar = document.getElementById('adminSidebar');
+            if (!sidebar || !window.bootstrap) return;
+            sidebar.querySelectorAll('a.nav-link[href]').forEach(function (link) {
+                link.addEventListener('click', function () {
+                    if (sidebar.classList.contains('show')) {
+                        bootstrap.Offcanvas.getOrCreateInstance(sidebar).hide();
+                    }
+                });
+            });
+        })();
+
         // Dark mode functionality
         function getStoredTheme() {
             return localStorage.getItem('theme');
