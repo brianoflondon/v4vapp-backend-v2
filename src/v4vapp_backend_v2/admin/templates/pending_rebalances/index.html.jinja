@@ -115,7 +115,15 @@
         <div class="card">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
-                    <h5 class="mb-0">⚖️ Pending Rebalances</h5>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <h5 class="mb-0">⚖️ Pending Rebalances</h5>
+                        <div class="form-check form-switch m-0 d-flex align-items-center">
+                            <input class="form-check-input" type="checkbox" role="switch"
+                                id="show-zero-charts-switch">
+                            <label class="form-check-label small text-nowrap" for="show-zero-charts-switch"
+                                title="Show the buy/sell graphs even when all values are zero">Show zero graphs</label>
+                        </div>
+                    </div>
                     <div class="text-muted small">Buy and sell sums stay listed per side. HIVE/BTC and DASH/BTC trade
                         only the net, and only after you confirm the button, including while automatic trading is held.
                         Releasing the exchange hold in the sidebar sends those nets immediately.
@@ -271,6 +279,44 @@
         return (Number(chart.buy_half_pct) || 0) > 0 || (Number(chart.sell_half_pct) || 0) > 0;
     }
 
+    // "Show zero graphs" preference. Persisted per browser and shared with
+    // the home page so both pages honour the same setting.
+    const SHOW_ZERO_KEY = 'v4vShowZeroRebalanceCharts';
+    let lastPendingData = null;
+    let exchangeInfo = null;
+
+    function showZeroChartsEnabled() {
+        const el = document.getElementById('show-zero-charts-switch');
+        return !!(el && el.checked);
+    }
+
+    function initShowZeroChartsSwitch(onChange) {
+        const el = document.getElementById('show-zero-charts-switch');
+        if (!el) return;
+        try {
+            el.checked = localStorage.getItem(SHOW_ZERO_KEY) === '1';
+        } catch (err) {
+            // localStorage can be unavailable; fall back to hidden
+        }
+        el.addEventListener('change', function () {
+            try {
+                localStorage.setItem(SHOW_ZERO_KEY, el.checked ? '1' : '0');
+            } catch (err) {
+                // ignore persistence failures
+            }
+            onChange(el.checked);
+        });
+    }
+
+    function renderExchangeBalanceLine(pair) {
+        if (!exchangeInfo) return '';
+        const base = String((pair && pair.base_asset) || '').toUpperCase();
+        const value = exchangeInfo[base];
+        if (value == null || value === '') return '';
+        return '<div class="small text-muted mt-2">Binance ' + escHtml(base)
+            + ' <strong>' + escHtml(String(value)) + '</strong></div>';
+    }
+
     function renderRebalanceSideDetail(side, sideName) {
         const qtyPct = side.qty_pct == null ? 'no minimum' : (Number(side.qty_pct).toFixed(0) + '%');
         const notionalPct = side.notional_pct == null
@@ -320,7 +366,7 @@
         const buyWidth = Math.max(0, Math.min(50, Number(chart.buy_half_pct) || 0));
         const sellWidth = Math.max(0, Math.min(50, Number(chart.sell_half_pct) || 0));
         const netWidth = Math.max(0, Math.min(50, Number(chart.net_half_pct) || 0));
-        if (!(buyWidth > 0) && !(sellWidth > 0)) return '';
+        if (!(buyWidth > 0) && !(sellWidth > 0) && !showZeroChartsEnabled()) return '';
         const direction = chart.net_direction || '';
         const minWidth = Number(chart.min_half_pct);
         const hasMin = Number.isFinite(minWidth) && minWidth > 0;
@@ -461,6 +507,9 @@
     function renderPendingRebalances(data) {
         const section = document.getElementById('pending-rebalances-section');
         const statusEl = document.getElementById('pending-rebalances-status');
+        if (!data.error) {
+            lastPendingData = data;
+        }
         if (data.error) {
             if (statusEl) statusEl.textContent = 'Unavailable';
             section.innerHTML = '<div class="text-danger small">Failed to load: '
@@ -487,9 +536,10 @@
                 statusEl.textContent += ' · development';
             }
         }
+        const showZero = showZeroChartsEnabled();
         let html = '';
         for (const pair of pairs) {
-            if (!pairHasPending(pair)) continue;
+            if (!showZero && !pairHasPending(pair)) continue;
             html += '<div class="border rounded p-3 mb-3">'
                 + '<div class="d-flex justify-content-between align-items-baseline mb-3">'
                 + '<strong>' + escHtml(pair.symbol || '') + '</strong>'
@@ -499,6 +549,7 @@
                 + '<div class="col-md-6">' + renderRebalanceSideHead(pair.sell || {}, 'Sell') + '</div>'
                 + '</div>'
                 + renderPendingSplit(pair)
+                + renderExchangeBalanceLine(pair)
                 + '<div class="row g-3 mt-2">'
                 + '<div class="col-md-6">' + renderRebalanceSideDetail(pair.buy || {}, 'buy') + '</div>'
                 + '<div class="col-md-6">' + renderRebalanceSideDetail(pair.sell || {}, 'sell') + '</div>'
@@ -751,7 +802,24 @@
         });
     }
 
+    function loadExchangeBalances() {
+        return fetchJsonOrThrow('/admin/api/dashboard/exchange-balances')
+            .then(function (data) {
+                exchangeInfo = (data && data.exchange) || {};
+                if (lastPendingData) renderPendingRebalances(lastPendingData);
+            })
+            .catch(function () {
+                // Balances are informational; a failed read just hides the line.
+                exchangeInfo = null;
+            });
+    }
+
+    initShowZeroChartsSwitch(function () {
+        if (lastPendingData) renderPendingRebalances(lastPendingData);
+    });
+
     loadPendingRebalances();
     loadRebalanceResults();
+    loadExchangeBalances();
 </script>
 {% endblock %}

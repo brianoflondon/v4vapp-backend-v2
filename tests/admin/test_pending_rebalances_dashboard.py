@@ -581,6 +581,21 @@ def test_dashboard_template_puts_the_buy_sell_summary_above_the_moved_links():
     assert "Releasing the exchange hold in the sidebar" not in html
 
 
+def test_dashboard_template_offers_a_show_zero_graphs_switch():
+    html = TEMPLATE.read_text()
+    title = html.index("⚖️ Pending Buys and Sells</a>")
+    switch = html.index('id="show-zero-charts-switch"')
+    assert switch > title
+    assert "Show zero graphs" in html
+    # the choice is persisted and shared with the detail page
+    assert "v4vShowZeroRebalanceCharts" in html
+    assert "initShowZeroChartsSwitch" in html
+    # with the switch on every pair is drawn, zeros included
+    assert "showZeroChartsEnabled()\n            ? pairs\n            : pairs.filter(pairHasPending);" in html
+    # toggling re-renders the already loaded data without a refetch
+    assert "if (lastPendingSummary) renderPendingSummary(lastPendingSummary);" in html
+
+
 @pytest.mark.asyncio
 async def test_pending_rebalances_endpoint_returns_the_summary(monkeypatch):
     record = _pending(
