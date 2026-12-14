@@ -822,5 +822,19 @@
     loadPendingRebalances();
     loadRebalanceResults();
     loadExchangeBalances();
+
+    // Keep this page responsive to changes in the pending rebalances by
+    // refreshing every minute. The busy guard skips a tick if the previous
+    // fetch is still in flight.
+    const PENDING_REFRESH_MS = 60000;
+    let pendingRefreshBusy = false;
+    function refreshPendingRebalances() {
+        if (pendingRefreshBusy) return;
+        pendingRefreshBusy = true;
+        loadPendingRebalances().finally(function () {
+            pendingRefreshBusy = false;
+        });
+    }
+    setInterval(refreshPendingRebalances, PENDING_REFRESH_MS);
 </script>
 {% endblock %}

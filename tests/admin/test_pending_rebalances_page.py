@@ -157,6 +157,15 @@ def test_page_offers_a_show_zero_graphs_switch_next_to_the_title():
     assert "lastPendingData = null;" in normalized
 
 
+def test_page_refreshes_the_pending_rebalances_every_minute():
+    html = PAGE.read_text()
+    assert "const PENDING_REFRESH_MS = 60000;" in html
+    assert "setInterval(refreshPendingRebalances, PENDING_REFRESH_MS);" in html
+    # the refresh reuses the existing loader and guards against overlap
+    assert "loadPendingRebalances().finally(" in html
+    assert "if (pendingRefreshBusy) return;" in html
+
+
 def test_page_draws_zero_graphs_when_the_switch_is_on():
     html = PAGE.read_text()
     # renderPendingSplit only bails out on an empty chart when the switch is off

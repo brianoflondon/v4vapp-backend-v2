@@ -784,6 +784,20 @@
 
     const pendingRebalancePromise = loadPendingSummary();
 
+    // Keep the dashboard responsive to changes in the pending buys and
+    // sells by refreshing the summary every minute. The busy guard skips
+    // a tick if the previous fetch is still in flight.
+    const PENDING_REFRESH_MS = 60000;
+    let pendingSummaryRefreshBusy = false;
+    function refreshPendingSummary() {
+        if (pendingSummaryRefreshBusy) return;
+        pendingSummaryRefreshBusy = true;
+        loadPendingSummary().finally(function () {
+            pendingSummaryRefreshBusy = false;
+        });
+    }
+    setInterval(refreshPendingSummary, PENDING_REFRESH_MS);
+
     const hivePromise = fetchJsonOrThrow('/admin/api/dashboard/hive-balances')
         .then(renderHiveBalances)
         .catch(err => {

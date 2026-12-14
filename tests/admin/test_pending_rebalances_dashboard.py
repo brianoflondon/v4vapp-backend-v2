@@ -600,6 +600,15 @@ def test_dashboard_template_offers_a_show_zero_graphs_switch():
     assert "if (lastPendingSummary) renderPendingSummary(lastPendingSummary);" in html
 
 
+def test_dashboard_refreshes_the_pending_summary_every_minute():
+    html = TEMPLATE.read_text()
+    assert "const PENDING_REFRESH_MS = 60000;" in html
+    assert "setInterval(refreshPendingSummary, PENDING_REFRESH_MS);" in html
+    # the refresh reuses the existing loader and guards against overlap
+    assert "loadPendingSummary().finally(" in html
+    assert "if (pendingSummaryRefreshBusy) return;" in html
+
+
 @pytest.mark.asyncio
 async def test_pending_rebalances_endpoint_returns_the_summary(monkeypatch):
     record = _pending(
