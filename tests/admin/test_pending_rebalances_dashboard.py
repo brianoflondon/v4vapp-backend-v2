@@ -581,6 +581,34 @@ def test_dashboard_template_puts_the_buy_sell_summary_above_the_moved_links():
     assert "Releasing the exchange hold in the sidebar" not in html
 
 
+def test_dashboard_template_offers_a_show_zero_graphs_switch():
+    html = TEMPLATE.read_text()
+    title = html.index("⚖️ Pending Buys and Sells</a>")
+    switch = html.index('id="show-zero-charts-switch"')
+    assert switch > title
+    assert "Show zero graphs" in html
+    # the choice is persisted and shared with the detail page
+    assert "v4vShowZeroRebalanceCharts" in html
+    assert "initShowZeroChartsSwitch" in html
+    # with the switch on every pair is drawn, zeros included
+    # (whitespace-normalised so harmless formatting changes don't break this)
+    normalized = " ".join(html.split())
+    assert "showZeroChartsEnabled() ? pairs : pairs.filter(pairHasPending);" in normalized
+    # a failed read clears the cache so the toggle can't revive stale data
+    assert "lastPendingSummary = data.error ? null : data;" in normalized
+    # toggling re-renders the already loaded data without a refetch
+    assert "if (lastPendingSummary) renderPendingSummary(lastPendingSummary);" in html
+
+
+def test_dashboard_refreshes_the_pending_summary_every_minute():
+    html = TEMPLATE.read_text()
+    assert "const PENDING_REFRESH_MS = 60000;" in html
+    assert "setInterval(refreshPendingSummary, PENDING_REFRESH_MS);" in html
+    # the refresh reuses the existing loader and guards against overlap
+    assert "loadPendingSummary().finally(" in html
+    assert "if (pendingSummaryRefreshBusy) return;" in html
+
+
 @pytest.mark.asyncio
 async def test_pending_rebalances_endpoint_returns_the_summary(monkeypatch):
     record = _pending(

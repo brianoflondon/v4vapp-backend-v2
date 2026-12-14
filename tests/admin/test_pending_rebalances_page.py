@@ -98,13 +98,14 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "The last 20 fills" in html
     assert "side.avg_rate_fmt" in html
     assert "row.sats_fmt" in html
-    skipped = html.index("if (!pairHasPending(pair))")
+    skipped = html.index("if (!showZero && !pairHasPending(pair))")
     head = html.index("renderRebalanceSideHead(pair.buy")
     graph = html.index("+ renderPendingSplit(pair)")
+    exchange_line = html.index("+ renderExchangeBalanceLine(pair)")
     detail = html.index("renderRebalanceSideDetail(pair.buy || {}, 'buy')")
     sell_detail = html.index("renderRebalanceSideDetail(pair.sell || {}, 'sell')")
     net = html.index("+ renderNetTrade(pair, !!data.development)")
-    assert skipped < head < graph < detail < sell_detail < net
+    assert skipped < head < graph < exchange_line < detail < sell_detail < net
     assert "data-order-detail" in html
     assert "pending-segment-tip" in html
     assert "order.rate_fmt" in html
@@ -119,7 +120,7 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     assert "pending-split-buy-label" in html
     assert "pending-split-sell-label" in html
     assert "background: var(--bs-tertiary-bg, #e9ecef)" in html
-    assert "if (!pairHasPending(pair)) continue" in html
+    assert "if (!showZero && !pairHasPending(pair)) continue" in html
     assert "pending-split-range" not in html
     assert "renderSideSegments('buy'" in html
     assert "renderSideSegments('sell'" in html
@@ -137,3 +138,48 @@ def test_pending_rebalances_page_renders(client):
     assert 'href="/admin/pending-rebalances"' in html
     assert "Pending Rebalances" in html
     assert "⚖️" in html
+
+
+def test_page_offers_a_show_zero_graphs_switch_next_to_the_title():
+    html = PAGE.read_text()
+    title = html.index("<h5 class=\"mb-0\">⚖️ Pending Rebalances</h5>")
+    switch = html.index('id="show-zero-charts-switch"')
+    assert switch > title
+    assert "Show zero graphs" in html
+    # the choice is persisted and shared with the home page
+    assert "v4vShowZeroRebalanceCharts" in html
+    assert "initShowZeroChartsSwitch" in html
+    # toggling re-renders the already loaded data without a refetch
+    assert "if (lastPendingData) renderPendingRebalances(lastPendingData);" in html
+    # a failed read clears the cache so the toggle can't revive stale data
+    normalized = " ".join(html.split())
+    assert "lastPendingData = data.error ? null : data;" in normalized
+    assert "lastPendingData = null;" in normalized
+
+
+def test_page_refreshes_the_pending_rebalances_every_minute():
+    html = PAGE.read_text()
+    assert "const PENDING_REFRESH_MS = 60000;" in html
+    assert "setInterval(refreshPendingRebalances, PENDING_REFRESH_MS);" in html
+    # the refresh reuses the existing loader and guards against overlap
+    assert "loadPendingRebalances().finally(" in html
+    assert "if (pendingRefreshBusy) return;" in html
+
+
+def test_page_draws_zero_graphs_when_the_switch_is_on():
+    html = PAGE.read_text()
+    # renderPendingSplit only bails out on an empty chart when the switch is off
+    assert "if (!(buyWidth > 0) && !(sellWidth > 0) && !showZeroChartsEnabled()) return '';" in html
+    # and the pair loop keeps all-zero pairs when the switch is on
+    assert "const showZero = showZeroChartsEnabled();" in html
+
+
+def test_page_shows_binance_exchange_balances_below_the_pair_graphs():
+    html = PAGE.read_text()
+    # the balances come from the same endpoint as the dashboard Exchange / Dash control
+    assert "/admin/api/dashboard/exchange-balances" in html
+    assert "loadExchangeBalances" in html
+    # the HIVE/DASH numbers render under each pair's graph
+    assert "renderExchangeBalanceLine" in html
+    assert "Binance ' + escHtml(base)" in html
+    assert "exchangeInfo[base]" in html
