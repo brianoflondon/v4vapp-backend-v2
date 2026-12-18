@@ -248,9 +248,14 @@ async def set_cached_balance(
         if report_time is not None:
             report_time_str = f"{report_time:.3f}s"
             logger.debug(f"SET: {key} (ttl={ttl}s in {report_time_str})")
-            if report_time > 1.0:
+            if report_time > 10.0:
                 logger.warning(
                     f"Slow cache set: {report_time_str} for key {key}",
+                    extra={"notification": False},
+                )
+            elif report_time > 1.0:
+                logger.info(
+                    f"Slow (but not critical) cache set: {report_time_str} for key {key}",
                     extra={"notification": False},
                 )
         else:
