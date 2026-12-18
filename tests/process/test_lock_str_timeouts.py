@@ -54,7 +54,7 @@ class _FakeRedisLock:
         if expires_at is not None and asyncio.get_running_loop().time() >= float(expires_at):
             cls._LOCKS.pop(name, None)
 
-    async def acquire(self):
+    async def acquire(self, **_kwargs):
         while True:
             self._purge_if_expired(self.name)
             if self.name not in self._LOCKS:
@@ -89,9 +89,87 @@ class _FalseOnAcquireRedisLock:
         self.blocking = blocking
         self.blocking_timeout = blocking_timeout
 
-    async def acquire(self):
+    async def acquire(self, **_kwargs):
         await asyncio.sleep(self.sleep)
         return False
+
+    async def release(self):
+        return None
+
+
+class _MemoryRedis:
+    """Minimal async Redis so a cancelled acquire can be checked by get and delete."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, bytes | str] = {}
+
+    async def get(self, key: str):
+        return self.values.get(key)
+
+    async def set(self, key: str, value: bytes | str):
+        self.values[key] = value
+
+    async def delete(self, key: str):
+        self.values.pop(key, None)
+
+
+class _SlowAcquireRedisLock:
+    """Acquire takes longer than the reporting interval, then stores its token."""
+
+    calls = 0
+    delay = 0.06
+
+    def __init__(
+        self,
+        redis,
+        name: str,
+        timeout: float | None = None,
+        sleep: float = 0.01,
+        blocking: bool = True,
+        blocking_timeout: float | None = None,
+    ) -> None:
+        self.redis = redis
+        self.name = name
+        self.timeout = timeout
+        self.sleep = sleep
+        self.blocking = blocking
+        self.blocking_timeout = blocking_timeout
+
+    async def acquire(self, token=None, **_kwargs):
+        type(self).calls += 1
+        await asyncio.sleep(type(self).delay)
+        if token is not None:
+            await self.redis.set(self.name, token)
+        return True
+
+    async def release(self):
+        return None
+
+
+class _HangAfterSetRedisLock:
+    """SET NX the token, then wait until the acquire task is cancelled."""
+
+    def __init__(
+        self,
+        redis,
+        name: str,
+        timeout: float | None = None,
+        sleep: float = 0.01,
+        blocking: bool = True,
+        blocking_timeout: float | None = None,
+    ) -> None:
+        self.redis = redis
+        self.name = name
+        self.timeout = timeout
+        self.sleep = sleep
+        self.blocking = blocking
+        self.blocking_timeout = blocking_timeout
+
+    async def acquire(self, token=None, **_kwargs):
+        current = await self.redis.get(self.name)
+        if current is None and token is not None:
+            await self.redis.set(self.name, token)
+        await asyncio.Event().wait()
 
     async def release(self):
         return None
@@ -150,3 +228,66 @@ async def test_acquire_lock_respects_lock_timeout_ttl(monkeypatch: pytest.Monkey
 
     second_acquired = await lock_name.acquire_lock(timeout=0.05, blocking_timeout=0.2)
     assert second_acquired is True
+
+
+@pytest.mark.asyncio
+async def test_reporting_interval_keeps_in_flight_acquire(monkeypatch: pytest.MonkeyPatch):
+    """A slow acquire must finish on the same attempt that passes the reporting interval.
+
+    The old wait_for loop cancelled that attempt every LOCK_REPORTING_TIME. If Redis
+    had already stored the token, the next attempt could not release it.
+    """
+    mod = _import_lock_module_fresh()
+    _SlowAcquireRedisLock.calls = 0
+    redis = _MemoryRedis()
+
+    monkeypatch.setattr(mod, "RedisLock", _SlowAcquireRedisLock)
+    monkeypatch.setattr(mod, "LOCK_REPORTING_TIME", 0.02)
+    monkeypatch.setattr(mod, "start_lock_reporter", lambda: None)
+    mod.InternalConfig.redis_async = redis
+
+    lock_name = mod.LockStr("reporting_keeps_acquire")
+    acquired = await asyncio.wait_for(
+        lock_name.acquire_lock(timeout=None, blocking_timeout=None),
+        timeout=0.5,
+    )
+
+    assert acquired is True
+    assert _SlowAcquireRedisLock.calls == 1
+    assert redis.values.get(lock_name.lock_key) is not None
+
+
+@pytest.mark.asyncio
+async def test_blocking_timeout_drops_token_from_cancelled_acquire(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    mod = _import_lock_module_fresh()
+    redis = _MemoryRedis()
+
+    monkeypatch.setattr(mod, "RedisLock", _HangAfterSetRedisLock)
+    monkeypatch.setattr(mod, "start_lock_reporter", lambda: None)
+    mod.InternalConfig.redis_async = redis
+
+    lock_name = mod.LockStr("cancel_drops_token")
+    with pytest.raises(mod.CustIDLockException, match="Failed to acquire lock"):
+        await lock_name.acquire_lock(timeout=None, blocking_timeout=0.05)
+
+    assert redis.values.get(lock_name.lock_key) is None
+
+
+@pytest.mark.asyncio
+async def test_blocking_timeout_leaves_another_owners_lock(monkeypatch: pytest.MonkeyPatch):
+    mod = _import_lock_module_fresh()
+    redis = _MemoryRedis()
+    key = "lock_str:other_owner"
+    redis.values[key] = "holder-token"
+
+    monkeypatch.setattr(mod, "RedisLock", _HangAfterSetRedisLock)
+    monkeypatch.setattr(mod, "start_lock_reporter", lambda: None)
+    mod.InternalConfig.redis_async = redis
+
+    lock_name = mod.LockStr("other_owner")
+    with pytest.raises(mod.CustIDLockException, match="Failed to acquire lock"):
+        await lock_name.acquire_lock(timeout=None, blocking_timeout=0.05)
+
+    assert redis.values[key] == "holder-token"

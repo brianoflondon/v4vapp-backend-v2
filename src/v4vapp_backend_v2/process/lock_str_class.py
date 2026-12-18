@@ -148,6 +148,45 @@ def lock_key(cust_id: str) -> str:
     return f"lock_str:{cust_id}"
 
 
+# Compare-and-delete. A plain DEL after GET can remove a lock that replaced ours.
+_DELETE_IF_TOKEN = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+end
+return 0
+"""
+
+
+async def _drop_abandoned_token(redis, key: str, token: str) -> None:
+    """Delete ``key`` only when its value is still this attempt's token.
+
+    ``Lock.acquire()`` can store the token and then be cancelled before Python
+    remembers it. The next attempt has a different token, ``SET NX`` fails, and
+    a key with no TTL stays forever. Deleting any other value would unlock a
+    holder that still owns the lock.
+    """
+    token_bytes = token.encode()
+    eval_cmd = getattr(redis, "eval", None)
+    if eval_cmd is not None:
+        try:
+            await eval_cmd(_DELETE_IF_TOKEN, 1, key, token_bytes)
+            return
+        except Exception as e:
+            logger.debug(
+                f"{ICON} Compare-delete failed for abandoned lock {key}: {e}",
+                extra={"notification": False},
+            )
+    try:
+        stored = await redis.get(key)
+        if stored == token or stored == token_bytes:
+            await redis.delete(key)
+    except Exception as e:
+        logger.debug(
+            f"{ICON} Failed to drop abandoned lock token for {key}: {e}",
+            extra={"notification": False},
+        )
+
+
 class LockStr(AccName):
     """
     Customer ID class with simplified locking functionality.
@@ -181,20 +220,23 @@ class LockStr(AccName):
             request_details: Context string describing why the lock is requested.
 
         Notes:
-            redis.asyncio.lock.Lock generates and stores an owner token in Redis
-            as the lock value. The token is used by Redis lock scripts to verify
-            ownership during release/extend operations.
+            redis.asyncio.lock.Lock stores an owner token as the Redis value.
+            Release and extend scripts allow only that token to change the key.
 
-            Difference between timeout and blocking_timeout in acquire_lock:
+            ``timeout`` is the lock TTL in seconds, passed through to RedisLock.
+            ``None`` leaves the key with no expiry. db_monitor keeps that on
+            purpose: ``process_op`` can run longer than any safe TTL.
 
-            timeout:
-            This is lock lifetime in Redis (TTL), passed into RedisLock at lock_str_class.py:204.
-            If timeout is 30, the lock key auto-expires after ~30s.
-            If timeout is None, lock has no expiry.
+            ``blocking_timeout`` is how long this caller waits before giving up.
+            ``None`` waits until the lock is acquired. Give-up raises
+            CustIDLockException.
 
-            blocking_timeout:
-            This is how long the caller waits to acquire the lock before failing, passed at lock_str_class.py:207.
-            Your wrapper also enforces this with elapsed-time checks and raises CustIDLockException at lock_str_class.py:247.
+            The wait logs "Still waiting" every LOCK_REPORTING_TIME seconds.
+            That log waits beside the in-flight ``Lock.acquire()`` and does not
+            cancel it. Cancelling after Redis has accepted ``SET NX`` drops the
+            only copy of the owner token. With no TTL the key then blocks every
+            later attempt. Give-up is the one path that cancels, and it deletes
+            the key only when the value is still this attempt's token.
 
         Returns:
             bool: True if lock was acquired successfully
@@ -206,50 +248,55 @@ class LockStr(AccName):
 
         # Track this waiter (multiple per cust_id supported)
         request_id = f"{uuid.uuid4()}"
-        await _register_waiter(str(self), request_id, request_details or "")
+        # Known up front so a cancelled acquire can recognise its own Redis value.
+        token = uuid.uuid4().hex
+        acquired_ok = False
+        acquire_task: asyncio.Task | None = None
 
         try:
+            await _register_waiter(str(self), request_id, request_details or "")
+            # blocking_timeout stays with this wrapper. Passing it into RedisLock
+            # would let acquire() return while a second attempt minted a new token.
             lock = RedisLock(
                 redis_instance,
                 name=self.lock_key,
                 timeout=timeout,
                 sleep=LOOK_POLLING_SLEEP_TIME,
                 blocking=True,
-                blocking_timeout=blocking_timeout,
+                blocking_timeout=None,
             )
 
             start_time = time.time()
+            # One acquire for the whole wait. A fresh Lock.acquire() call mints
+            # a new token, so retrying after a cancel cannot release the key the
+            # cancelled attempt already stored.
+            acquire_task = asyncio.create_task(
+                lock.acquire(token=token),
+                name=f"lock-str-acquire-{self}",
+            )
 
             while True:
-                try:
-                    acquired = await asyncio.wait_for(
-                        lock.acquire(),
-                        timeout=LOCK_REPORTING_TIME
-                        if blocking_timeout is None
-                        else min(LOCK_REPORTING_TIME, blocking_timeout),
+                elapsed = time.time() - start_time
+                if blocking_timeout is not None and elapsed >= blocking_timeout:
+                    raise CustIDLockException(
+                        f"Failed to acquire lock for {self} after {blocking_timeout} seconds"
                     )
-                    if acquired:
-                        await _unregister_waiter(str(self), request_id)
-                        logger.debug(f"{ICON} Lock acquired for object {self}")
-                        logger.debug(f"{ICON} {request_details if request_details else ''}")
-                        return True
-                    if blocking_timeout is not None and (time.time() - start_time) >= blocking_timeout:
-                        await _unregister_waiter(str(self), request_id)
-                        raise CustIDLockException(
-                            f"Failed to acquire lock for {self} after {blocking_timeout} seconds"
-                        )
-                    await asyncio.sleep(LOOK_POLLING_SLEEP_TIME)
-                    continue
-                except asyncio.TimeoutError:
-                    # Per-object deduped wait warning
-                    should_log, preview, oldest = await LockStr._should_log_wait(str(self))
+
+                remaining = None if blocking_timeout is None else blocking_timeout - elapsed
+                slice_timeout = (
+                    LOCK_REPORTING_TIME
+                    if remaining is None
+                    else min(LOCK_REPORTING_TIME, remaining)
+                )
+                done, _pending = await asyncio.wait({acquire_task}, timeout=slice_timeout)
+                if acquire_task not in done:
+                    # Per-object deduped wait warning. The acquire task keeps running.
+                    should_log, _preview, oldest = await LockStr._should_log_wait(str(self))
                     if should_log:
-                        # Header line once
                         logger.warning(
                             f"{ICON} Still waiting for lock on object {self} after {oldest}s...",
                             extra={"notification": False},
                         )
-                        # Then one line per outstanding request
                         snap = await _snapshot_waiters()
                         waiters = snap.get(str(self), [])
                         for w in waiters:
@@ -259,26 +306,54 @@ class LockStr(AccName):
                                     f"request: {details}",
                                     extra={"notification": False},
                                 )
-
-                    # Check blocking timeout
-                    current_time = time.time()
-                    if (
-                        blocking_timeout is not None
-                        and (current_time - start_time) >= blocking_timeout
-                    ):
-                        await _unregister_waiter(str(self), request_id)
-                        raise CustIDLockException(
-                            f"Failed to acquire lock for {self} after {blocking_timeout} seconds"
-                        )
                     continue
-                except Exception as e:
+
+                if acquire_task.cancelled():
+                    raise asyncio.CancelledError()
+                acquire_error = acquire_task.exception()
+                if acquire_error is not None:
+                    raise CustIDLockException(
+                        f"{ICON} Error acquiring lock for {self}: {acquire_error}"
+                    )
+
+                if acquire_task.result():
                     await _unregister_waiter(str(self), request_id)
-                    raise CustIDLockException(f"{ICON} Error acquiring lock for {self}: {e}")
+                    logger.debug(f"{ICON} Lock acquired for object {self}")
+                    logger.debug(f"{ICON} {request_details if request_details else ''}")
+                    # Set only after the wait state is cleared. If this attempt
+                    # still raises, finally drops the token instead of leaving it.
+                    acquired_ok = True
+                    return True
+
+                if blocking_timeout is not None and (time.time() - start_time) >= blocking_timeout:
+                    raise CustIDLockException(
+                        f"Failed to acquire lock for {self} after {blocking_timeout} seconds"
+                    )
+                await asyncio.sleep(LOOK_POLLING_SLEEP_TIME)
+                acquire_task = asyncio.create_task(
+                    lock.acquire(token=token),
+                    name=f"lock-str-acquire-{self}",
+                )
 
         except Exception as e:
             logger.error(f"{ICON} Error setting up lock for {self}: {e}")
-            await _unregister_waiter(str(self), request_id)
             raise CustIDLockException(f"{ICON} Error setting up lock: {e}")
+        finally:
+            if not acquired_ok:
+                await _unregister_waiter(str(self), request_id)
+                if acquire_task is not None and not acquire_task.done():
+                    acquire_task.cancel()
+                    try:
+                        await acquire_task
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as e:
+                        logger.debug(
+                            f"{ICON} Acquire attempt for {self} ended during give-up: {e}",
+                            extra={"notification": False},
+                        )
+                if acquire_task is not None:
+                    await _drop_abandoned_token(redis_instance, self.lock_key, token)
 
     @staticmethod
     async def release_lock(cust_id: str) -> bool:
