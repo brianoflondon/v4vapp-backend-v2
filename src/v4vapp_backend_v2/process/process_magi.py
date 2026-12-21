@@ -119,7 +119,7 @@ async def process_magi_btc_transfer_event(
             except Exception as e:
                 logger.warning(
                     f"{ICON} Skipping VSC custom JSON {custom_json.short_id}: {type(e).__name__}",
-                    extra={"notification": False, **custom_json.log_extra},
+                    extra={"notification": False, "short_id": custom_json.short_id},
                 )
                 continue
             route = magi_transfer_route(vsc_call.caller, vsc_payload.to)

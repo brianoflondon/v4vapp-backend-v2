@@ -563,7 +563,9 @@ async def stream_ops_async(
                                     f"{virtual_event.get('trx_id')}: {e}",
                                     extra={
                                         "notification": True,
-                                        "virtual_event": virtual_event,
+                                        "block_num": virtual_event.get("block_num"),
+                                        "trx_id": virtual_event.get("trx_id"),
+                                        "op_type": virtual_event.get("type"),
                                     },
                                 )
                                 continue
@@ -607,7 +609,12 @@ async def stream_ops_async(
                     logger.warning(
                         f"{ICON} ValidationError "
                         f"{hive_event.get('block_num')} {hive_event.get('trx_id')}: {e}",
-                        extra={"notification": False, "hive_event": hive_event},
+                        extra={
+                            "notification": False,
+                            "block_num": hive_event.get("block_num"),
+                            "trx_id": hive_event.get("trx_id"),
+                            "op_type": hive_event.get("type"),
+                        },
                     )
                     continue
 

@@ -98,12 +98,13 @@ class CustomJson(OpBase):
                 json_object = SpecialJsonType.model_validate(json_data)
                 data["json"] = json_object
             except ValueError as e:
-                # Keep the chain body out of the message. Pydantic includes the
-                # raw input in str(e), and that input is untrusted chain data.
+                # Keep the chain body out of the message and the traceback.
+                # Pydantic includes the raw input in str(e). from None stops that
+                # chained exception from being printed with this ValueError.
                 raise ValueError(
                     f"Invalid JSON data for operation ID {data.get('id', '')}: "
                     f"{_validation_detail(e)}"
-                ) from e
+                ) from None
         super().__init__(**data)
 
         # Only if the from is the required auth account OR the server can we send sats around

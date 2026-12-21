@@ -4,6 +4,7 @@ and their integration with op_custom_json (id: vsc.call).
 """
 
 import json
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -702,6 +703,15 @@ def test_mint_batch_rejects_string_recipient():
     assert exc_info.value.errors()[0]["type"] == "value_error"
 
 
+def _assert_public_error_omits_body(exc: BaseException, marker: str) -> None:
+    """The exception callers log, including its traceback, has no chain body."""
+    rendered = "".join(traceback.format_exception(exc))
+    assert marker not in rendered
+    assert "input_value" not in rendered
+    assert exc.__cause__ is None
+    assert exc.__suppress_context__ is True
+
+
 def test_op_validation_error_omits_body():
     """The stream's validation error must not echo the chain body."""
     marker = "DO_NOT_LOG_THIS_BODY"
@@ -712,8 +722,7 @@ def test_op_validation_error_omits_body():
         op_any_or_base(bad_op)
     message = str(exc_info.value)
     assert "value_error" in message
-    assert marker not in message
-    assert "input_value" not in message
+    _assert_public_error_omits_body(exc_info.value, marker)
 
 
 def test_transfer_list_recipient_validation_omits_body():
@@ -727,9 +736,7 @@ def test_transfer_list_recipient_validation_omits_body():
     op = {**VSC_CALL_OP, "json": json.dumps(body), "required_auths": ["someaccount"]}
     with pytest.raises(ValueError) as exc_info:
         op_any_or_base(op)
-    message = str(exc_info.value)
-    assert marker not in message
-    assert "input_value" not in message
+    _assert_public_error_omits_body(exc_info.value, marker)
 
 
 def _magi_event(custom_jsons, to_addr="hive:bob", from_addr="hive:alice"):
@@ -846,3 +853,34 @@ async def test_process_magi_books_inbound_outbound_and_funding(monkeypatch):
         _magi_event([], to_addr="contract:someaccount", from_addr="hive:alice")
     )
     assert booked == ["inbound", "outbound", "inbound", "funding", "evm-inbound", "inbound"]
+
+
+@pytest.mark.asyncio
+async def test_process_magi_skip_warning_omits_body(monkeypatch):
+    """A failed VSC parse logs the short id, not the custom_json body."""
+    from v4vapp_backend_v2.process import process_magi
+
+    marker = "DO_NOT_LOG_THIS_BODY"
+    op = {
+        **VSC_CALL_OP,
+        "json": {
+            "action": "mintBatch",
+            "caller": "hive:threespeak-pro",
+            "payload": {"amount": "1", "to": marker},
+        },
+        "required_auths": ["someaccount"],
+    }
+    custom_json = CustomJson.model_validate(op)
+    assert isinstance(custom_json.json_data, dict)
+    assert custom_json.is_watched is True
+
+    extras: list = []
+
+    def warning(msg, *args, **kwargs):
+        extras.append((msg, kwargs.get("extra")))
+
+    monkeypatch.setattr(process_magi.logger, "warning", warning)
+    await process_magi.process_magi_btc_transfer_event(_magi_event([custom_json]))
+    assert extras
+    assert marker not in str(extras)
+    assert extras[0][1]["short_id"] == custom_json.short_id
