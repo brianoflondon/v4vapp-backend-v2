@@ -10,7 +10,7 @@ from v4vapp_backend_v2.helpers.general_purpose_funcs import lightning_memo, snak
 from v4vapp_backend_v2.helpers.lightning_memo_class import LightningMemo
 from v4vapp_backend_v2.hive.hive_extras import process_user_memo
 from v4vapp_backend_v2.hive_models.account_name_type import AccNameType
-from v4vapp_backend_v2.hive_models.magi_json_data import VSCCall
+from v4vapp_backend_v2.hive_models.magi_json_data import VSCCall, vsc_call_is_server_transfer
 
 """
 This module defines a custom Pydantic model `KeepsatsTransfer` and related utilities for handling
@@ -361,6 +361,13 @@ def custom_json_test_data(data: Dict[str, Any]) -> Type[BaseModel] | None:
     if cj_id is None:
         return None
     if cj_id not in all_custom_json_ids():
+        return None
+    # vsc.call covers every VSC contract action. Only transfers to or from a
+    # server account are modelled. Everything else stays out of VSCCall so the
+    # payload is not decoded.
+    if cj_id == "vsc.call":
+        if vsc_call_is_server_transfer(data.get("json")):
+            return VSCCall
         return None
     if cj_id in CUSTOM_JSON_IDS.keys():
         return CUSTOM_JSON_IDS[cj_id] if isinstance(CUSTOM_JSON_IDS[cj_id], type) else None

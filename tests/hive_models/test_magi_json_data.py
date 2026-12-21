@@ -11,12 +11,15 @@ import pytest
 from pydantic import ValidationError
 
 from v4vapp_backend_v2.config.setup import InternalConfig
+from v4vapp_backend_v2.hive_models.custom_json_data import custom_json_test_data
 from v4vapp_backend_v2.hive_models.magi_json_data import (
     VSCCall,
     VSCCallPayload,
     VSCIntent,
     VSCSwapPayload,
+    vsc_call_is_server_transfer,
 )
+from v4vapp_backend_v2.hive_models.op_all import op_any_or_base
 from v4vapp_backend_v2.hive_models.op_custom_json import CustomJson
 
 # ---------------------------------------------------------------------------
@@ -462,17 +465,12 @@ def test_custom_json_vsc_call_transfer_memo():
     assert "walletofsatoshi" in custom_json.memo
 
 
-def test_custom_json_vsc_call_execute_detected():
-    """CustomJson with execute/swap op deserialises to VSCCall with VSCSwapPayload."""
+def test_custom_json_vsc_call_execute_is_not_modelled():
+    """An execute/swap that does not touch a server account is left unparsed."""
     custom_json = CustomJson.model_validate(VSC_EXECUTE_OP)
-    assert isinstance(custom_json.json_data, VSCCall)
-    assert isinstance(custom_json.json_data.payload, VSCSwapPayload)
-
-
-def test_custom_json_vsc_call_execute_intents():
-    custom_json = CustomJson.model_validate(VSC_EXECUTE_OP)
-    assert len(custom_json.json_data.intents) == 1
-    assert custom_json.json_data.intents[0].type == "transfer.allow"
+    assert not isinstance(custom_json.json_data, VSCCall)
+    assert custom_json.json_data == VSC_EXECUTE_OP["json"]
+    assert custom_json.is_watched is False
 
 
 def test_custom_json_vsc_call_log_str_transfer():
@@ -482,11 +480,11 @@ def test_custom_json_vsc_call_log_str_transfer():
     assert "devser.v4vapp" in log
 
 
-def test_custom_json_vsc_call_log_str_execute():
+def test_custom_json_vsc_call_log_str_execute_stays_generic():
     custom_json = CustomJson.model_validate(VSC_EXECUTE_OP)
     log = custom_json.log_str
-    assert "zphrs" in log
-    assert "HIVE" in log
+    assert "vsc.call" in log
+    assert "HIVE" not in log
 
 
 def test_custom_json_unknown_id_not_vsc_call():
@@ -503,3 +501,90 @@ def test_custom_json_vsc_call_json_dict_input():
     op["json"] = VSC_CALL_DICT  # dict form
     custom_json = CustomJson.model_validate(op)
     assert isinstance(custom_json.json_data, VSCCall)
+
+
+# ---------------------------------------------------------------------------
+# vsc.call ops this app does not model (mintBatch and third-party transfers)
+# ---------------------------------------------------------------------------
+
+_MINT_BATCH_PAYLOAD = {
+    "id": "m-test",
+    "to": [
+        ["hive:gulnaarshoes", "25", "up"],
+        ["hive:netflixr", "5", "rp"],
+    ],
+}
+MINT_BATCH_DICT = {
+    "net_id": "vsc-mainnet",
+    "caller": "hive:threespeak-pro",
+    "contract_id": "vsc1BjSH1ed6mATyc9gCeJSuHW9PERd2x1Bv7p",
+    "action": "mintBatch",
+    "payload": json.dumps(_MINT_BATCH_PAYLOAD),
+    "rc_limit": 29400,
+    "intents": [],
+}
+MINT_BATCH_OP = {
+    **VSC_CALL_OP,
+    "json": json.dumps(MINT_BATCH_DICT),
+    "required_auths": ["threespeak-pro"],
+    "trx_id": "bf038e846caecf85c053effdb458afa1770d2d3b",
+}
+
+THIRD_PARTY_TRANSFER_DICT = {
+    "net_id": "vsc-mainnet",
+    "caller": "hive:alice",
+    "contract_id": "vsc1BdrQ6EtbQ64rq2PkPd21x4MaLnVRcJj85d",
+    "action": "transfer",
+    "payload": {"amount": "10", "to": "hive:bob", "memo": "hello"},
+    "rc_limit": 1000,
+}
+
+
+def test_mint_batch_is_not_a_server_transfer():
+    assert vsc_call_is_server_transfer(MINT_BATCH_DICT) is False
+    assert custom_json_test_data(MINT_BATCH_OP) is None
+
+
+def test_third_party_transfer_is_not_a_server_transfer():
+    assert vsc_call_is_server_transfer(THIRD_PARTY_TRANSFER_DICT) is False
+
+
+def test_server_outbound_transfer_is_selected():
+    outbound = {
+        **VSC_CALL_DICT,
+        "caller": "hive:someaccount",
+        "payload": {"amount": "10", "to": "hive:bob"},
+    }
+    assert vsc_call_is_server_transfer(outbound) is True
+    assert custom_json_test_data({"id": "vsc.call", "json": outbound}) is VSCCall
+
+
+def test_custom_json_mint_batch_is_not_parsed():
+    """mintBatch must not be validated as VSCCall and must not raise."""
+    custom_json = CustomJson.model_validate(MINT_BATCH_OP)
+    assert not isinstance(custom_json.json_data, VSCCall)
+    assert custom_json.json_data == MINT_BATCH_OP["json"]
+    assert custom_json.is_watched is False
+
+
+def test_vsc_call_mint_batch_leaves_payload_encoded():
+    """Direct model use also refuses to decode a non-transfer payload."""
+    call = VSCCall.model_validate(MINT_BATCH_DICT)
+    assert call.action == "mintBatch"
+    assert call.payload == MINT_BATCH_DICT["payload"]
+    assert not isinstance(call.payload, VSCCallPayload)
+    assert call.to_account == ""
+
+
+def test_op_validation_error_omits_body():
+    """The stream's validation error must not echo the chain body."""
+    marker = "DO_NOT_LOG_THIS_BODY"
+    bad_call = {**VSC_CALL_DICT, "caller": "hive:someaccount", "note": marker}
+    del bad_call["payload"]
+    bad_op = {**VSC_CALL_OP, "json": json.dumps(bad_call)}
+    with pytest.raises(ValueError) as exc_info:
+        op_any_or_base(bad_op)
+    message = str(exc_info.value)
+    assert "payload: missing" in message
+    assert marker not in message
+    assert "input_value" not in message

@@ -152,27 +152,78 @@ class VSCIntent(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
+def _server_account_names() -> set[str]:
+    names = InternalConfig().config.hive_config.server_account_names
+    return {name.lower() for name in names if name}
+
+
+def _account_in_servers(account: Any, servers: set[str]) -> bool:
+    if not isinstance(account, str) or not account:
+        return False
+    return AccName(account).no_prefix.lower() in servers
+
+
+def vsc_call_is_server_transfer(raw: Any) -> bool:
+    """Return True when this ``vsc.call`` is a transfer to or from a server account.
+
+    The outer custom_json object is decoded once so ``action`` and ``caller`` can
+    be read. The payload string is decoded only when ``action`` is ``transfer``
+    and the caller is not already a server account, and only to read a string
+    ``to``. Other actions, including ``mintBatch``, are ignored. Their payloads
+    are not decoded and are not validated as models.
+    """
+    if isinstance(raw, str):
+        try:
+            raw = json_module.loads(raw)
+        except (json_module.JSONDecodeError, ValueError):
+            return False
+    if not isinstance(raw, dict) or raw.get("action") != "transfer":
+        return False
+    servers = _server_account_names()
+    if not servers:
+        return False
+    if _account_in_servers(raw.get("caller"), servers):
+        return True
+    payload = raw.get("payload")
+    if isinstance(payload, str):
+        try:
+            payload = json_module.loads(payload)
+        except (json_module.JSONDecodeError, ValueError):
+            return False
+    if not isinstance(payload, dict):
+        return False
+    return _account_in_servers(payload.get("to"), servers)
+
+
 def _parse_payload(
     raw: Any,
+    action: str | None = None,
 ) -> Union["VSCCallPayload", "VSCSwapPayload", Any]:
     """
-    Attempt to deserialise a raw payload value into the most specific model.
+    Deserialise a payload for an action this app models.
 
-    - If *raw* is a JSON string, decode it first.
-    - If the resulting dict looks like a swap (has ``asset_in``), use ``VSCSwapPayload``.
-    - Otherwise use ``VSCCallPayload``.
-    - Anything that doesn't match is returned unchanged.
+    ``transfer`` becomes ``VSCCallPayload`` when ``to`` is a string or absent.
+    ``execute`` becomes ``VSCSwapPayload`` when the body is a swap.
+    Any other action is returned unchanged, still encoded when it arrived as a
+    string, so unrelated contract calls are not interpreted.
     """
     if isinstance(raw, (VSCCallPayload, VSCSwapPayload)):
+        return raw
+    if action not in ("transfer", "execute"):
         return raw
     if isinstance(raw, str):
         try:
             raw = json_module.loads(raw)
         except (json_module.JSONDecodeError, ValueError):
             return raw
-    if isinstance(raw, dict):
-        if "asset_in" in raw or raw.get("type") == "swap":
-            return VSCSwapPayload.model_validate(raw)
+    if not isinstance(raw, dict):
+        return raw
+    if action == "execute" and ("asset_in" in raw or raw.get("type") == "swap"):
+        return VSCSwapPayload.model_validate(raw)
+    if action == "transfer":
+        to = raw.get("to")
+        if to is not None and not isinstance(to, str):
+            return raw
         return VSCCallPayload.model_validate(raw)
     return raw
 
@@ -239,7 +290,7 @@ class VSCCall(BaseModel):
         if isinstance(data, dict):
             data = dict(data)
             if "payload" in data:
-                data["payload"] = _parse_payload(data["payload"])
+                data["payload"] = _parse_payload(data["payload"], action=data.get("action"))
         return data
 
     # ------------------------------------------------------------------
