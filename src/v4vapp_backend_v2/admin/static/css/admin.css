@@ -247,4 +247,25 @@ body {
         max-width: 320px;
         min-height: 100%;
     }
+
+    /* Make the drawer itself scrollable. Bootstrap only enables scrolling
+       via the .offcanvas-body child (overflow-y: auto); this sidebar has no
+       .offcanvas-body, so without this the fixed-position drawer (top: 0;
+       bottom: 0) has no scrollable area. While the drawer is open Bootstrap
+       also locks the page body scroll, so nothing scrolls at all and content
+       below the fold is unreachable (e.g. on iPhone). */
+    .sidebar.offcanvas-md.offcanvas-start {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* iOS Safari refuses to scroll an overflow container whose child is
+       position: sticky, and Bootstrap's .position-sticky helper carries
+       position: sticky !important, so undo it inside the drawer. The sticky
+       behaviour is desktop-only chrome anyway and has no effect here
+       (no top offset is set). */
+    .sidebar.offcanvas-md.offcanvas-start > .position-sticky {
+        position: static !important;
+    }
 }
