@@ -1,6 +1,6 @@
 from decimal import Decimal
 from functools import cache
-from typing import Any, Dict, List, Type, Union
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -187,7 +187,6 @@ class KeepsatsTransfer(BaseModel):
         )
         return f"⏩️{self.from_account} sent {amount} to {self.to_account} via KeepSats"
 
-
     @property
     def is_watched(self) -> bool:
         """
@@ -239,7 +238,7 @@ class KeepsatsTransfer(BaseModel):
         return lightning_memo
 
     @property
-    def log_extra(self) -> Dict[str, Any]:
+    def log_extra(self) -> dict[str, Any]:
         """
         Returns a dictionary of extra log information for the Keepsats transfer.
         This is used for logging purposes to provide additional context about the transfer.
@@ -274,7 +273,7 @@ class KeepsatsTransfer(BaseModel):
             return Decimal(str(v))
         return v
 
-    def export_custom_json(self) -> Dict[str, Any]:
+    def export_custom_json(self) -> dict[str, Any]:
         """
         Exports the KeepsatsTransfer data to a format suitable for Hive custom JSON.
         This method can be used to convert the internal representation of a KeepsatsTransfer
@@ -297,13 +296,13 @@ class KeepsatsTransfer(BaseModel):
         return answer
 
 
-CustomJsonData = Union[Any, KeepsatsTransfer, VSCCall]
+CustomJsonData = Any | KeepsatsTransfer | VSCCall
 
 # This dictionary maps custom JSON operation IDs to their corresponding Pydantic models.
 # Whilst the v4vapp_dev ones could be generated from the custom_json_prefix, we hardcode them here for better clarity
 # and to avoid potential issues with dynamic generation, such as if
 # the suffixes change in the future or if there are other custom JSON IDs that don't follow the prefix pattern
-CUSTOM_JSON_IDS: Dict[str, Type[BaseModel]] = {
+CUSTOM_JSON_IDS: dict[str, type[BaseModel]] = {
     "v4vapp_dev_transfer": KeepsatsTransfer,
     "v4vapp_dev_notification": KeepsatsTransfer,
     "v4vapp_transfer": KeepsatsTransfer,
@@ -325,7 +324,7 @@ CUSTOM_JSON_IDS: Dict[str, Type[BaseModel]] = {
 
 
 @cache
-def all_custom_json_ids() -> List[str]:
+def all_custom_json_ids() -> list[str]:
     """
     Returns a list of all custom JSON IDs defined in the CUSTOM_JSON_IDS dictionary.
     This function is useful for retrieving all available custom JSON IDs for validation
@@ -341,7 +340,7 @@ def all_custom_json_ids() -> List[str]:
 
 
 # @time_decorator
-def custom_json_test_data(data: Dict[str, Any]) -> Type[BaseModel] | None:
+def custom_json_test_data(data: dict[str, Any]) -> type[BaseModel] | None:
     """
     Tests if the JSON data is valid for a specific operation ID.
     This function checks if the provided data's "id" is in the `CUSTOM_JSON_IDS` dictionary.
@@ -362,23 +361,22 @@ def custom_json_test_data(data: Dict[str, Any]) -> Type[BaseModel] | None:
         return None
     if cj_id not in all_custom_json_ids():
         return None
-    # vsc.call covers every VSC contract action. Only transfers to or from a
-    # server account are modelled. Everything else stays out of VSCCall so the
+    # vsc.call covers every VSC contract action. Only transfers to or from the
+    # active server are modelled. Everything else stays out of VSCCall so the
     # payload is not decoded.
     if cj_id == "vsc.call":
         if vsc_call_is_server_transfer(data.get("json")):
             return VSCCall
         return None
-    if cj_id in CUSTOM_JSON_IDS.keys():
+    if cj_id in CUSTOM_JSON_IDS:
         return CUSTOM_JSON_IDS[cj_id] if isinstance(CUSTOM_JSON_IDS[cj_id], type) else None
 
     # Extra steps to combine the custom_json_prefix with the suffixes to check for valid IDs, this allows us to not have to hardcode every custom JSON ID in the config
     prefix = getattr(InternalConfig().config.hive_config, "custom_json_prefix", None)
-    if prefix:
-        if cj_id.startswith(prefix):
-            suffix = cj_id[len(prefix) :]
-            if suffix in ["_transfer", "_notification"]:
-                return KeepsatsTransfer
+    if prefix and cj_id.startswith(prefix):
+        suffix = cj_id[len(prefix) :]
+        if suffix in ["_transfer", "_notification"]:
+            return KeepsatsTransfer
     return None
 
 

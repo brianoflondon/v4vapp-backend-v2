@@ -152,25 +152,46 @@ class VSCIntent(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
-def _server_account_names() -> set[str]:
-    names = InternalConfig().config.hive_config.server_account_names
-    return {name.lower() for name in names if name}
+def account_is_active_server(account: Any) -> bool:
+    """True when ``account`` is the active server, with or without a ``hive:`` prefix.
 
-
-def _account_in_servers(account: Any, servers: set[str]) -> bool:
-    if not isinstance(account, str) or not account:
+    Magi booking uses ``InternalConfig().server_id`` only. Other accounts that
+    merely have the server role are not the gateway.
+    """
+    server_id = (InternalConfig().server_id or "").lower()
+    if not server_id or not isinstance(account, str) or not account:
         return False
-    return AccName(account).no_prefix.lower() in servers
+    return AccName(account).no_prefix.lower() == server_id
+
+
+def magi_transfer_route(caller: Any, to: Any) -> str | None:
+    """How a VSC transfer is booked for the active server.
+
+    ``outbound`` — the server is the caller and not the recipient.
+    ``inbound`` — the recipient is the server. Funding top-ups are inbound;
+    the caller decides which inbound handler runs.
+    ``self`` — the server is both sides. That transfer is not booked.
+    ``None`` — the active server is not a party.
+    """
+    caller_is_server = account_is_active_server(caller)
+    to_is_server = account_is_active_server(to)
+    if caller_is_server and to_is_server:
+        return "self"
+    if caller_is_server:
+        return "outbound"
+    if to_is_server:
+        return "inbound"
+    return None
 
 
 def vsc_call_is_server_transfer(raw: Any) -> bool:
-    """Return True when this ``vsc.call`` is a transfer to or from a server account.
+    """Return True when this ``vsc.call`` is a transfer to or from the active server.
 
     The outer custom_json object is decoded once so ``action`` and ``caller`` can
     be read. The payload string is decoded only when ``action`` is ``transfer``
-    and the caller is not already a server account, and only to read a string
-    ``to``. Other actions, including ``mintBatch``, are ignored. Their payloads
-    are not decoded and are not validated as models.
+    and the caller is not the active server, and only to read a string ``to``.
+    Other actions, including ``mintBatch``, are ignored. Their payloads are not
+    decoded and are not validated as models.
     """
     if isinstance(raw, str):
         try:
@@ -179,10 +200,9 @@ def vsc_call_is_server_transfer(raw: Any) -> bool:
             return False
     if not isinstance(raw, dict) or raw.get("action") != "transfer":
         return False
-    servers = _server_account_names()
-    if not servers:
+    if not InternalConfig().server_id:
         return False
-    if _account_in_servers(raw.get("caller"), servers):
+    if account_is_active_server(raw.get("caller")):
         return True
     payload = raw.get("payload")
     if isinstance(payload, str):
@@ -192,7 +212,7 @@ def vsc_call_is_server_transfer(raw: Any) -> bool:
             return False
     if not isinstance(payload, dict):
         return False
-    return _account_in_servers(payload.get("to"), servers)
+    return account_is_active_server(payload.get("to"))
 
 
 def _parse_payload(
@@ -344,10 +364,9 @@ class VSCCall(BaseModel):
         Returns:
             bool: True if the call is watched, False otherwise.
         """
-        server_id = InternalConfig().server_id
-        if self.from_account == server_id:
-            return True
-        if self.to_account == server_id:
+        if account_is_active_server(self.from_account) or account_is_active_server(
+            self.to_account
+        ):
             return True
         watch_users = InternalConfig().config.hive_config.watch_users
         if self.from_account in watch_users:

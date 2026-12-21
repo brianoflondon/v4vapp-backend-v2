@@ -232,8 +232,8 @@ async def stream_ops_async(
     Args:
         filter_custom_json: When True (default), drop ``custom_json`` ops that
             ``custom_json_test_data`` does not model. That includes unknown ids
-            and ``vsc.call`` ops that are not transfers to or from a server
-            account. Other op types (transfer, producer_reward, …) are never
+            and ``vsc.call`` ops that are not transfers to or from the active
+            server. Other op types (transfer, producer_reward, …) are never
             filtered by this flag. When False, all ``custom_json`` events are
             passed through to model validation.
     """
@@ -592,8 +592,8 @@ async def stream_ops_async(
 
                 # Filter custom_json this app does not model. custom_json_test_data()
                 # returns None for transfers/etc. (no cj id) and that must not drop
-                # them. It also returns None for vsc.call ops that are not server
-                # transfers; those are dropped here, before model validation.
+                # them. It also returns None for vsc.call ops that are not transfers
+                # to or from the active server; those are dropped here.
                 if (
                     filter_custom_json
                     and hive_event.get("type") == "custom_json"
