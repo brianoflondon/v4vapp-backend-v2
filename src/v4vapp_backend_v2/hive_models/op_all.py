@@ -128,6 +128,19 @@ def check_op_tracked():
 check_op_tracked()
 
 
+def _validation_detail(exc: ValidationError) -> str:
+    """Error locations and types, without Pydantic's message or raw input.
+
+    ``msg`` can quote the rejected value. The error ``type`` does not.
+    """
+    parts: list[str] = []
+    for err in exc.errors():
+        loc = ".".join(str(part) for part in err.get("loc", ()))
+        kind = str(err.get("type", "value_error"))
+        parts.append(f"{loc}: {kind}" if loc else kind)
+    return "; ".join(parts) if parts else "validation error"
+
+
 def op_any(hive_event: dict[str, Any]) -> OpAny:
     """
     Processes a hive event dictionary and returns an OpAny object after validation.
@@ -145,7 +158,8 @@ def op_any(hive_event: dict[str, Any]) -> OpAny:
             raise ValueError("Unknown operation type")
         return op_any_or_base(hive_event)
     except ValidationError as e:
-        raise ValueError(f"Failed to validate operation: {e}") from e
+        # from None: a chained ValidationError prints the raw input in tracebacks.
+        raise ValueError(f"Failed to validate operation: {_validation_detail(e)}") from None
 
 
 def op_any_or_base(hive_event: dict[str, Any]) -> OpAny:
@@ -169,7 +183,8 @@ def op_any_or_base(hive_event: dict[str, Any]) -> OpAny:
         answer = DiscriminatedOp.model_validate(value)
         return answer.value
     except ValidationError as e:
-        raise ValueError(f"Failed to validate operation: {e}") from e
+        # from None: a chained ValidationError prints the raw input in tracebacks.
+        raise ValueError(f"Failed to validate operation: {_validation_detail(e)}") from None
 
 
 def op_query(types: list[str]) -> dict[str, Any]:

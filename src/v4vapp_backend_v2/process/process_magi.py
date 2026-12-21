@@ -25,7 +25,13 @@ from v4vapp_backend_v2.helpers.general_purpose_funcs import (
 from v4vapp_backend_v2.hive.hive_extras import get_verified_hive_client, send_custom_json
 from v4vapp_backend_v2.hive_models.account_name_type import AccName
 from v4vapp_backend_v2.hive_models.custom_json_data import KeepsatsTransfer
-from v4vapp_backend_v2.hive_models.magi_json_data import VSCCall, VSCCallPayload
+from v4vapp_backend_v2.hive_models.magi_json_data import (
+    VSCCall,
+    VSCCallPayload,
+    account_is_active_server,
+    hive_account_name,
+    magi_transfer_route,
+)
 from v4vapp_backend_v2.hive_models.op_base_extras import get_hive_block_explorer_link
 from v4vapp_backend_v2.magi.magi_classes import ICON, MagiBTCTransferEvent
 from v4vapp_backend_v2.magi.magi_general import send_magi_transaction
@@ -92,46 +98,68 @@ async def process_magi_btc_transfer_event(
 
     try:
         for custom_json in magi_transfer.custom_jsons or []:
-            if custom_json.is_watched:
-                vsc_call = VSCCall.model_validate(custom_json.json_data)
-                if isinstance(vsc_call, VSCCall) and vsc_call.action == "transfer":
-                    vsc_payload = VSCCallPayload.model_validate(vsc_call.payload)
-                    # Outbound payment from the server to Magi.
-                    if vsc_call.caller == f"hive:{server_id}":
-                        if vsc_payload.to == vsc_call.caller:
-                            logger.warning(
-                                f"{ICON} Skipping Magi transfer event {magi_transfer.short_id} with self-transfer in custom JSON {custom_json.short_id}",
-                                extra={"notification": False, **vsc_call.log_extra},
-                            )
-                            continue
-                        logger.info(
-                            f"{ICON} Found outgoing VSC transfer call from {server_id} in custom JSON {magi_transfer.short_id}",
-                            extra={**vsc_call.log_extra},
-                        )
-                        ledger_entries = await magisats_outbound(
-                            magi_transfer=magi_transfer, vsc_call=vsc_call
-                        )
-                    if vsc_payload.to == AccName(server_id).magi_prefix:
-                        logger.info(
-                            f"{ICON} Found incoming transfer to {server_id} in custom JSON {magi_transfer.short_id}",
-                            extra={**vsc_call.log_extra},
-                        )
-                        # Deal with a special case only of coming from a Funding Account.
-                        if AccName(vsc_call.caller).no_prefix in funding_accounts:
-                            logger.info(
-                                f"{ICON} Incoming transfer from a Funding Account {vsc_call.caller} in custom JSON {magi_transfer.short_id}",
-                                extra={**vsc_call.log_extra},
-                            )
-                            ledger_entries = await magisats_funding(
-                                magi_transfer=magi_transfer, vsc_call=vsc_call
-                            )
-                        else:
-                            ledger_entries = await magisats_inbound(
-                                magi_transfer=magi_transfer, vsc_call=vsc_call
-                            )
+            if not custom_json.is_watched:
+                continue
+            # Unmodelled vsc.call ops keep the original JSON string. Skip them
+            # here so one of them cannot abort the transfers we do book.
+            json_data = custom_json.json_data
+            if not isinstance(json_data, (VSCCall, dict)):
+                continue
+            try:
+                vsc_call = json_data
+                if not isinstance(vsc_call, VSCCall):
+                    vsc_call = VSCCall.model_validate(json_data)
+                if vsc_call.action != "transfer":
+                    continue
+                vsc_payload = (
+                    vsc_call.payload
+                    if isinstance(vsc_call.payload, VSCCallPayload)
+                    else VSCCallPayload.model_validate(vsc_call.payload)
+                )
+            except Exception as e:
+                logger.warning(
+                    f"{ICON} Skipping VSC custom JSON {custom_json.short_id}: {type(e).__name__}",
+                    extra={"notification": False, "short_id": custom_json.short_id},
+                )
+                continue
+            route = magi_transfer_route(vsc_call.caller, vsc_payload.to)
+            if route == "self":
+                logger.warning(
+                    f"{ICON} Skipping Magi transfer event {magi_transfer.short_id} with self-transfer in custom JSON {custom_json.short_id}",
+                    extra={"notification": False, **vsc_call.log_extra},
+                )
+                continue
+            if route == "outbound":
+                logger.info(
+                    f"{ICON} Found outgoing VSC transfer call from {server_id} in custom JSON {magi_transfer.short_id}",
+                    extra={**vsc_call.log_extra},
+                )
+                ledger_entries = await magisats_outbound(
+                    magi_transfer=magi_transfer, vsc_call=vsc_call
+                )
+            elif route == "inbound":
+                logger.info(
+                    f"{ICON} Found incoming transfer to {server_id} in custom JSON {magi_transfer.short_id}",
+                    extra={**vsc_call.log_extra},
+                )
+                # Deal with a special case only of coming from a Funding Account.
+                # Hive name only: a DID or contract whose tail equals a funding
+                # account is not that account.
+                if hive_account_name(vsc_call.caller) in funding_accounts:
+                    logger.info(
+                        f"{ICON} Incoming transfer from a Funding Account {vsc_call.caller} in custom JSON {magi_transfer.short_id}",
+                        extra={**vsc_call.log_extra},
+                    )
+                    ledger_entries = await magisats_funding(
+                        magi_transfer=magi_transfer, vsc_call=vsc_call
+                    )
+                else:
+                    ledger_entries = await magisats_inbound(
+                        magi_transfer=magi_transfer, vsc_call=vsc_call
+                    )
         # No Custom Json in the case of a transfer signed by EVM or BTC.
         if not magi_transfer.custom_jsons:
-            if magi_transfer.to_addr == AccName(server_id).magi_prefix:
+            if account_is_active_server(magi_transfer.to_addr):
                 logger.info(
                     f"{ICON} Processing incoming transfer to {server_id} for Magi transfer event {magi_transfer.short_id}",
                 )

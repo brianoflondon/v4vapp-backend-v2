@@ -26,6 +26,21 @@ from v4vapp_backend_v2.hive_models.op_base import OpBase
 from v4vapp_backend_v2.process.lock_str_class import CustIDType
 
 
+def _validation_detail(exc: BaseException) -> str:
+    """Field locations and error types, without the raw input value."""
+    errors = getattr(exc, "errors", None)
+    if not callable(errors):
+        return type(exc).__name__
+    parts: list[str] = []
+    for err in errors():
+        if not isinstance(err, dict):
+            continue
+        loc = ".".join(str(part) for part in err.get("loc", ()))
+        kind = str(err.get("type", "value_error"))
+        parts.append(f"{loc}: {kind}" if loc else kind)
+    return "; ".join(parts) if parts else type(exc).__name__
+
+
 class CustomJson(OpBase):
     cj_type: str = Field(alias="type")
     cj_id: str = Field(alias="id")
@@ -83,9 +98,13 @@ class CustomJson(OpBase):
                 json_object = SpecialJsonType.model_validate(json_data)
                 data["json"] = json_object
             except ValueError as e:
+                # Keep the chain body out of the message and the traceback.
+                # Pydantic includes the raw input in str(e). from None stops that
+                # chained exception from being printed with this ValueError.
                 raise ValueError(
-                    f"Invalid JSON data for operation ID {data['id']}: {data['json']} - {e}"
-                )
+                    f"Invalid JSON data for operation ID {data.get('id', '')}: "
+                    f"{_validation_detail(e)}"
+                ) from None
         super().__init__(**data)
 
         # Only if the from is the required auth account OR the server can we send sats around
@@ -145,9 +164,15 @@ class CustomJson(OpBase):
         """
         Check if the transfer is to a watched user.
 
+        A ``vsc.call`` is watched only when its model says so. Signing with
+        another server-role account does not make an unselected call watched.
+        Other custom JSON types still treat any server-role signer as watched.
+
         Returns:
             bool: True if the transfer is to a watched user, False otherwise.
         """
+        if self.cj_id == "vsc.call":
+            return bool(getattr(self.json_data, "is_watched", False))
         if (
             self.required_auths
             and self.required_auths[0] in InternalConfig().config.hive_config.server_account_names
@@ -155,10 +180,8 @@ class CustomJson(OpBase):
             return True
         if self.cj_id is None:
             return False
-        if self.cj_id in all_custom_json_ids():
-            # Check if the transfer is to a watched user
-            if self.json_data.is_watched:
-                return True
+        if self.cj_id in all_custom_json_ids() and getattr(self.json_data, "is_watched", False):  # noqa: SIM103
+            return True
         return False
 
     @property

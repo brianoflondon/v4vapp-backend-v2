@@ -230,11 +230,12 @@ async def stream_ops_async(
          real ops (no second permanent Hive).
 
     Args:
-        filter_custom_json: When True (default), drop ``custom_json`` ops whose
-            ``id`` is not a known app ID (see ``custom_json_test_data``). Other
-            op types (transfer, producer_reward, …) are never filtered by this
-            flag. When False, all ``custom_json`` events are passed through to
-            model validation.
+        filter_custom_json: When True (default), drop ``custom_json`` ops that
+            ``custom_json_test_data`` does not model. That includes unknown ids
+            and ``vsc.call`` ops that are not transfers to or from the active
+            server. Other op types (transfer, producer_reward, …) are never
+            filtered by this flag. When False, all ``custom_json`` events are
+            passed through to model validation.
     """
     hive = _ensure_stream_hive(hive)
     blockchain = get_blockchain_instance(hive_instance=hive)
@@ -562,7 +563,9 @@ async def stream_ops_async(
                                     f"{virtual_event.get('trx_id')}: {e}",
                                     extra={
                                         "notification": True,
-                                        "virtual_event": virtual_event,
+                                        "block_num": virtual_event.get("block_num"),
+                                        "trx_id": virtual_event.get("trx_id"),
+                                        "op_type": virtual_event.get("type"),
                                     },
                                 )
                                 continue
@@ -589,8 +592,10 @@ async def stream_ops_async(
                     if caught_up:
                         last_block = new_block
 
-                # Filter unknown custom_json only. custom_json_test_data() returns
-                # None for transfers/etc. (no cj id) — must not treat that as "drop".
+                # Filter custom_json this app does not model. custom_json_test_data()
+                # returns None for transfers/etc. (no cj id) and that must not drop
+                # them. It also returns None for vsc.call ops that are not transfers
+                # to or from the active server; those are dropped here.
                 if (
                     filter_custom_json
                     and hive_event.get("type") == "custom_json"
@@ -604,7 +609,12 @@ async def stream_ops_async(
                     logger.warning(
                         f"{ICON} ValidationError "
                         f"{hive_event.get('block_num')} {hive_event.get('trx_id')}: {e}",
-                        extra={"notification": False, "hive_event": hive_event},
+                        extra={
+                            "notification": False,
+                            "block_num": hive_event.get("block_num"),
+                            "trx_id": hive_event.get("trx_id"),
+                            "op_type": hive_event.get("type"),
+                        },
                     )
                     continue
 
