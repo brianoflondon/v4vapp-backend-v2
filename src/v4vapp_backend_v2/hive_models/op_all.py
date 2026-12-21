@@ -129,12 +129,15 @@ check_op_tracked()
 
 
 def _validation_detail(exc: ValidationError) -> str:
-    """Error locations and messages, without Pydantic's raw input dump."""
+    """Error locations and types, without Pydantic's message or raw input.
+
+    ``msg`` can quote the rejected value. The error ``type`` does not.
+    """
     parts: list[str] = []
     for err in exc.errors():
         loc = ".".join(str(part) for part in err.get("loc", ()))
-        msg = str(err.get("msg", err.get("type", "value_error")))
-        parts.append(f"{loc}: {msg}" if loc else msg)
+        kind = str(err.get("type", "value_error"))
+        parts.append(f"{loc}: {kind}" if loc else kind)
     return "; ".join(parts) if parts else "validation error"
 
 

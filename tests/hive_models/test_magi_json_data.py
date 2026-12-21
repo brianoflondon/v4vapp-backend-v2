@@ -17,6 +17,7 @@ from v4vapp_backend_v2.hive_models.magi_json_data import (
     VSCCallPayload,
     VSCIntent,
     VSCSwapPayload,
+    account_is_active_server,
     magi_transfer_route,
     vsc_call_is_server_transfer,
 )
@@ -603,6 +604,51 @@ def test_other_server_role_is_not_the_active_gateway():
     assert magi_transfer_route("hive:alice", "hive:devser.v4vapp") is None
 
 
+def test_non_hive_prefix_is_not_the_active_server():
+    """EVM, BTC, and contract prefixes must not match just because the tail does."""
+    did = "did:pkh:eip155:1:someaccount"
+    contract = "contract:someaccount"
+    btc = "did:pkh:bip122:000000000019d6689c085ae165831e93:someaccount"
+    assert account_is_active_server("hive:someaccount") is True
+    assert account_is_active_server("HIVE:SomeAccount") is True
+    assert account_is_active_server("someaccount") is True
+    assert account_is_active_server(did) is False
+    assert account_is_active_server(contract) is False
+    assert account_is_active_server(btc) is False
+    assert account_is_active_server("hive:") is False
+    for disguised in (did, contract, btc):
+        assert (
+            vsc_call_is_server_transfer(
+                {
+                    "action": "transfer",
+                    "caller": disguised,
+                    "payload": {"amount": "10", "to": "hive:bob"},
+                }
+            )
+            is False
+        )
+        assert (
+            vsc_call_is_server_transfer(
+                {
+                    "action": "transfer",
+                    "caller": "hive:alice",
+                    "payload": {"amount": "10", "to": disguised},
+                }
+            )
+            is False
+        )
+        assert magi_transfer_route(disguised, "hive:bob") is None
+        assert magi_transfer_route("hive:alice", disguised) is None
+    call = VSCCall.model_validate(
+        {
+            **VSC_CALL_DICT,
+            "caller": did,
+            "payload": {"amount": "10", "to": "hive:bob"},
+        }
+    )
+    assert call.is_watched is False
+
+
 def test_custom_json_mint_batch_is_not_parsed():
     """mintBatch must not be validated as VSCCall and must not raise."""
     custom_json = CustomJson.model_validate(MINT_BATCH_OP)
@@ -634,6 +680,28 @@ def test_vsc_call_payload_mint_batch_coerces_numeric_amount():
     assert payload.to == [("hive:alice", "25", "up")]
 
 
+def test_transfer_rejects_recipient_list():
+    """A transfer with a mintBatch-shaped recipient must not validate."""
+    marker = "gulnaarshoes"
+    bad = {
+        **VSC_CALL_DICT,
+        "caller": "hive:someaccount",
+        "payload": {"amount": "10", "to": [[f"hive:{marker}", "10", "up"]]},
+    }
+    with pytest.raises(ValidationError) as exc_info:
+        VSCCall.model_validate(bad)
+    err = exc_info.value.errors()[0]
+    assert err["type"] == "value_error"
+    assert marker not in str(err["msg"])
+
+
+def test_mint_batch_rejects_string_recipient():
+    bad = {**MINT_BATCH_DICT, "payload": json.dumps({"amount": "1", "to": "hive:alice"})}
+    with pytest.raises(ValidationError) as exc_info:
+        VSCCall.model_validate(bad)
+    assert exc_info.value.errors()[0]["type"] == "value_error"
+
+
 def test_op_validation_error_omits_body():
     """The stream's validation error must not echo the chain body."""
     marker = "DO_NOT_LOG_THIS_BODY"
@@ -643,7 +711,23 @@ def test_op_validation_error_omits_body():
     with pytest.raises(ValueError) as exc_info:
         op_any_or_base(bad_op)
     message = str(exc_info.value)
-    assert "payload: missing" in message
+    assert "value_error" in message
+    assert marker not in message
+    assert "input_value" not in message
+
+
+def test_transfer_list_recipient_validation_omits_body():
+    """A selected server transfer with a list recipient fails without logging the rows."""
+    marker = "gulnaarshoes"
+    body = {
+        "action": "transfer",
+        "caller": "hive:someaccount",
+        "payload": {"amount": "10", "to": [[f"hive:{marker}", "10", "up"]]},
+    }
+    op = {**VSC_CALL_OP, "json": json.dumps(body), "required_auths": ["someaccount"]}
+    with pytest.raises(ValueError) as exc_info:
+        op_any_or_base(op)
+    message = str(exc_info.value)
     assert marker not in message
     assert "input_value" not in message
 
@@ -723,10 +807,14 @@ async def test_process_magi_books_inbound_outbound_and_funding(monkeypatch):
     other_server = CustomJson.model_validate(
         _transfer_op("hive:alice", "hive:devser.v4vapp", "alice")
     )
+    did_that_looks_like_funding = CustomJson.model_validate(
+        _transfer_op("did:pkh:eip155:1:v4vapp.dhf", "hive:someaccount", "alice")
+    )
     assert isinstance(inbound_op.json_data, VSCCall)
     assert isinstance(outbound_op.json_data, VSCCall)
     assert isinstance(bare_inbound.json_data, VSCCall)
     assert isinstance(funding_op.json_data, VSCCall)
+    assert isinstance(did_that_looks_like_funding.json_data, VSCCall)
     assert not isinstance(other_server.json_data, VSCCall)
 
     await process_magi.process_magi_btc_transfer_event(
@@ -744,4 +832,17 @@ async def test_process_magi_books_inbound_outbound_and_funding(monkeypatch):
     await process_magi.process_magi_btc_transfer_event(
         _magi_event([], to_addr="hive:someaccount", from_addr="did:pkh:eip155:1:0xabc")
     )
-    assert booked == ["inbound", "outbound", "inbound", "funding", "evm-inbound"]
+    await process_magi.process_magi_btc_transfer_event(
+        _magi_event(
+            [did_that_looks_like_funding],
+            to_addr="hive:someaccount",
+            from_addr="did:pkh:eip155:1:v4vapp.dhf",
+        )
+    )
+    await process_magi.process_magi_btc_transfer_event(
+        _magi_event([], to_addr="did:pkh:eip155:1:someaccount", from_addr="did:pkh:eip155:1:0xabc")
+    )
+    await process_magi.process_magi_btc_transfer_event(
+        _magi_event([], to_addr="contract:someaccount", from_addr="hive:alice")
+    )
+    assert booked == ["inbound", "outbound", "inbound", "funding", "evm-inbound", "inbound"]

@@ -8,7 +8,7 @@ from v4vapp_backend_v2.config.setup import InternalConfig
 from v4vapp_backend_v2.helpers.general_purpose_funcs import ProcessedMemo
 from v4vapp_backend_v2.helpers.lightning_memo_class import LightningMemo
 from v4vapp_backend_v2.hive.hive_extras import process_user_memo
-from v4vapp_backend_v2.hive_models.account_name_type import AccName
+from v4vapp_backend_v2.hive_models.account_name_type import HIVE_PREFIX, AccName
 
 
 def _coerce_numeric_fields(data: dict, *field_names: str) -> dict:
@@ -175,16 +175,32 @@ class VSCIntent(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
+def hive_account_name(account: Any) -> str:
+    """Bare Hive account, or ``""`` when ``account`` is not a Hive account.
+
+    Accepts ``name`` and ``hive:name`` in any case. A value that still contains
+    ``:`` after one ``hive:`` prefix is an EVM DID, a BTC DID, or a ``contract:``
+    address. Those are not Hive accounts, even when the tail equals a Hive name.
+    """
+    if not isinstance(account, str) or not account:
+        return ""
+    name = account.lower().removeprefix(HIVE_PREFIX)
+    if not name or ":" in name:
+        return ""
+    return name
+
+
 def account_is_active_server(account: Any) -> bool:
-    """True when ``account`` is the active server, with or without a ``hive:`` prefix.
+    """True when ``account`` is the active Hive server, bare or ``hive:``-prefixed.
 
     Magi booking uses ``InternalConfig().server_id`` only. Other accounts that
-    merely have the server role are not the gateway.
+    merely have the server role are not the gateway. ``AccName.no_prefix`` is not
+    used here: it also strips EVM, BTC, and contract prefixes.
     """
     server_id = (InternalConfig().server_id or "").lower()
-    if not server_id or not isinstance(account, str) or not account:
+    if not server_id:
         return False
-    return AccName(account).no_prefix.lower() == server_id
+    return hive_account_name(account) == server_id
 
 
 def magi_transfer_route(caller: Any, to: Any) -> str | None:
@@ -336,6 +352,24 @@ class VSCCall(BaseModel):
                 data["payload"] = _parse_payload(data["payload"], action=data.get("action"))
         return data
 
+    @model_validator(mode="after")
+    def recipient_matches_action(self) -> "VSCCall":
+        """A transfer has one address. A recipient list is only valid for mintBatch.
+
+        ``VSCCallPayload.to`` accepts both shapes so mintBatch can be parsed.
+        A transfer that validates with a list would then be watched and produce
+        no accounting route. Reject that here, without copying the recipient
+        into the error text.
+        """
+        if not isinstance(self.payload, VSCCallPayload):
+            return self
+        recipient = self.payload.to
+        if self.action == "transfer" and not isinstance(recipient, str):
+            raise ValueError("transfer recipient must be a string")
+        if self.action == "mintBatch" and not isinstance(recipient, list):
+            raise ValueError("mintBatch recipient must be a list")
+        return self
+
     # ------------------------------------------------------------------
     # Convenience properties
     # ------------------------------------------------------------------
@@ -387,14 +421,17 @@ class VSCCall(BaseModel):
         Returns:
             bool: True if the call is watched, False otherwise.
         """
-        if account_is_active_server(self.from_account) or account_is_active_server(
-            self.to_account
-        ):
+        # Use the original caller and recipient. from_account/to_account already
+        # run AccName.no_prefix, which would turn a DID tail back into the server.
+        to = self.payload.to if isinstance(self.payload, VSCCallPayload) else None
+        if account_is_active_server(self.caller) or account_is_active_server(to):
             return True
         watch_users = InternalConfig().config.hive_config.watch_users
-        if self.from_account in watch_users:
+        caller_name = hive_account_name(self.caller)
+        to_name = hive_account_name(to)
+        if caller_name and caller_name in watch_users:
             return True
-        if self.to_account in watch_users:
+        if to_name and to_name in watch_users:
             return True
         return False
 

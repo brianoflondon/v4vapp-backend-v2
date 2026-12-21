@@ -29,6 +29,7 @@ from v4vapp_backend_v2.hive_models.magi_json_data import (
     VSCCall,
     VSCCallPayload,
     account_is_active_server,
+    hive_account_name,
     magi_transfer_route,
 )
 from v4vapp_backend_v2.hive_models.op_base_extras import get_hive_block_explorer_link
@@ -142,7 +143,9 @@ async def process_magi_btc_transfer_event(
                     extra={**vsc_call.log_extra},
                 )
                 # Deal with a special case only of coming from a Funding Account.
-                if AccName(vsc_call.caller).no_prefix in funding_accounts:
+                # Hive name only: a DID or contract whose tail equals a funding
+                # account is not that account.
+                if hive_account_name(vsc_call.caller) in funding_accounts:
                     logger.info(
                         f"{ICON} Incoming transfer from a Funding Account {vsc_call.caller} in custom JSON {magi_transfer.short_id}",
                         extra={**vsc_call.log_extra},
