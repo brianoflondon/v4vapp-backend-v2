@@ -18,6 +18,19 @@ def _coerce_numeric_fields(data: dict, *field_names: str) -> dict:
     return data
 
 
+def _coerce_batch_to(value: Any) -> Any:
+    """Turn mintBatch rows into 3-string tuples. A transfer address is left as-is."""
+    if not isinstance(value, list):
+        return value
+    rows = []
+    for row in value:
+        if isinstance(row, (list, tuple)):
+            rows.append(tuple(str(part) for part in row))
+        else:
+            rows.append(row)
+    return rows
+
+
 class VSCCallPayload(BaseModel):
     """
     Payload for ``vsc.call`` **transfer** actions.
@@ -28,9 +41,12 @@ class VSCCallPayload(BaseModel):
     """
 
     amount: str | None = Field(None, description="Amount to transfer (as a string, e.g. '2500').")
-    to: str | None = Field(
+    to: str | list[tuple[str, str, str]] | None = Field(
         None,
-        description="Recipient address in its original network format (e.g. 'hive:<name>', '0x...' for EVM).",
+        description=(
+            "Transfer recipient ('hive:<name>', '0x...' for EVM) or a mintBatch list of "
+            "[account, amount, badge] rows."
+        ),
     )
     # V4VAPP specific fields not the necessary part of  Magi Payload
     memo: str = Field("", description="Optional memo attached to the transfer.")
@@ -54,11 +70,18 @@ class VSCCallPayload(BaseModel):
         if isinstance(data, dict):
             data = dict(data)
             _coerce_numeric_fields(data, "amount", "msats_fee")
+            if "to" in data:
+                data["to"] = _coerce_batch_to(data["to"])
         return data
 
     @property
     def log_str(self) -> str:
-        to = f" to={self.to}" if self.to else ""
+        if isinstance(self.to, list):
+            to = f" to=<{len(self.to)} recipients>"
+        elif self.to:
+            to = f" to={self.to}"
+        else:
+            to = ""
         memo = f" memo={self.memo}" if self.memo else ""
         return f"🔗 VSC transfer amount={self.amount}{to}{memo}"
 
@@ -171,8 +194,10 @@ def magi_transfer_route(caller: Any, to: Any) -> str | None:
     ``inbound`` — the recipient is the server. Funding top-ups are inbound;
     the caller decides which inbound handler runs.
     ``self`` — the server is both sides. That transfer is not booked.
-    ``None`` — the active server is not a party.
+    ``None`` — the active server is not a party. A mintBatch recipient list is not a party.
     """
+    if to is not None and not isinstance(to, str):
+        return None
     caller_is_server = account_is_active_server(caller)
     to_is_server = account_is_active_server(to)
     if caller_is_server and to_is_server:
@@ -222,14 +247,15 @@ def _parse_payload(
     """
     Deserialise a payload for an action this app models.
 
-    ``transfer`` becomes ``VSCCallPayload`` when ``to`` is a string or absent.
+    ``transfer`` and ``mintBatch`` become ``VSCCallPayload``. A transfer ``to`` is one
+    address. A mintBatch ``to`` is a list of ``[account, amount, badge]`` rows.
     ``execute`` becomes ``VSCSwapPayload`` when the body is a swap.
     Any other action is returned unchanged, still encoded when it arrived as a
     string, so unrelated contract calls are not interpreted.
     """
     if isinstance(raw, (VSCCallPayload, VSCSwapPayload)):
         return raw
-    if action not in ("transfer", "execute"):
+    if action not in ("transfer", "execute", "mintBatch"):
         return raw
     if isinstance(raw, str):
         try:
@@ -240,10 +266,7 @@ def _parse_payload(
         return raw
     if action == "execute" and ("asset_in" in raw or raw.get("type") == "swap"):
         return VSCSwapPayload.model_validate(raw)
-    if action == "transfer":
-        to = raw.get("to")
-        if to is not None and not isinstance(to, str):
-            return raw
+    if action in ("transfer", "mintBatch"):
         return VSCCallPayload.model_validate(raw)
     return raw
 
@@ -348,9 +371,9 @@ class VSCCall(BaseModel):
         If the recipient does not have a known prefix, it is returned unchanged.
         If the payload does not have a recipient (e.g. it's not a transfer), returns an empty string.
         """
-        if isinstance(self.payload, VSCCallPayload) and self.payload.to:
-            acc_name = AccName(self.payload.to)
-            return acc_name.no_prefix
+        if isinstance(self.payload, VSCCallPayload) and isinstance(self.payload.to, str):
+            if self.payload.to:
+                return AccName(self.payload.to).no_prefix
         return ""
 
     @property

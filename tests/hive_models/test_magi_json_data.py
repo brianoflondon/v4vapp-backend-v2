@@ -611,13 +611,27 @@ def test_custom_json_mint_batch_is_not_parsed():
     assert custom_json.is_watched is False
 
 
-def test_vsc_call_mint_batch_leaves_payload_encoded():
-    """Direct model use also refuses to decode a non-transfer payload."""
+def test_vsc_call_mint_batch_accepts_recipient_rows():
+    """mintBatch `to` is a list of [account, amount, badge] rows, not one address."""
     call = VSCCall.model_validate(MINT_BATCH_DICT)
     assert call.action == "mintBatch"
-    assert call.payload == MINT_BATCH_DICT["payload"]
-    assert not isinstance(call.payload, VSCCallPayload)
+    assert isinstance(call.payload, VSCCallPayload)
+    assert call.payload.to == [
+        ("hive:gulnaarshoes", "25", "up"),
+        ("hive:netflixr", "5", "rp"),
+    ]
     assert call.to_account == ""
+    assert "gulnaarshoes" not in call.log_str
+    assert magi_transfer_route(call.caller, call.payload.to) is None
+
+
+def test_vsc_call_payload_mint_batch_coerces_numeric_amount():
+    payload = VSCCallPayload.model_validate(
+        {
+            "to": [["hive:alice", 25, "up"]],
+        }
+    )
+    assert payload.to == [("hive:alice", "25", "up")]
 
 
 def test_op_validation_error_omits_body():
