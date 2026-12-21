@@ -593,6 +593,18 @@ def test_bare_server_names_are_the_same_transfer():
     assert magi_transfer_route("hive:someaccount", "someaccount") == "self"
 
 
+def test_other_server_role_vsc_call_is_not_watched():
+    """A vsc.call signed by another server-role account is not watched or saved."""
+    other = CustomJson.model_validate(
+        _transfer_op("hive:alice", "hive:devser.v4vapp", "devser.v4vapp")
+    )
+    assert not isinstance(other.json_data, VSCCall)
+    assert other.is_watched is False
+    active = CustomJson.model_validate(_transfer_op("hive:someaccount", "hive:bob", "someaccount"))
+    assert isinstance(active.json_data, VSCCall)
+    assert active.is_watched is True
+
+
 def test_other_server_role_is_not_the_active_gateway():
     """devser.v4vapp has role server in the test config, but it is not server_id."""
     other = {
@@ -872,6 +884,28 @@ async def test_process_magi_skip_warning_omits_body(monkeypatch):
     }
     custom_json = CustomJson.model_validate(op)
     assert isinstance(custom_json.json_data, dict)
+    assert custom_json.is_watched is False
+
+    call = VSCCall.model_construct(
+        net_id="vsc-mainnet",
+        caller="hive:someaccount",
+        contract_id="vsc1",
+        action="transfer",
+        payload={"to": [[marker]]},
+        rc_limit=1,
+        intents=[],
+    )
+    custom_json = CustomJson.model_construct(
+        cj_id="vsc.call",
+        cj_type="custom_json",
+        json_data=call,
+        required_auths=["devser.v4vapp"],
+        required_posting_auths=[],
+        trx_id="ab" * 20,
+        block_num=105775911,
+        op_in_trx=1,
+        timestamp=datetime.now(tz=timezone.utc),
+    )
     assert custom_json.is_watched is True
 
     extras: list = []

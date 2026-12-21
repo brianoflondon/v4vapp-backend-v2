@@ -164,9 +164,15 @@ class CustomJson(OpBase):
         """
         Check if the transfer is to a watched user.
 
+        A ``vsc.call`` is watched only when its model says so. Signing with
+        another server-role account does not make an unselected call watched.
+        Other custom JSON types still treat any server-role signer as watched.
+
         Returns:
             bool: True if the transfer is to a watched user, False otherwise.
         """
+        if self.cj_id == "vsc.call":
+            return bool(getattr(self.json_data, "is_watched", False))
         if (
             self.required_auths
             and self.required_auths[0] in InternalConfig().config.hive_config.server_account_names
@@ -174,10 +180,8 @@ class CustomJson(OpBase):
             return True
         if self.cj_id is None:
             return False
-        if self.cj_id in all_custom_json_ids():
-            # Unmodelled vsc.call ops keep the original JSON string.
-            if getattr(self.json_data, "is_watched", False):
-                return True
+        if self.cj_id in all_custom_json_ids() and getattr(self.json_data, "is_watched", False):  # noqa: SIM103
+            return True
         return False
 
     @property
