@@ -1,4 +1,4 @@
-from typing import List, Union
+from pydantic import ValidationError
 
 from v4vapp_backend_v2.accounting.ledger_account_classes import AssetAccount
 from v4vapp_backend_v2.accounting.ledger_entry_class import LedgerEntry, LedgerType
@@ -10,10 +10,101 @@ from v4vapp_backend_v2.hive_models.op_limit_order_cancelled import LimitOrderCan
 from v4vapp_backend_v2.hive_models.op_limit_order_create import LimitOrderCreate
 
 
+def _hive_short_id(block_num: int, trx_id: str, op_in_trx: int) -> str:
+    """Same formula as OpBase.short_id. Realm is not part of it.
+
+    Real op 1 and virtual op 5 of one transaction therefore have different ids.
+    """
+    return f"{str(block_num)[-4:]}_{trx_id[:6]}_{op_in_trx}"
+
+
+def _tracked_order_id(fill: FillOrder, tracked_customers: list[str]) -> int | None:
+    """Order id of the limit order this server created, on either side of the fill."""
+    if fill.current_owner in tracked_customers and fill.current_orderid:
+        return fill.current_orderid
+    if fill.open_owner in tracked_customers and fill.open_orderid:
+        return fill.open_orderid
+    return None
+
+
+async def _completed_fill_already_booked(create: LimitOrderCreate) -> bool:
+    """True when a completed fill of this order is already in the ledger.
+
+    Real and virtual ops in one Hive transaction are numbered independently.
+    The create is often real index 1 while the fill that finishes the order is
+    a later virtual index, or a fill in a later transaction during catch-up.
+    db-monitor runs each hive_ops insert as its own task, so that fill can be
+    booked before this escrow row exists and then fail to reverse it. Match a
+    completed fill of this order at or after this create, then require that
+    fill's ledger row. An earlier fill of a reused order id must not reverse
+    this escrow. A partial fill must not either.
+    """
+    fill_op = await create.collection().find_one(
+        filter={
+            "realm": "virtual",
+            "type": "fill_order",
+            "completed_order": True,
+            "$and": [
+                {
+                    "$or": [
+                        {
+                            "current_orderid": create.orderid,
+                            "current_owner": create.owner,
+                        },
+                        {
+                            "open_orderid": create.orderid,
+                            "open_owner": create.owner,
+                        },
+                    ]
+                },
+                {
+                    "$or": [
+                        {"trx_id": create.trx_id},
+                        {"block_num": {"$gt": create.block_num}},
+                        {
+                            "block_num": create.block_num,
+                            "trx_num": {"$gt": create.trx_num},
+                        },
+                    ]
+                },
+            ],
+        },
+        sort=[("block_num", 1), ("trx_num", 1), ("op_in_trx", 1)],
+        projection={"block_num": 1, "trx_id": 1, "op_in_trx": 1},
+    )
+    if not fill_op:
+        return False
+    short_id = _hive_short_id(fill_op["block_num"], fill_op["trx_id"], fill_op["op_in_trx"])
+    fill_ledger = await LedgerEntry.collection().find_one(
+        filter={"short_id": short_id, "op_type": "fill_order"},
+        projection={"_id": 1},
+    )
+    return fill_ledger is not None
+
+
+async def _unreversed_escrow(orderid: int) -> LedgerEntry | None:
+    """Open limit-order escrow for this order id, whatever virtual index filled it."""
+    doc = await LedgerEntry.collection().find_one(
+        filter={
+            "ledger_type": LedgerType.LIMIT_ORDER_CREATE.value,
+            "op_type": "limit_order_create",
+            "reversed": {"$exists": False},
+            "description": {"$regex": f"^Orderid: {orderid} selling"},
+        }
+    )
+    if not doc:
+        return None
+    try:
+        return LedgerEntry.model_validate(doc)
+    except ValidationError as exc:
+        logger.error(f"Error validating limit-order escrow for order {orderid}: {exc}")
+        return None
+
+
 async def process_create_fill_order_op(
-    limit_fill_order: Union[LimitOrderCreate, FillOrder, LimitOrderCancelled],
+    limit_fill_order: LimitOrderCreate | FillOrder | LimitOrderCancelled,
     nobroadcast: bool = False,
-) -> List[LedgerEntry]:
+) -> list[LedgerEntry]:
     """
     Process limit order creation and fill order operations, creating appropriate ledger entries.
     This function handles three types of operations:
@@ -86,6 +177,16 @@ async def process_create_fill_order_op(
         )
         ledger_entry.debit_conv = ledger_entry.credit_conv = limit_fill_order.conv
         ledger_entry.cust_id = limit_fill_order.cust_id
+        # The server customer lock serializes this with the fill task, so that
+        # task has either committed its ledger row already or not started.
+        if await _completed_fill_already_booked(limit_fill_order):
+            logger.warning(
+                "Limit order "
+                f"{limit_fill_order.orderid} filled before its escrow row was booked "
+                f"({limit_fill_order.short_id}); saving the escrow entry already reversed",
+                extra={"notification": False, **limit_fill_order.log_extra},
+            )
+            ledger_entry.set_reversed()
         ledger_entries.append(ledger_entry)
     elif isinstance(limit_fill_order, LimitOrderCancelled):
         logger.info(f"Limit order cancelled: {limit_fill_order.orderid}")
@@ -263,12 +364,39 @@ async def process_create_fill_order_op(
             original_entry = await LedgerEntry().load_one_by_op_type(
                 short_id=limit_fill_order.short_id_p, op_type="limit_order_create"
             )
+            order_id = _tracked_order_id(limit_fill_order, tracked_customers)
+            # Only a completed fill may fall back to the order id. A partial fill
+            # of our taking order has a different op index, and open_orderid is the
+            # counterparty, so the gate above is already open. Reversing by order id
+            # there would clear the whole escrow while the order is still open.
+            if (
+                original_entry is None
+                and order_id is not None
+                and limit_fill_order.completed_order
+            ):
+                original_entry = await _unreversed_escrow(order_id)
             if original_entry:
                 logger.info(
                     f"Reversing original LimitOrderCreate entry {original_entry.log_str} for order {limit_fill_order.open_orderid}",
                     extra={**limit_fill_order.log_extra, **original_entry.log_extra},
                 )
                 await original_entry.save(upsert=True, reverse=True)
+            elif order_id is not None and limit_fill_order.completed_order:
+                create_op = await limit_fill_order.collection().find_one(
+                    filter={
+                        "type": "limit_order_create",
+                        "realm": "real",
+                        "orderid": order_id,
+                        "owner": {"$in": tracked_customers},
+                    },
+                    projection={"_id": 1},
+                )
+                if create_op:
+                    logger.warning(
+                        "No LimitOrderCreate ledger entry to reverse for "
+                        f"{limit_fill_order.short_id} order {order_id}",
+                        extra={"notification": False, **limit_fill_order.log_extra},
+                    )
     # Save all entries
     for entry in ledger_entries:
         await entry.save()
