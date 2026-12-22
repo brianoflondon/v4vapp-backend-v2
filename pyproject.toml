@@ -84,6 +84,7 @@ line-length = 99
 exclude = [
   "**/*_grpc.py",  # Excludes all files ending with _grpc.py
   "**/*_pb2.py",    # Excludes all files ending with _pb2.py
+  "**/*_pb2.pyi",   # Excludes generated mypy stubs for _pb2 modules
   "**/*.pyc",       # Excludes all compiled Python files
   "**/__pycache__/*" # Excludes all files in __pycache__ directories
 ]

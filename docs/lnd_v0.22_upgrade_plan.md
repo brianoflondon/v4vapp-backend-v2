@@ -1,8 +1,14 @@
 # LND v0.22.0 Upgrade Plan (v4vapp-backend-v2)
 
-Status: **PLANNING ONLY — no code changes yet** (per decision 2026-12).
 Prepared against the [LND v0.22.0-beta release](https://github.com/lightningnetwork/lnd/releases/tag/v0.22.0-beta)
 (full notes: `docs/release-notes/release-notes-0.22.0.md` in the lnd repo).
+
+> **Progress (branch `lnd-v0.22-upgrade`):** vendored protos have been synced to
+> **v0.21.8-beta** (matching the running nodes) and all stubs regenerated + verified
+> (symbol check, smoke tests, full pytest suite). The swap to **v0.22.0-beta protos**
+> (plan §4 Phase 1) waits until the Umbrel test node is upgraded, per decision.
+> The 0.21.8 protos already remove the deprecated lnrpc payment RPCs, so the Phase 1
+> delta to 0.22.0 is smaller than originally estimated.
 
 ## 1. Current state
 
@@ -63,7 +69,7 @@ and `TrackPaymentsRequest` are byte-identical between 0.21.8 and 0.22.0.
 |---|---|
 | Removal of deprecated `lnrpc.SendPayment/SendPaymentSync/SendToRoute/SendToRouteSync` + `PaymentStatus`/`SendToRouteResponse` messages | Code uses `routerrpc.SendPaymentV2`; grep confirms zero references to the removed symbols outside generated `_pb2` files |
 | `sat_per_byte` → `sat_per_vbyte` (CloseChannel/OpenChannel/SendCoins/SendMany/BumpFee) | None of these RPCs are called |
-| `Route.total_amt`/`total_fees` removal (already gone in 0.21.8) | `payment_models.Route.fill_total_amt_from_msat` validator already derives sats from `total_amt_msat` |
+| `Route.total_amt`/`total_fees` deprecated — still declared in the 0.21.8/0.22.0 protos, but LND stopped populating them | `payment_models.Route.fill_total_amt_from_msat` validator already derives sats from `total_amt_msat` (commit `e97920bb`) |
 | `Payment.value/creation_date/fee` deprecated-field removal (already gone in 0.21.8) | `Payment` model has defaults (`0`, `datetime.now()`) |
 | `PaymentStatus.UNKNOWN = 0` enum removal (already gone in 0.21.8) | App uses its own `PaymentStatus` StrEnum (keeps `UNKNOWN`); `lnrpc_payment_status_name()` wraps `Name()` in try/except |
 | `GetTransactions` `reverse` flag | Additive; not used |
