@@ -4993,7 +4993,7 @@ wheels = [
 
 [[package]]
 name = "v4vapp-backend-v2"
-version = "2.21.15rc1"
+version = "2.21.15"
 source = { editable = "." }
 dependencies = [
     { name = "aiocache" },
