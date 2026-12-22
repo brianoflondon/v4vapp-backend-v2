@@ -57,7 +57,7 @@ class _Find:
         self.doc = doc
         self.calls = []
 
-    async def find_one(self, filter, projection=None):
+    async def find_one(self, filter, projection=None, **kwargs):
         self.calls.append(filter)
         return self.doc
 
@@ -120,14 +120,23 @@ def _hive_fill(op_in_trx: int) -> dict:
 
 def _completed_fill_query() -> dict:
     return {
-        "block_num": BLOCK,
-        "trx_id": TRX,
         "realm": "virtual",
         "type": "fill_order",
         "completed_order": True,
-        "$or": [
-            {"current_orderid": ORDER_ID, "current_owner": SERVER},
-            {"open_orderid": ORDER_ID, "open_owner": SERVER},
+        "$and": [
+            {
+                "$or": [
+                    {"current_orderid": ORDER_ID, "current_owner": SERVER},
+                    {"open_orderid": ORDER_ID, "open_owner": SERVER},
+                ]
+            },
+            {
+                "$or": [
+                    {"trx_id": TRX},
+                    {"block_num": {"$gt": BLOCK}},
+                    {"block_num": BLOCK, "trx_num": {"$gt": 0}},
+                ]
+            },
         ],
     }
 
@@ -225,6 +234,22 @@ async def test_create_after_later_virtual_fill_saves_escrow_reversed(monkeypatch
     assert entries[0].reversed is not None
     assert hive.calls == [_completed_fill_query()]
     assert ledger.calls == [{"short_id": "3903_08f80a_12", "op_type": "fill_order"}]
+
+
+async def test_create_after_later_block_fill_saves_escrow_reversed(monkeypatch, server, saved):
+    monkeypatch.setattr(CryptoConv, "limit_test", lambda self: True)
+    later_trx = "abcdef1234567890abcdef1234567890abcdef12"
+    ledger, hive = _patch_lookups(
+        monkeypatch,
+        {"_id": "fill"},
+        {"block_num": BLOCK + 3, "trx_id": later_trx, "op_in_trx": 1},
+    )
+
+    entries = await process_create_fill_order_op(_create())
+
+    assert entries[0].reversed is not None
+    assert hive.calls == [_completed_fill_query()]
+    assert ledger.calls == [{"short_id": "3906_abcdef_1", "op_type": "fill_order"}]
 
 
 async def test_create_without_a_booked_fill_stays_open(monkeypatch, server, saved):

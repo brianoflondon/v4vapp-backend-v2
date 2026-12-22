@@ -32,23 +32,44 @@ async def _completed_fill_already_booked(create: LimitOrderCreate) -> bool:
 
     Real and virtual ops in one Hive transaction are numbered independently.
     The create is often real index 1 while the fill that finishes the order is
-    a later virtual index. db-monitor runs each hive_ops insert as its own task,
-    so that fill can be booked before this escrow row exists and then fail to
-    reverse it. Match the completed fill by order id and owner, then require
-    its own ledger row. A partial fill must not reverse the whole escrow.
+    a later virtual index, or a fill in a later transaction during catch-up.
+    db-monitor runs each hive_ops insert as its own task, so that fill can be
+    booked before this escrow row exists and then fail to reverse it. Match a
+    completed fill of this order at or after this create, then require that
+    fill's ledger row. An earlier fill of a reused order id must not reverse
+    this escrow. A partial fill must not either.
     """
     fill_op = await create.collection().find_one(
         filter={
-            "block_num": create.block_num,
-            "trx_id": create.trx_id,
             "realm": "virtual",
             "type": "fill_order",
             "completed_order": True,
-            "$or": [
-                {"current_orderid": create.orderid, "current_owner": create.owner},
-                {"open_orderid": create.orderid, "open_owner": create.owner},
+            "$and": [
+                {
+                    "$or": [
+                        {
+                            "current_orderid": create.orderid,
+                            "current_owner": create.owner,
+                        },
+                        {
+                            "open_orderid": create.orderid,
+                            "open_owner": create.owner,
+                        },
+                    ]
+                },
+                {
+                    "$or": [
+                        {"trx_id": create.trx_id},
+                        {"block_num": {"$gt": create.block_num}},
+                        {
+                            "block_num": create.block_num,
+                            "trx_num": {"$gt": create.trx_num},
+                        },
+                    ]
+                },
             ],
         },
+        sort=[("block_num", 1), ("trx_num", 1), ("op_in_trx", 1)],
         projection={"block_num": 1, "trx_id": 1, "op_in_trx": 1},
     )
     if not fill_op:
@@ -156,6 +177,8 @@ async def process_create_fill_order_op(
         )
         ledger_entry.debit_conv = ledger_entry.credit_conv = limit_fill_order.conv
         ledger_entry.cust_id = limit_fill_order.cust_id
+        # The server customer lock serializes this with the fill task, so that
+        # task has either committed its ledger row already or not started.
         if await _completed_fill_already_booked(limit_fill_order):
             logger.warning(
                 "Limit order "
