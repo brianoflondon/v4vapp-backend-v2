@@ -1,5 +1,3 @@
-from typing import List, Union
-
 from v4vapp_backend_v2.accounting.ledger_account_classes import AssetAccount
 from v4vapp_backend_v2.accounting.ledger_entry_class import LedgerEntry, LedgerType
 from v4vapp_backend_v2.actions.tracked_models import TrackedBaseModel
@@ -10,10 +8,41 @@ from v4vapp_backend_v2.hive_models.op_limit_order_cancelled import LimitOrderCan
 from v4vapp_backend_v2.hive_models.op_limit_order_create import LimitOrderCreate
 
 
+async def _completed_fill_already_booked(create: LimitOrderCreate) -> bool:
+    """True when this order's fill is already in the ledger and the order is complete.
+
+    The real ``limit_order_create`` and the virtual ``fill_order`` share a short id
+    when they have the same block, transaction, and op index. db-monitor runs each
+    hive_ops insert as its own task. If the fill takes the customer lock first, it
+    looks for this escrow row before the row exists and does not try again. A
+    completed fill already booked is the signal to save the escrow row reversed.
+    A partial fill must not reverse the whole amount, so the hive op has to have
+    ``completed_order`` set as well.
+    """
+    fill_ledger = await LedgerEntry.collection().find_one(
+        filter={"short_id": create.short_id, "op_type": "fill_order"},
+        projection={"_id": 1},
+    )
+    if not fill_ledger:
+        return False
+    fill_op = await create.collection().find_one(
+        filter={
+            "block_num": create.block_num,
+            "trx_id": create.trx_id,
+            "op_in_trx": create.op_in_trx,
+            "realm": "virtual",
+            "type": "fill_order",
+            "completed_order": True,
+        },
+        projection={"_id": 1},
+    )
+    return fill_op is not None
+
+
 async def process_create_fill_order_op(
-    limit_fill_order: Union[LimitOrderCreate, FillOrder, LimitOrderCancelled],
+    limit_fill_order: LimitOrderCreate | FillOrder | LimitOrderCancelled,
     nobroadcast: bool = False,
-) -> List[LedgerEntry]:
+) -> list[LedgerEntry]:
     """
     Process limit order creation and fill order operations, creating appropriate ledger entries.
     This function handles three types of operations:
@@ -86,6 +115,14 @@ async def process_create_fill_order_op(
         )
         ledger_entry.debit_conv = ledger_entry.credit_conv = limit_fill_order.conv
         ledger_entry.cust_id = limit_fill_order.cust_id
+        if await _completed_fill_already_booked(limit_fill_order):
+            logger.warning(
+                "Limit order "
+                f"{limit_fill_order.orderid} filled before its escrow row was booked "
+                f"({limit_fill_order.short_id}); saving the escrow entry already reversed",
+                extra={"notification": False, **limit_fill_order.log_extra},
+            )
+            ledger_entry.set_reversed()
         ledger_entries.append(ledger_entry)
     elif isinstance(limit_fill_order, LimitOrderCancelled):
         logger.info(f"Limit order cancelled: {limit_fill_order.orderid}")
@@ -269,6 +306,26 @@ async def process_create_fill_order_op(
                     extra={**limit_fill_order.log_extra, **original_entry.log_extra},
                 )
                 await original_entry.save(upsert=True, reverse=True)
+            else:
+                # Same block, transaction, and op index as this fill. A miss is the
+                # race: the create op is stored, but its escrow ledger row is not.
+                # Fills of someone else's order have no create in this slot.
+                create_op = await limit_fill_order.collection().find_one(
+                    filter={
+                        "block_num": limit_fill_order.block_num,
+                        "trx_id": limit_fill_order.trx_id,
+                        "op_in_trx": limit_fill_order.op_in_trx,
+                        "realm": "real",
+                        "type": "limit_order_create",
+                    },
+                    projection={"_id": 1},
+                )
+                if create_op:
+                    logger.warning(
+                        "No LimitOrderCreate ledger entry to reverse for "
+                        f"{limit_fill_order.short_id} order {limit_fill_order.open_orderid}",
+                        extra={"notification": False, **limit_fill_order.log_extra},
+                    )
     # Save all entries
     for entry in ledger_entries:
         await entry.save()
