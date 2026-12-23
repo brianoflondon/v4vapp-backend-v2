@@ -8,7 +8,10 @@ Prepared against the [LND v0.22.0-beta release](https://github.com/lightningnetw
 > (symbol check, smoke tests, full pytest suite). The swap to **v0.22.0-beta protos**
 > (plan §4 Phase 1) waits until the Umbrel test node is upgraded, per decision.
 > The 0.21.8 protos already remove the deprecated lnrpc payment RPCs, so the Phase 1
-> delta to 0.22.0 is smaller than originally estimated.
+> delta to 0.22.0 is smaller than originally estimated. The regenerated stubs embed a
+> grpcio ≥ 1.86.1 runtime floor, so the `grpcio`/`grpcio-tools` lower bounds in
+> `pyproject.toml` were raised to match. §1/§2.1/A1/§3.1 were rewritten against the
+> post-sync tree per PR #467 review.
 
 ## 1. Current state
 
@@ -17,8 +20,7 @@ Prepared against the [LND v0.22.0-beta release](https://github.com/lightningnetw
 | Production node (Legion, Tailscale) | `lightninglabs/lnd:v0.21.8-beta` |
 | Dev node (Umbrel) | `lightninglabs/lnd:v0.21.8-beta` |
 | Target node version | `lightninglabs/lnd:v0.22.0-beta` |
-| Vendored `lightning.proto` | ~v0.19-era (closest release v0.19.0-beta, 319-line diff, not identical) |
-| Vendored `router.proto` / `invoices.proto` | ≈ v0.21.8 (minus a few experimental RPCs: `XFindBaseLocalChanAlias`, `DeleteForwardingHistory`) |
+| Vendored protos (`lightning` / `router` / `invoices`) | **v0.21.8-beta — synced on this branch** (official upstream copies, stubs regenerated; includes `XFindBaseLocalChanAlias`, `DeleteForwardingHistory`) |
 | gRPC stubs | Generated in-repo (`src/v4vapp_backend_v2/lnd_grpc/*_pb2*.py`), no `pyln-client` dependency |
 
 The backend talks to LND **only via the vendored protobuf stubs** in
@@ -35,7 +37,7 @@ of the legacy lnrpc payment RPCs — does not touch production code paths.
 
 | File | Role |
 |---|---|
-| `src/v4vapp_backend_v2/lnd_grpc/lightning.proto` + `lightning_pb2*.py` | lnrpc messages/stubs (stale — see §1) |
+| `src/v4vapp_backend_v2/lnd_grpc/lightning.proto` + `lightning_pb2*.py` | lnrpc messages/stubs (v0.21.8-beta) |
 | `src/v4vapp_backend_v2/lnd_grpc/router.proto` + `router_pb2*.py` | routerrpc |
 | `src/v4vapp_backend_v2/lnd_grpc/invoices.proto` + `invoices_pb2*.py` | invoicesrpc |
 | `src/v4vapp_backend_v2/lnd_grpc/lnd_client.py` | channel, 3 stubs, `GetInfo`, `WalletBalance` health probe, error classification (`_INVALID_INVOICE_MARKERS`) |
@@ -70,8 +72,8 @@ and `TrackPaymentsRequest` are byte-identical between 0.21.8 and 0.22.0.
 | Removal of deprecated `lnrpc.SendPayment/SendPaymentSync/SendToRoute/SendToRouteSync` + `PaymentStatus`/`SendToRouteResponse` messages | Code uses `routerrpc.SendPaymentV2`; grep confirms zero references to the removed symbols outside generated `_pb2` files |
 | `sat_per_byte` → `sat_per_vbyte` (CloseChannel/OpenChannel/SendCoins/SendMany/BumpFee) | None of these RPCs are called |
 | `Route.total_amt`/`total_fees` deprecated — still declared in the 0.21.8/0.22.0 protos, but LND stopped populating them | `payment_models.Route.fill_total_amt_from_msat` validator already derives sats from `total_amt_msat` (commit `e97920bb`) |
-| `Payment.value/creation_date/fee` deprecated-field removal (already gone in 0.21.8) | `Payment` model has defaults (`0`, `datetime.now()`) |
-| `PaymentStatus.UNKNOWN = 0` enum removal (already gone in 0.21.8) | App uses its own `PaymentStatus` StrEnum (keeps `UNKNOWN`); `lnrpc_payment_status_name()` wraps `Name()` in try/except |
+| `Payment.value/creation_date/fee` deprecated — still declared in the 0.21.8/0.22.0 protos (fields 2/3/5, `[deprecated = true]`); LND may stop populating them | `Payment` model defaults (`0`, `datetime.now()`) cover absent values — defense for a future removal, not handling of deleted fields |
+| `Payment.PaymentStatus.UNKNOWN = 0` deprecated — still declared; `Name(0)` still returns `"UNKNOWN"` | App uses its own `PaymentStatus` StrEnum (keeps `UNKNOWN`); `lnrpc_payment_status_name()` wraps `Name()` in try/except — defense for a future removal |
 | `GetTransactions` `reverse` flag | Additive; not used |
 | `UpdateChannelPolicy` `partial_update`, `EstimateRouteFee` `outgoing_chan_ids`, `Peer.onion_message_stats`, `signrpc` tweak | Additive; not used |
 | `StopDaemon` → `FailedPrecondition` during wallet recovery | `StopDaemon` not called |
@@ -83,12 +85,12 @@ and `TrackPaymentsRequest` are byte-identical between 0.21.8 and 0.22.0.
 
 | # | 0.22 change | Impact | Action |
 |---|---|---|---|
-| A1 | Vendored `lightning.proto` is ~v0.19-era | Server-sent fields silently dropped as protobuf unknown fields: `Payment.first_hop_custom_records` (17), `Route.first_hop_amount_msat`/`custom_channel_data`, `Invoice.is_blinded`/`blinded_path_config`, `GetTransactionsRequest.reverse`, `Peer.onion_message_stats` | Regenerate all stubs from **v0.22.0-beta** protos (§4). Wire-compatible against 0.21.8 servers: every RPC called exists in both, and 0.22 protos are a superset of 0.21.8 for all messages used |
+| A1 | Swap vendored protos to **v0.22.0-beta** (the 0.21.8 sync is already done on this branch) | The 0.21.8 fields (`Payment.first_hop_custom_records` (17), `Route.first_hop_amount_msat`/`custom_channel_data`, `Invoice.is_blinded`/`blinded_path_config`) are now decoded at the protobuf layer — but the pydantic models still do not store them (extra=ignore). 0.22-only additions still to pick up: `Invoice.PENDING_SETTLE`/`preimage_released`/`bolt12_detail`, `GetTransactionsRequest.reverse`, `Peer.onion_message_stats` | Regenerate stubs from v0.22.0-beta protos (§4 Phase 1) once Umbrel is upgraded. Wire-compatible against 0.21.8 servers: every RPC called exists in both, and 0.22 protos are a superset of 0.21.8 for all messages used |
 | A2 | New invoice state `PENDING_SETTLE = 4` (only emitted when `invoices.usestatuspendingsettle=true`; default off → reported as `ACCEPTED`) | `invoice_models.InvoiceState` lacks the value → pydantic `ValidationError` if the flag is ever enabled on a node | Add `PENDING_SETTLE = "PENDING_SETTLE"` to `InvoiceState` and `InvoiceHTLCState` (plus HTLC `FAILED` — see A3) **before** enabling the flag anywhere. Treat any non-`SETTLED` state as not-yet-credited (existing `state == SETTLED` checks already do this) |
 | A3 | Released collection failures exposed as HTLC `FAILED`; ordinary invoice can become `CANCELED` **after** its preimage was released; new output-only `Invoice.preimage_released` (0.22-only field) | Cancellation-based logic could mis-classify a released-but-failed invoice as "payment failed → refund/prune". Affected paths: `_lnd_invoice_is_prunable()`, `expired_unsettled_invoice_query`, cancel/refund handling in `process_invoice.py` / dash refund flow | Audit all `CANCELED` handling; when on 0.22, never refund/prune an invoice with `preimage_released=true`; on 0.21.8 the field is absent (defaults false) so keep current behavior there |
 | A4 | BOLT text validation: disallowed Unicode rejected in BOLT 11 descriptions, memos, aliases (incl. newlines `U+000A`, ZWJ `U+200D` in emoji). lnd error text: `disallowed Unicode character U+XXXX` | `DecodePayReq`/`SendPaymentV2` can now fail on invoices whose description contains e.g. newlines or ZWJ emoji; `AddInvoice` in experiment scripts can fail on such memos | Add `"disallowed unicode character"` to `_INVALID_INVOICE_MARKERS` in `lnd_client.py` so it classifies as `LNDInvoiceError` (not a connection error / page). Sanitize memos before `AddInvoice` in `invoice_experiments.py`/jupyter scripts. Node alias must be checked pre-upgrade (invalid alias ⇒ lnd refuses to start) |
-| A5 | `first_hop_custom_records` model gap (pre-existing, unmasked by A1) | `Payment.first_hop_custom_record: list[FirstHopCustomRecords]` never populates: LND sends a `map<uint64, bytes>` named `first_hop_custom_records`, and the stale proto dropped field 17 entirely | After stub regen, convert map → `[{key, value}]` (or change the model to `dict[str, str] | None`) |
-| A6 | `lightning_pb2.pyi` (mypy stub) will be stale after regen | mypy noise | Regenerate with `--mypy_out` (mypy-protobuf is in dev deps) or delete the `.pyi`; ruff/mypy already exclude `*_pb2*` |
+| A5 | `first_hop_custom_records` model gap (pre-existing) | `Payment.first_hop_custom_record: list[FirstHopCustomRecords]` never populates: LND sends a `map<uint64, bytes>` named `first_hop_custom_records` — now decoded at the protobuf layer (0.21.8 sync), but the model field name/shape mismatch means pydantic still ignores it | Convert map → `[{key, value}]` (or change the model to `dict[str, str] | None`) |
+| A6 | ~~`lightning_pb2.pyi` (mypy stub) will be stale after regen~~ **Done on this branch** | mypy noise | Stubs regenerated with `--mypy_out` (mypy-protobuf in dev deps); ruff now also excludes `**/*_pb2.pyi` (added to `pyproject.toml`) |
 
 ### 3.3 Explicitly out of scope (future work)
 
@@ -123,8 +125,10 @@ and `TrackPaymentsRequest` are byte-identical between 0.21.8 and 0.22.0.
   `process_invoice` bad-actor/cancel paths) and gate on `preimage_released`
   when present (0.22) — no behavior change on 0.21.8 where the field is absent.
 - Memo sanitizer for experiment/jupyter `AddInvoice` callers (A4).
-- Optional: `is_blinded`/`bolt12_detail` passthrough fields on the `Invoice`
-  model so 0.22 data is stored rather than dropped.
+- Optional: passthrough fields for new LND data the models currently ignore
+  (pydantic extra=ignore): `Invoice.is_blinded`/`bolt12_detail`,
+  `Route.first_hop_amount_msat`/`custom_channel_data`, and
+  `Payment.first_hop_custom_records` (see A5).
 
 ### Phase 3 — node upgrade runbook
 
