@@ -84,6 +84,31 @@ class InvoicesStub:
                 request_serializer=invoices__pb2.HtlcModifyResponse.SerializeToString,
                 response_deserializer=invoices__pb2.HtlcModifyRequest.FromString,
                 _registered_method=True)
+        self.CreateOffer = channel.unary_unary(
+                '/invoicesrpc.Invoices/CreateOffer',
+                request_serializer=invoices__pb2.CreateOfferRequest.SerializeToString,
+                response_deserializer=invoices__pb2.CreateOfferResponse.FromString,
+                _registered_method=True)
+        self.DecodeOffer = channel.unary_unary(
+                '/invoicesrpc.Invoices/DecodeOffer',
+                request_serializer=invoices__pb2.DecodeOfferRequest.SerializeToString,
+                response_deserializer=invoices__pb2.DecodeOfferResponse.FromString,
+                _registered_method=True)
+        self.ListOffers = channel.unary_unary(
+                '/invoicesrpc.Invoices/ListOffers',
+                request_serializer=invoices__pb2.ListOffersRequest.SerializeToString,
+                response_deserializer=invoices__pb2.ListOffersResponse.FromString,
+                _registered_method=True)
+        self.DisableOffer = channel.unary_unary(
+                '/invoicesrpc.Invoices/DisableOffer',
+                request_serializer=invoices__pb2.DisableOfferRequest.SerializeToString,
+                response_deserializer=invoices__pb2.DisableOfferResponse.FromString,
+                _registered_method=True)
+        self.EnableOffer = channel.unary_unary(
+                '/invoicesrpc.Invoices/EnableOffer',
+                request_serializer=invoices__pb2.EnableOfferRequest.SerializeToString,
+                response_deserializer=invoices__pb2.EnableOfferResponse.FromString,
+                _registered_method=True)
 
 
 class InvoicesServicer:
@@ -166,6 +191,56 @@ class InvoicesServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def CreateOffer(self, request, context):
+        """lncli: `createoffer`
+        CreateOffer creates a new BOLT 12 offer. The offer is persisted in the
+        offer store and the encoded offer string (lno1...) is returned. The node
+        must run with --protocol.bolt12-offers.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DecodeOffer(self, request, context):
+        """lncli: `decodeoffer`
+        DecodeOffer takes a bech32-encoded BOLT 12 offer string (lno1...) and
+        returns the decoded fields. This is a stateless utility analogous to
+        DecodePayReq for BOLT 11. It needs no offer store.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListOffers(self, request, context):
+        """lncli: `listoffers`
+        ListOffers returns the offers of this node in creation order. The node
+        must run with --protocol.bolt12-offers.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DisableOffer(self, request, context):
+        """lncli: `disableoffer`
+        DisableOffer disables an offer of this node. A disabled offer takes no
+        new invoice requests and no new payments. It also takes no payments for
+        the invoices it already issued. Disabling a disabled offer succeeds. The
+        node must run with --protocol.bolt12-offers.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def EnableOffer(self, request, context):
+        """lncli: `enableoffer`
+        EnableOffer enables an offer of this node again. An enabled offer takes
+        new invoice requests and new payments. Enabling an enabled offer
+        succeeds. The node must run with --protocol.bolt12-offers.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_InvoicesServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -198,6 +273,31 @@ def add_InvoicesServicer_to_server(servicer, server):
                     servicer.HtlcModifier,
                     request_deserializer=invoices__pb2.HtlcModifyResponse.FromString,
                     response_serializer=invoices__pb2.HtlcModifyRequest.SerializeToString,
+            ),
+            'CreateOffer': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateOffer,
+                    request_deserializer=invoices__pb2.CreateOfferRequest.FromString,
+                    response_serializer=invoices__pb2.CreateOfferResponse.SerializeToString,
+            ),
+            'DecodeOffer': grpc.unary_unary_rpc_method_handler(
+                    servicer.DecodeOffer,
+                    request_deserializer=invoices__pb2.DecodeOfferRequest.FromString,
+                    response_serializer=invoices__pb2.DecodeOfferResponse.SerializeToString,
+            ),
+            'ListOffers': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListOffers,
+                    request_deserializer=invoices__pb2.ListOffersRequest.FromString,
+                    response_serializer=invoices__pb2.ListOffersResponse.SerializeToString,
+            ),
+            'DisableOffer': grpc.unary_unary_rpc_method_handler(
+                    servicer.DisableOffer,
+                    request_deserializer=invoices__pb2.DisableOfferRequest.FromString,
+                    response_serializer=invoices__pb2.DisableOfferResponse.SerializeToString,
+            ),
+            'EnableOffer': grpc.unary_unary_rpc_method_handler(
+                    servicer.EnableOffer,
+                    request_deserializer=invoices__pb2.EnableOfferRequest.FromString,
+                    response_serializer=invoices__pb2.EnableOfferResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -381,6 +481,141 @@ class Invoices:
             '/invoicesrpc.Invoices/HtlcModifier',
             invoices__pb2.HtlcModifyResponse.SerializeToString,
             invoices__pb2.HtlcModifyRequest.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreateOffer(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/invoicesrpc.Invoices/CreateOffer',
+            invoices__pb2.CreateOfferRequest.SerializeToString,
+            invoices__pb2.CreateOfferResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DecodeOffer(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/invoicesrpc.Invoices/DecodeOffer',
+            invoices__pb2.DecodeOfferRequest.SerializeToString,
+            invoices__pb2.DecodeOfferResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListOffers(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/invoicesrpc.Invoices/ListOffers',
+            invoices__pb2.ListOffersRequest.SerializeToString,
+            invoices__pb2.ListOffersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DisableOffer(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/invoicesrpc.Invoices/DisableOffer',
+            invoices__pb2.DisableOfferRequest.SerializeToString,
+            invoices__pb2.DisableOfferResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def EnableOffer(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/invoicesrpc.Invoices/EnableOffer',
+            invoices__pb2.EnableOfferRequest.SerializeToString,
+            invoices__pb2.EnableOfferResponse.FromString,
             options,
             channel_credentials,
             insecure,

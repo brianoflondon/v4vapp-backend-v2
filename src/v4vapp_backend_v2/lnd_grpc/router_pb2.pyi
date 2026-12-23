@@ -458,6 +458,7 @@ class RouteFeeRequest(_message.Message):
     AMT_SAT_FIELD_NUMBER: _builtins.int
     PAYMENT_REQUEST_FIELD_NUMBER: _builtins.int
     TIMEOUT_FIELD_NUMBER: _builtins.int
+    OUTGOING_CHAN_IDS_FIELD_NUMBER: _builtins.int
     dest: _builtins.bytes
     """
     The destination one wishes to obtain a routing fee quote to. If set, this
@@ -487,8 +488,18 @@ class RouteFeeRequest(_message.Message):
     timeout is reached. Note that the probing process itself can take longer
     than the timeout if the HTLC becomes delayed or stuck. Canceling the context
     of this call will not cancel the payment loop, the duration is only
-    controlled by the timeout parameter.
+    controlled by the timeout parameter. If the field is not set or is
+    explicitly set to zero, the default value of 60 seconds will be applied.
     """
+    @_builtins.property
+    def outgoing_chan_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
+        """
+        The channel ids of the channels that are allowed for the first hop. If
+        empty, any channel may be used. This field is applicable to both
+        graph-based fee estimation (using dest + amt_sat) and probe-based
+        estimation (using payment_request).
+        """
+
     def __init__(
         self,
         *,
@@ -496,10 +507,11 @@ class RouteFeeRequest(_message.Message):
         amt_sat: _builtins.int = ...,
         payment_request: _builtins.str = ...,
         timeout: _builtins.int = ...,
+        outgoing_chan_ids: _abc.Iterable[_builtins.int] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["amt_sat", b"amt_sat", "dest", b"dest", "payment_request", b"payment_request", "timeout", b"timeout"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amt_sat", b"amt_sat", "dest", b"dest", "outgoing_chan_ids", b"outgoing_chan_ids", "payment_request", b"payment_request", "timeout", b"timeout"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -1194,6 +1206,7 @@ class BuildRouteRequest(_message.Message):
     HOP_PUBKEYS_FIELD_NUMBER: _builtins.int
     PAYMENT_ADDR_FIELD_NUMBER: _builtins.int
     FIRST_HOP_CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    SOURCE_PUB_KEY_FIELD_NUMBER: _builtins.int
     amt_msat: _builtins.int
     """
     The amount to send expressed in msat. If set to zero, the minimum routable
@@ -1213,6 +1226,11 @@ class BuildRouteRequest(_message.Message):
     """
     An optional payment addr to be included within the last hop of the route.
     This is also called payment secret in specifications (e.g. BOLT 11).
+    """
+    source_pub_key: _builtins.bytes
+    """
+    An optional source node public key from whose perspective the route is to be
+    built. If empty, the router's identity key is assumed.
     """
     @_builtins.property
     def hop_pubkeys(self) -> _containers.RepeatedScalarFieldContainer[_builtins.bytes]:
@@ -1240,10 +1258,11 @@ class BuildRouteRequest(_message.Message):
         hop_pubkeys: _abc.Iterable[_builtins.bytes] | None = ...,
         payment_addr: _builtins.bytes = ...,
         first_hop_custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
+        source_pub_key: _builtins.bytes = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["amt_msat", b"amt_msat", "final_cltv_delta", b"final_cltv_delta", "first_hop_custom_records", b"first_hop_custom_records", "hop_pubkeys", b"hop_pubkeys", "outgoing_chan_id", b"outgoing_chan_id", "payment_addr", b"payment_addr"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amt_msat", b"amt_msat", "final_cltv_delta", b"final_cltv_delta", "first_hop_custom_records", b"first_hop_custom_records", "hop_pubkeys", b"hop_pubkeys", "outgoing_chan_id", b"outgoing_chan_id", "payment_addr", b"payment_addr", "source_pub_key", b"source_pub_key"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

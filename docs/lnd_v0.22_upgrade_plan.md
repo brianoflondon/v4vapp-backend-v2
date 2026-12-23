@@ -3,15 +3,13 @@
 Prepared against the [LND v0.22.0-beta release](https://github.com/lightningnetwork/lnd/releases/tag/v0.22.0-beta)
 (full notes: `docs/release-notes/release-notes-0.22.0.md` in the lnd repo).
 
-> **Progress (branch `lnd-v0.22-upgrade`):** vendored protos have been synced to
-> **v0.21.8-beta** (matching the running nodes) and all stubs regenerated + verified
-> (symbol check, smoke tests, full pytest suite). The swap to **v0.22.0-beta protos**
-> (plan §4 Phase 1) waits until the Umbrel test node is upgraded, per decision.
-> The 0.21.8 protos already remove the deprecated lnrpc payment RPCs, so the Phase 1
-> delta to 0.22.0 is smaller than originally estimated. The regenerated stubs embed a
-> grpcio ≥ 1.86.1 runtime floor, so the `grpcio`/`grpcio-tools` lower bounds in
-> `pyproject.toml` were raised to match. §1/§2.1/A1/§3.1 were rewritten against the
-> post-sync tree per PR #467 review.
+> **Progress (branch `lnd-v0.22-upgrade`):** vendored protos and stubs are now
+> **v0.22.0-beta**. Test them against the Umbrel dev node while it is still
+> **v0.21.8-beta** (the 0.22 protos are a superset of the RPCs and fields this
+> backend sends). Upgrade Umbrel to 0.22.0 manually after that check. Legion can
+> move to 0.22.0 on its own schedule. Leave `invoices.usestatuspendingsettle` off
+> until A2 lands. The regenerated stubs embed a grpcio ≥ 1.86.1 runtime floor;
+> `pyproject.toml` already requires that.
 
 ## 1. Current state
 
@@ -20,7 +18,7 @@ Prepared against the [LND v0.22.0-beta release](https://github.com/lightningnetw
 | Production node (Legion, Tailscale) | `lightninglabs/lnd:v0.21.8-beta` |
 | Dev node (Umbrel) | `lightninglabs/lnd:v0.21.8-beta` |
 | Target node version | `lightninglabs/lnd:v0.22.0-beta` |
-| Vendored protos (`lightning` / `router` / `invoices`) | **v0.21.8-beta — synced on this branch** (official upstream copies, stubs regenerated; includes `XFindBaseLocalChanAlias`, `DeleteForwardingHistory`) |
+| Vendored protos (`lightning` / `router` / `invoices`) | **v0.22.0-beta — synced on this branch** (official upstream copies, stubs regenerated). Wire-compatible with a 0.21.8 server for every RPC this backend calls |
 | gRPC stubs | Generated in-repo (`src/v4vapp_backend_v2/lnd_grpc/*_pb2*.py`), no `pyln-client` dependency |
 
 The backend talks to LND **only via the vendored protobuf stubs** in
@@ -37,7 +35,7 @@ of the legacy lnrpc payment RPCs — does not touch production code paths.
 
 | File | Role |
 |---|---|
-| `src/v4vapp_backend_v2/lnd_grpc/lightning.proto` + `lightning_pb2*.py` | lnrpc messages/stubs (v0.21.8-beta) |
+| `src/v4vapp_backend_v2/lnd_grpc/lightning.proto` + `lightning_pb2*.py` | lnrpc messages/stubs (v0.22.0-beta) |
 | `src/v4vapp_backend_v2/lnd_grpc/router.proto` + `router_pb2*.py` | routerrpc |
 | `src/v4vapp_backend_v2/lnd_grpc/invoices.proto` + `invoices_pb2*.py` | invoicesrpc |
 | `src/v4vapp_backend_v2/lnd_grpc/lnd_client.py` | channel, 3 stubs, `GetInfo`, `WalletBalance` health probe, error classification (`_INVALID_INVOICE_MARKERS`) |
@@ -85,7 +83,7 @@ and `TrackPaymentsRequest` are byte-identical between 0.21.8 and 0.22.0.
 
 | # | 0.22 change | Impact | Action |
 |---|---|---|---|
-| A1 | Swap vendored protos to **v0.22.0-beta** (the 0.21.8 sync is already done on this branch) | The 0.21.8 fields (`Payment.first_hop_custom_records` (17), `Route.first_hop_amount_msat`/`custom_channel_data`, `Invoice.is_blinded`/`blinded_path_config`) are now decoded at the protobuf layer — but the pydantic models still do not store them (extra=ignore). 0.22-only additions still to pick up: `Invoice.PENDING_SETTLE`/`preimage_released`/`bolt12_detail`, `GetTransactionsRequest.reverse`, `Peer.onion_message_stats` | Regenerate stubs from v0.22.0-beta protos (§4 Phase 1) once Umbrel is upgraded. Wire-compatible against 0.21.8 servers: every RPC called exists in both, and 0.22 protos are a superset of 0.21.8 for all messages used |
+| A1 | ~~Swap vendored protos to **v0.22.0-beta**~~ **Done on this branch** | The 0.21.8 fields (`Payment.first_hop_custom_records` (17), `Route.first_hop_amount_msat`/`custom_channel_data`, `Invoice.is_blinded`/`blinded_path_config`) are decoded at the protobuf layer. Pydantic models still do not store them (`extra=ignore`). 0.22-only fields now present on the stubs: `Invoice.PENDING_SETTLE`/`preimage_released`/`bolt12_detail`, `GetTransactionsRequest.reverse`, `Peer.onion_message_stats`. Unset new request fields are omitted on the wire, so a 0.21.8 server does not see them | Stubs regenerated from v0.22.0-beta. Next check is the Umbrel 0.21.8 node (§4 Phase 1 step 6), then the manual Umbrel upgrade |
 | A2 | New invoice state `PENDING_SETTLE = 4` (only emitted when `invoices.usestatuspendingsettle=true`; default off → reported as `ACCEPTED`) | `invoice_models.InvoiceState` lacks the value → pydantic `ValidationError` if the flag is ever enabled on a node | Add `PENDING_SETTLE = "PENDING_SETTLE"` to `InvoiceState` and `InvoiceHTLCState` (plus HTLC `FAILED` — see A3) **before** enabling the flag anywhere. Treat any non-`SETTLED` state as not-yet-credited (existing `state == SETTLED` checks already do this) |
 | A3 | Released collection failures exposed as HTLC `FAILED`; ordinary invoice can become `CANCELED` **after** its preimage was released; new output-only `Invoice.preimage_released` (0.22-only field) | Cancellation-based logic could mis-classify a released-but-failed invoice as "payment failed → refund/prune". Affected paths: `_lnd_invoice_is_prunable()`, `expired_unsettled_invoice_query`, cancel/refund handling in `process_invoice.py` / dash refund flow | Audit all `CANCELED` handling; when on 0.22, never refund/prune an invoice with `preimage_released=true`; on 0.21.8 the field is absent (defaults false) so keep current behavior there |
 | A4 | BOLT text validation: disallowed Unicode rejected in BOLT 11 descriptions, memos, aliases (incl. newlines `U+000A`, ZWJ `U+200D` in emoji). lnd error text: `disallowed Unicode character U+XXXX` | `DecodePayReq`/`SendPaymentV2` can now fail on invoices whose description contains e.g. newlines or ZWJ emoji; `AddInvoice` in experiment scripts can fail on such memos | Add `"disallowed unicode character"` to `_INVALID_INVOICE_MARKERS` in `lnd_client.py` so it classifies as `LNDInvoiceError` (not a connection error / page). Sanitize memos before `AddInvoice` in `invoice_experiments.py`/jupyter scripts. Node alias must be checked pre-upgrade (invalid alias ⇒ lnd refuses to start) |

@@ -133,10 +133,11 @@ class _CommitmentTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Commit
     """
     STATIC_REMOTE_KEY: _CommitmentType.ValueType  # 2
     """
-    A channel that uses the modern commitment format where the key in the
-    output of the remote party does not change each state. This makes back
-    up and recovery easier as when the channel is closed, the funds go
-    directly to that key.
+    A channel that uses the commitment format where the key in the output of
+    the remote party does not change each state.
+
+    This value is only reported for channels that already exist. It is rejected
+    as an input because lnd no longer opens or accepts channels of this type.
     """
     ANCHORS: _CommitmentType.ValueType  # 3
     """
@@ -196,10 +197,11 @@ or accepts channels of this type.
 """
 STATIC_REMOTE_KEY: CommitmentType.ValueType  # 2
 """
-A channel that uses the modern commitment format where the key in the
-output of the remote party does not change each state. This makes back
-up and recovery easier as when the channel is closed, the funds go
-directly to that key.
+A channel that uses the commitment format where the key in the output of
+the remote party does not change each state.
+
+This value is only reported for channels that already exist. It is rejected
+as an input because lnd no longer opens or accepts channels of this type.
 """
 ANCHORS: CommitmentType.ValueType  # 3
 """
@@ -402,13 +404,41 @@ class _InvoiceHTLCStateEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Invo
     DESCRIPTOR: _descriptor.EnumDescriptor
     ACCEPTED: _InvoiceHTLCState.ValueType  # 0
     SETTLED: _InvoiceHTLCState.ValueType  # 1
+    """
+    An ordinary HTLC settled irrevocably. AMP retains its existing
+    preimage-release settlement semantics.
+    """
     CANCELED: _InvoiceHTLCState.ValueType  # 2
+    PENDING_SETTLE: _InvoiceHTLCState.ValueType  # 3
+    """
+    An ordinary HTLC released its preimage but its outcome is not final yet.
+    It becomes SETTLED on final success or FAILED if the payer reclaims it.
+    """
+    FAILED: _InvoiceHTLCState.ValueType  # 4
+    """
+    An ordinary HTLC whose preimage was released but was not collected. This
+    differs from CANCELED, which failed before preimage release.
+    """
 
 class InvoiceHTLCState(_InvoiceHTLCState, metaclass=_InvoiceHTLCStateEnumTypeWrapper): ...
 
 ACCEPTED: InvoiceHTLCState.ValueType  # 0
 SETTLED: InvoiceHTLCState.ValueType  # 1
+"""
+An ordinary HTLC settled irrevocably. AMP retains its existing
+preimage-release settlement semantics.
+"""
 CANCELED: InvoiceHTLCState.ValueType  # 2
+PENDING_SETTLE: InvoiceHTLCState.ValueType  # 3
+"""
+An ordinary HTLC released its preimage but its outcome is not final yet.
+It becomes SETTLED on final success or FAILED if the payer reclaims it.
+"""
+FAILED: InvoiceHTLCState.ValueType  # 4
+"""
+An ordinary HTLC whose preimage was released but was not collected. This
+differs from CANCELED, which failed before preimage release.
+"""
 Global___InvoiceHTLCState: _TypeAlias = InvoiceHTLCState  # noqa: Y015
 
 class _PaymentFailureReason:
@@ -782,8 +812,14 @@ class OnionMessageUpdate(_message.Message):
     """
     @_builtins.property
     def reply_path(self) -> Global___BlindedPath:
-        """reply_path is the blinded path that should be used when replying to a
-        received message.
+        """
+        reply_path is the blinded path that should be used when replying to a
+        received message. The introduction_node field is passed through verbatim
+        from the wire. It may carry either the 33-byte SEC1 compressed pubkey
+        form or the 9-byte sciddir form. The sciddir form consists of a 1-byte
+        direction selector (0x00 or 0x01) followed by an 8-byte short channel ID.
+        Subscribers that intend to reply resolve the sciddir form against their
+        local channel graph.
         """
 
     @_builtins.property
@@ -1032,10 +1068,18 @@ class GetTransactionsRequest(_message.Message):
     ACCOUNT_FIELD_NUMBER: _builtins.int
     INDEX_OFFSET_FIELD_NUMBER: _builtins.int
     MAX_TRANSACTIONS_FIELD_NUMBER: _builtins.int
+    REVERSE_FIELD_NUMBER: _builtins.int
     start_height: _builtins.int
     """
     The height from which to list transactions, inclusive. If this value is
-    greater than end_height, transactions will be read in reverse.
+    greater than end_height, the wallet reads the blocks in reverse, so
+    pagination (index_offset/max_transactions) walks the result set starting
+    from the newest transaction rather than the oldest. For this comparison
+    an end_height of -1 counts as the chain tip, not as a negative height,
+    so start_height=0 with end_height=-1 (or an omitted end_height) walks
+    the result set from the oldest transaction. The ordering of the
+    transactions within the response is governed by the reverse flag either
+    way.
     """
     end_height: _builtins.int
     """
@@ -1043,7 +1087,9 @@ class GetTransactionsRequest(_message.Message):
     unconfirmed transactions, this value should be set to -1, which will
     return transactions from start_height until the current chain tip and
     unconfirmed transactions. If no end_height is provided, the call will
-    default to this option.
+    default to this option. A value of -1 is treated as the chain tip when
+    determining the read direction described for start_height, so it never
+    causes the blocks to be read in reverse on its own.
     """
     account: _builtins.str
     """An optional filter to only include transactions relevant to an account."""
@@ -1057,6 +1103,25 @@ class GetTransactionsRequest(_message.Message):
     The maximal number of transactions returned in the response to this query.
     This value should be set to 0 to return all transactions.
     """
+    reverse: _builtins.bool
+    """
+    If set, the transactions will be returned in reverse order, with the
+    oldest transaction first and unconfirmed transactions last. Otherwise,
+    the default ordering is used, which lists unconfirmed transactions
+    first, followed by the most recent confirmed transactions down to the
+    oldest. Transactions with the same number of confirmations (e.g. several
+    transactions in the same block, or several unconfirmed transactions)
+    keep the order produced by the wallet in both modes, so the reverse
+    ordering is not an exact mirror of the default one for such ties.
+
+    This flag does not affect which transactions are selected: pagination
+    (index_offset/max_transactions) walks the result set starting from the
+    oldest transaction (or from the newest when start_height is greater
+    than end_height), regardless of this flag, so the same page is selected
+    either way; only the order of the transactions within the response
+    changes. This flag only applies to GetTransactions and is ignored by
+    SubscribeTransactions.
+    """
     def __init__(
         self,
         *,
@@ -1065,10 +1130,11 @@ class GetTransactionsRequest(_message.Message):
         account: _builtins.str = ...,
         index_offset: _builtins.int = ...,
         max_transactions: _builtins.int = ...,
+        reverse: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["account", b"account", "end_height", b"end_height", "index_offset", b"index_offset", "max_transactions", b"max_transactions", "start_height", b"start_height"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["account", b"account", "end_height", b"end_height", "index_offset", b"index_offset", "max_transactions", b"max_transactions", "reverse", b"reverse", "start_height", b"start_height"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -1610,18 +1676,12 @@ class SendManyRequest(_message.Message):
     @_builtins.property
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self) -> _builtins.int:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     @sat_per_byte.setter
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self, value: _builtins.int) -> None:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     label: _builtins.str
     """An optional label for the transaction, limited to 500 characters."""
@@ -1707,18 +1767,12 @@ class SendCoinsRequest(_message.Message):
     @_builtins.property
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self) -> _builtins.int:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     @sat_per_byte.setter
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self, value: _builtins.int) -> None:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     send_all: _builtins.bool
     """
@@ -2882,6 +2936,7 @@ class Peer(_message.Message):
     FLAP_COUNT_FIELD_NUMBER: _builtins.int
     LAST_FLAP_NS_FIELD_NUMBER: _builtins.int
     LAST_PING_PAYLOAD_FIELD_NUMBER: _builtins.int
+    ONION_MESSAGE_STATS_FIELD_NUMBER: _builtins.int
     pub_key: _builtins.str
     """The identity pubkey of the peer"""
     address: _builtins.str
@@ -2932,6 +2987,17 @@ class Peer(_message.Message):
         spamming us with errors at no cost.
         """
 
+    @_builtins.property
+    def onion_message_stats(self) -> Global___OnionMessageStats:
+        """
+        Per-peer onion message byte and drop counters, cumulative over the
+        lifetime of the current peer connection. Counters reset when the peer
+        reconnects. Populated from the per-peer atomic counters bumped by the
+        onion message ingress and egress paths (including bytes_sent for
+        outbound onion messages); drop counts are attributed to the sentinel
+        error returned by the admission policy.
+        """
+
     def __init__(
         self,
         *,
@@ -2949,14 +3015,74 @@ class Peer(_message.Message):
         flap_count: _builtins.int = ...,
         last_flap_ns: _builtins.int = ...,
         last_ping_payload: _builtins.bytes = ...,
+        onion_message_stats: Global___OnionMessageStats | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["onion_message_stats", b"onion_message_stats"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address", "bytes_recv", b"bytes_recv", "bytes_sent", b"bytes_sent", "errors", b"errors", "features", b"features", "flap_count", b"flap_count", "inbound", b"inbound", "last_flap_ns", b"last_flap_ns", "last_ping_payload", b"last_ping_payload", "ping_time", b"ping_time", "pub_key", b"pub_key", "sat_recv", b"sat_recv", "sat_sent", b"sat_sent", "sync_type", b"sync_type"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address", "bytes_recv", b"bytes_recv", "bytes_sent", b"bytes_sent", "errors", b"errors", "features", b"features", "flap_count", b"flap_count", "inbound", b"inbound", "last_flap_ns", b"last_flap_ns", "last_ping_payload", b"last_ping_payload", "onion_message_stats", b"onion_message_stats", "ping_time", b"ping_time", "pub_key", b"pub_key", "sat_recv", b"sat_recv", "sat_sent", b"sat_sent", "sync_type", b"sync_type"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___Peer: _TypeAlias = Peer  # noqa: Y015
+
+@_typing.final
+class OnionMessageStats(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BYTES_RECV_FIELD_NUMBER: _builtins.int
+    BYTES_SENT_FIELD_NUMBER: _builtins.int
+    DROPPED_PEER_FIELD_NUMBER: _builtins.int
+    DROPPED_FREEBIE_FIELD_NUMBER: _builtins.int
+    DROPPED_GLOBAL_FIELD_NUMBER: _builtins.int
+    DROPPED_NO_CHANNEL_FIELD_NUMBER: _builtins.int
+    bytes_recv: _builtins.int
+    """
+    The total on-the-wire size of onion messages from this peer that were
+    admitted past the ingress pipeline.
+    """
+    bytes_sent: _builtins.int
+    """
+    The total on-the-wire size of onion messages we sent to this peer.
+    """
+    dropped_peer: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the per-peer
+    byte bucket.
+    """
+    dropped_freebie: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the shared
+    freebie bucket. Non-zero only for peers with no fully-open channel,
+    when the freebie slot is enabled.
+    """
+    dropped_global: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the global
+    byte bucket.
+    """
+    dropped_no_channel: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the
+    channel-presence gate because the peer has no fully-open channel and
+    neither onion-msg-relay-all nor the freebie slot is enabled.
+    """
+    def __init__(
+        self,
+        *,
+        bytes_recv: _builtins.int = ...,
+        bytes_sent: _builtins.int = ...,
+        dropped_peer: _builtins.int = ...,
+        dropped_freebie: _builtins.int = ...,
+        dropped_global: _builtins.int = ...,
+        dropped_no_channel: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bytes_recv", b"bytes_recv", "bytes_sent", b"bytes_sent", "dropped_freebie", b"dropped_freebie", "dropped_global", b"dropped_global", "dropped_no_channel", b"dropped_no_channel", "dropped_peer", b"dropped_peer"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OnionMessageStats: _TypeAlias = OnionMessageStats  # noqa: Y015
 
 @_typing.final
 class TimestampedError(_message.Message):
@@ -3465,14 +3591,16 @@ class ChannelCloseUpdate(_message.Message):
     success: _builtins.bool
     @_builtins.property
     def local_close_output(self) -> Global___CloseOutput:
-        """The local channel close output. If the local channel balance was dust to
-        begin with, this output will not be set.
+        """The local channel close output. For RBF closes on plain channels,
+        a dust balance is omitted. Auxiliary closes may retain the descriptor
+        to preserve custom channel data.
         """
 
     @_builtins.property
     def remote_close_output(self) -> Global___CloseOutput:
-        """The remote channel close output. If the remote channel balance was dust
-        to begin with, this output will not be set.
+        """The remote channel close output. For RBF closes on plain channels,
+        a dust balance is omitted. Auxiliary closes may retain the descriptor
+        to preserve custom channel data.
         """
 
     @_builtins.property
@@ -3519,18 +3647,12 @@ class CloseChannelRequest(_message.Message):
     @_builtins.property
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self) -> _builtins.int:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        closure transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     @sat_per_byte.setter
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self, value: _builtins.int) -> None:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        closure transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     delivery_address: _builtins.str
     """
@@ -3828,9 +3950,9 @@ class BatchOpenChannel(_message.Message):
     both peers' supported features; the selected type is always sent
     explicitly.
 
-    LEGACY is rejected: lnd no longer opens or accepts channels of that
-    type. Note that an empty channel type on the wire requests it too, so
-    there is no way to ask for it at all.
+    LEGACY and STATIC_REMOTE_KEY are rejected: lnd no longer opens or accepts
+    channels of those types. An empty channel type on the wire requests LEGACY,
+    so there is no way to ask for either type.
     """
     remote_max_value_in_flight_msat: _builtins.int
     """
@@ -4013,18 +4135,12 @@ class OpenChannelRequest(_message.Message):
     @_builtins.property
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self) -> _builtins.int:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        funding transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     @sat_per_byte.setter
     @_deprecated("""This field has been marked as deprecated using proto field options.""")
     def sat_per_byte(self, value: _builtins.int) -> None:
-        """Deprecated, use sat_per_vbyte.
-        A manual fee rate set in sat/vbyte that should be used when crafting the
-        funding transaction.
-        """
+        """Removed, use sat_per_vbyte."""
 
     private: _builtins.bool
     """Whether this channel should be private, not announced to the greater
@@ -4078,9 +4194,9 @@ class OpenChannelRequest(_message.Message):
     both peers' supported features; the selected type is always sent
     explicitly.
 
-    LEGACY is rejected: lnd no longer opens or accepts channels of that
-    type. Note that an empty channel type on the wire requests it too, so
-    there is no way to ask for it at all.
+    LEGACY and STATIC_REMOTE_KEY are rejected: lnd no longer opens or accepts
+    channels of those types. An empty channel type on the wire requests LEGACY,
+    so there is no way to ask for either type.
     """
     zero_conf: _builtins.bool
     """
@@ -5138,6 +5254,11 @@ class ChannelEventUpdate(_message.Message):
         PENDING_OPEN_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 4
         FULLY_RESOLVED_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 5
         CHANNEL_FUNDING_TIMEOUT: ChannelEventUpdate._UpdateType.ValueType  # 6
+        """
+        Emitted when a pending responder channel is canceled before opening,
+        either because its funding transaction did not confirm in time or
+        because the confirmed funding transaction failed validation.
+        """
         CHANNEL_UPDATE: ChannelEventUpdate._UpdateType.ValueType  # 7
 
     class UpdateType(_UpdateType, metaclass=_UpdateTypeEnumTypeWrapper): ...
@@ -5148,6 +5269,11 @@ class ChannelEventUpdate(_message.Message):
     PENDING_OPEN_CHANNEL: ChannelEventUpdate.UpdateType.ValueType  # 4
     FULLY_RESOLVED_CHANNEL: ChannelEventUpdate.UpdateType.ValueType  # 5
     CHANNEL_FUNDING_TIMEOUT: ChannelEventUpdate.UpdateType.ValueType  # 6
+    """
+    Emitted when a pending responder channel is canceled before opening,
+    either because its funding transaction did not confirm in time or
+    because the confirmed funding transaction failed validation.
+    """
     CHANNEL_UPDATE: ChannelEventUpdate.UpdateType.ValueType  # 7
 
     OPEN_CHANNEL_FIELD_NUMBER: _builtins.int
@@ -5173,7 +5299,13 @@ class ChannelEventUpdate(_message.Message):
     @_builtins.property
     def fully_resolved_channel(self) -> Global___ChannelPoint: ...
     @_builtins.property
-    def channel_funding_timeout(self) -> Global___ChannelPoint: ...
+    def channel_funding_timeout(self) -> Global___ChannelPoint:
+        """
+        Emitted when a pending responder channel is canceled before opening,
+        either because its funding transaction did not confirm in time or
+        because the confirmed funding transaction failed validation.
+        """
+
     @_builtins.property
     def updated_channel(self) -> Global___ChannelCommitUpdate: ...
     def __init__(
@@ -5971,6 +6103,7 @@ class Route(_message.Message):
     TOTAL_AMT_MSAT_FIELD_NUMBER: _builtins.int
     FIRST_HOP_AMOUNT_MSAT_FIELD_NUMBER: _builtins.int
     CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+    SOURCE_PUB_KEY_FIELD_NUMBER: _builtins.int
     total_time_lock: _builtins.int
     """
     The cumulative (final) time lock across the entire route. This is the CLTV
@@ -6038,6 +6171,11 @@ class Route(_message.Message):
     """
     Custom channel data that might be populated in custom channels.
     """
+    source_pub_key: _builtins.str
+    """
+    The source node from whose perspective the route was built. Defaults to
+    the node's own public key.
+    """
     @_builtins.property
     def hops(self) -> _containers.RepeatedCompositeFieldContainer[Global___Hop]:
         """
@@ -6055,10 +6193,11 @@ class Route(_message.Message):
         total_amt_msat: _builtins.int = ...,
         first_hop_amount_msat: _builtins.int = ...,
         custom_channel_data: _builtins.bytes = ...,
+        source_pub_key: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["custom_channel_data", b"custom_channel_data", "first_hop_amount_msat", b"first_hop_amount_msat", "hops", b"hops", "total_amt", b"total_amt", "total_amt_msat", b"total_amt_msat", "total_fees", b"total_fees", "total_fees_msat", b"total_fees_msat", "total_time_lock", b"total_time_lock"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["custom_channel_data", b"custom_channel_data", "first_hop_amount_msat", b"first_hop_amount_msat", "hops", b"hops", "source_pub_key", b"source_pub_key", "total_amt", b"total_amt", "total_amt_msat", b"total_amt_msat", "total_fees", b"total_fees", "total_fees_msat", b"total_fees_msat", "total_time_lock", b"total_time_lock"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -7197,14 +7336,60 @@ class Invoice(_message.Message):
         DESCRIPTOR: _descriptor.EnumDescriptor
         OPEN: Invoice._InvoiceState.ValueType  # 0
         SETTLED: Invoice._InvoiceState.ValueType  # 1
+        """
+        An ordinary invoice collected every released payment HTLC. A later
+        duplicate HTLC can still be pending or fail while the parent stays
+        SETTLED. Check the relevant finalized successful HTLC amounts before
+        crediting. AMP retains its existing set-level settlement semantics;
+        this state does not add an AMP-finality guarantee.
+        """
         CANCELED: Invoice._InvoiceState.ValueType  # 2
+        """
+        The invoice was canceled, possibly after releasing its preimage if
+        collection failed. For ordinary invoices, check preimage_released;
+        CANCELED alone does not mean the secret was never released. The amount
+        actually collected is retained; cancellation does not refund successful
+        HTLCs.
+        """
         ACCEPTED: Invoice._InvoiceState.ValueType  # 3
+        PENDING_SETTLE: Invoice._InvoiceState.ValueType  # 4
+        """
+        An ordinary invoice released its preimage, but at least one HTLC still
+        awaits its final outcome. The payer may reclaim a pending HTLC on
+        chain, so its value must not yet be credited. Once every outcome is
+        known the invoice becomes SETTLED only if every released payment HTLC
+        succeeded. Otherwise it becomes CANCELED and retains the amount
+        collected from successful HTLCs. AMP invoices do not enter this state.
+        """
 
     class InvoiceState(_InvoiceState, metaclass=_InvoiceStateEnumTypeWrapper): ...
     OPEN: Invoice.InvoiceState.ValueType  # 0
     SETTLED: Invoice.InvoiceState.ValueType  # 1
+    """
+    An ordinary invoice collected every released payment HTLC. A later
+    duplicate HTLC can still be pending or fail while the parent stays
+    SETTLED. Check the relevant finalized successful HTLC amounts before
+    crediting. AMP retains its existing set-level settlement semantics;
+    this state does not add an AMP-finality guarantee.
+    """
     CANCELED: Invoice.InvoiceState.ValueType  # 2
+    """
+    The invoice was canceled, possibly after releasing its preimage if
+    collection failed. For ordinary invoices, check preimage_released;
+    CANCELED alone does not mean the secret was never released. The amount
+    actually collected is retained; cancellation does not refund successful
+    HTLCs.
+    """
     ACCEPTED: Invoice.InvoiceState.ValueType  # 3
+    PENDING_SETTLE: Invoice.InvoiceState.ValueType  # 4
+    """
+    An ordinary invoice released its preimage, but at least one HTLC still
+    awaits its final outcome. The payer may reclaim a pending HTLC on
+    chain, so its value must not yet be credited. Once every outcome is
+    known the invoice becomes SETTLED only if every released payment HTLC
+    succeeded. Otherwise it becomes CANCELED and retains the amount
+    collected from successful HTLCs. AMP invoices do not enter this state.
+    """
 
     @_typing.final
     class FeaturesEntry(_message.Message):
@@ -7277,6 +7462,8 @@ class Invoice(_message.Message):
     AMP_INVOICE_STATE_FIELD_NUMBER: _builtins.int
     IS_BLINDED_FIELD_NUMBER: _builtins.int
     BLINDED_PATH_CONFIG_FIELD_NUMBER: _builtins.int
+    PREIMAGE_RELEASED_FIELD_NUMBER: _builtins.int
+    BOLT12_DETAIL_FIELD_NUMBER: _builtins.int
     memo: _builtins.str
     """
     An optional memo to attach along with the invoice. Used for record keeping
@@ -7391,22 +7578,21 @@ class Invoice(_message.Message):
 
     amt_paid_sat: _builtins.int
     """
-    The amount that was accepted for this invoice, in satoshis. This will ONLY
-    be set if this invoice has been settled or accepted. We provide this field
-    as if the invoice was created with a zero value, then we need to record what
-    amount was ultimately accepted. Additionally, it's possible that the sender
-    paid MORE that was specified in the original invoice. So we'll record that
-    here as well.
+    The amount accepted for this invoice, in satoshis. It can differ from the
+    requested amount, including for zero-value invoices and overpayments.
+    For ordinary invoices this aggregate can include accepted or PENDING_SETTLE
+    HTLCs. Even a SETTLED parent can contain a later pending duplicate HTLC.
+    Credit only the successful value of the relevant SETTLED HTLCs, rather than
+    the requested amount or this aggregate alone. AMP retains its existing
+    release-time accounting semantics.
     Note: Output only, don't specify for creating an invoice.
     """
     amt_paid_msat: _builtins.int
     """
-    The amount that was accepted for this invoice, in millisatoshis. This will
-    ONLY be set if this invoice has been settled or accepted. We provide this
-    field as if the invoice was created with a zero value, then we need to
-    record what amount was ultimately accepted. Additionally, it's possible that
-    the sender paid MORE that was specified in the original invoice. So we'll
-    record that here as well.
+    The amount accepted for this invoice, in millisatoshis. It has the same
+    pending-value and retained-funds semantics as amt_paid_sat. For ordinary
+    invoices, use the amounts and states of the relevant finalized successful
+    HTLCs before crediting, including when the parent already reports SETTLED.
     Note: Output only, don't specify for creating an invoice.
     """
     state: Global___Invoice.InvoiceState.ValueType
@@ -7436,6 +7622,17 @@ class Invoice(_message.Message):
     """
     Signals that the invoice should include blinded paths to hide the true
     identity of the recipient.
+    """
+    preimage_released: _builtins.bool
+    """
+    Whether lnd committed to releasing the preimage for this ordinary invoice,
+    including when collection later failed. This is derived from the invoice
+    and HTLC states, not from whether lnd knows the preimage. It does not prove
+    the payer received the preimage, and false does not guarantee the secret
+    is unknown elsewhere. Clients must not infer preimage privacy from
+    CANCELED alone when refunding a counterpart payment or reusing a hash.
+    This field is not supported for AMP invoices and is false for them.
+    Note: Output only, don't specify for creating an invoice.
     """
     @_builtins.property
     def route_hints(self) -> _containers.RepeatedCompositeFieldContainer[Global___RouteHint]:
@@ -7478,6 +7675,24 @@ class Invoice(_message.Message):
         global config. This field is only used if is_blinded is true.
         """
 
+    @_builtins.property
+    def bolt12_detail(self) -> Global___OfferInvoiceDetail:
+        """
+        BOLT 12-specific invoice context, set only for an invoice that the
+        node made with the BOLT 12 offer protocol. A client checks that it is
+        set to find a BOLT 12 invoice. Contains offer identity, payer identity,
+        and negotiation parameters that have no BOLT 11 equivalent. Old callers
+        can safely ignore this field.
+
+        The node stores a received BOLT 12 invoice when its HTLC set completes,
+        and it does not keep the signed lni1... invoice. So payment_request is
+        empty, and no RPC returns the lni1... invoice. SubscribeInvoices sends
+        the Open event when the node stores the invoice, and the Settled event
+        when its HTLCs are final. The node stores an unpaid invoice only when
+        CancelInvoice cancels it.
+        Note: Output only, don't specify for creating an invoice.
+        """
+
     def __init__(
         self,
         *,
@@ -7510,14 +7725,55 @@ class Invoice(_message.Message):
         amp_invoice_state: _abc.Mapping[_builtins.str, Global___AMPInvoiceState] | None = ...,
         is_blinded: _builtins.bool = ...,
         blinded_path_config: Global___BlindedPathConfig | None = ...,
+        preimage_released: _builtins.bool = ...,
+        bolt12_detail: Global___OfferInvoiceDetail | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["blinded_path_config", b"blinded_path_config"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["blinded_path_config", b"blinded_path_config", "bolt12_detail", b"bolt12_detail"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["add_index", b"add_index", "amp_invoice_state", b"amp_invoice_state", "amt_paid", b"amt_paid", "amt_paid_msat", b"amt_paid_msat", "amt_paid_sat", b"amt_paid_sat", "blinded_path_config", b"blinded_path_config", "cltv_expiry", b"cltv_expiry", "creation_date", b"creation_date", "description_hash", b"description_hash", "expiry", b"expiry", "fallback_addr", b"fallback_addr", "features", b"features", "htlcs", b"htlcs", "is_amp", b"is_amp", "is_blinded", b"is_blinded", "is_keysend", b"is_keysend", "memo", b"memo", "payment_addr", b"payment_addr", "payment_request", b"payment_request", "private", b"private", "r_hash", b"r_hash", "r_preimage", b"r_preimage", "route_hints", b"route_hints", "settle_date", b"settle_date", "settle_index", b"settle_index", "settled", b"settled", "state", b"state", "value", b"value", "value_msat", b"value_msat"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["add_index", b"add_index", "amp_invoice_state", b"amp_invoice_state", "amt_paid", b"amt_paid", "amt_paid_msat", b"amt_paid_msat", "amt_paid_sat", b"amt_paid_sat", "blinded_path_config", b"blinded_path_config", "bolt12_detail", b"bolt12_detail", "cltv_expiry", b"cltv_expiry", "creation_date", b"creation_date", "description_hash", b"description_hash", "expiry", b"expiry", "fallback_addr", b"fallback_addr", "features", b"features", "htlcs", b"htlcs", "is_amp", b"is_amp", "is_blinded", b"is_blinded", "is_keysend", b"is_keysend", "memo", b"memo", "payment_addr", b"payment_addr", "payment_request", b"payment_request", "preimage_released", b"preimage_released", "private", b"private", "r_hash", b"r_hash", "r_preimage", b"r_preimage", "route_hints", b"route_hints", "settle_date", b"settle_date", "settle_index", b"settle_index", "settled", b"settled", "state", b"state", "value", b"value", "value_msat", b"value_msat"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___Invoice: _TypeAlias = Invoice  # noqa: Y015
+
+@_typing.final
+class OfferInvoiceDetail(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFER_HASH_FIELD_NUMBER: _builtins.int
+    INVREQ_PAYER_ID_FIELD_NUMBER: _builtins.int
+    QUANTITY_FIELD_NUMBER: _builtins.int
+    PAYER_NOTE_FIELD_NUMBER: _builtins.int
+    offer_hash: _builtins.bytes
+    """The 32-byte hash of the offer this invoice answers."""
+    invreq_payer_id: _builtins.bytes
+    """The 33-byte compressed ephemeral payer pubkey from the invoice
+    request (invreq_payer_id, TLV type 88).
+    """
+    quantity: _builtins.int
+    """The number of items requested (invreq_quantity, TLV type 86). Zero
+    if the offer does not support a quantity.
+    """
+    payer_note: _builtins.str
+    """The note of the payer from the invoice request (invreq_payer_note,
+    TLV type 89), cut to at most 64 bytes. Bytes that are not valid
+    UTF-8 are replaced with U+FFFD.
+    """
+    def __init__(
+        self,
+        *,
+        offer_hash: _builtins.bytes = ...,
+        invreq_payer_id: _builtins.bytes = ...,
+        quantity: _builtins.int = ...,
+        payer_note: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["invreq_payer_id", b"invreq_payer_id", "offer_hash", b"offer_hash", "payer_note", b"payer_note", "quantity", b"quantity"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OfferInvoiceDetail: _TypeAlias = OfferInvoiceDetail  # noqa: Y015
 
 @_typing.final
 class BlindedPathConfig(_message.Message):
@@ -8580,22 +8836,64 @@ class PayReq(_message.Message):
     FEATURES_FIELD_NUMBER: _builtins.int
     BLINDED_PATHS_FIELD_NUMBER: _builtins.int
     destination: _builtins.str
+    """The hex-encoded compressed public key of the payment request signer. For
+    non-blinded payment requests, this is the payee's node public key.
+    """
     payment_hash: _builtins.str
+    """The hex-encoded payment hash (BOLT-11 `p` field)."""
     num_satoshis: _builtins.int
+    """The amount in satoshis. 0 if the payment request does not specify an
+    amount. Any millisatoshi remainder is truncated; see `num_msat` for the
+    exact value.
+    """
     timestamp: _builtins.int
+    """The creation time of the payment request as a Unix timestamp (seconds)."""
     expiry: _builtins.int
+    """The expiry duration in seconds relative to the `timestamp` field. If
+    the payment request omits the BOLT-11 `x` expiry field, the BOLT-11
+    default of 3600 seconds is returned.
+    """
     description: _builtins.str
+    """The description (memo) of the payment (BOLT-11 `d` field). Empty if the
+    payment request carries a description hash instead.
+    """
     description_hash: _builtins.str
+    """The hex-encoded SHA-256 hash of the payment description (BOLT-11 `h`
+    field). Empty if not present.
+    """
     fallback_addr: _builtins.str
+    """The on-chain fallback address (BOLT-11 `f` field), encoded for the active
+    network. Empty if not present.
+    """
     cltv_expiry: _builtins.int
+    """The minimum CLTV expiry delta for the final hop (BOLT-11 `c` field). If
+    the payment request omits it, `zpay32.DefaultAssumedFinalCLTVDelta` is
+    returned. This field is ignored for blinded payment paths.
+    """
     payment_addr: _builtins.bytes
+    """The payment address, also known as the payment secret (BOLT-11 `s`
+    field). This value is used in MPP payments and required by newer payment
+    requests. It is 32 zero bytes if not present. When using REST, this field
+    is base64 encoded.
+    """
     num_msat: _builtins.int
+    """The amount in millisatoshis. 0 if the payment request does not specify an
+    amount.
+    """
     @_builtins.property
-    def route_hints(self) -> _containers.RepeatedCompositeFieldContainer[Global___RouteHint]: ...
+    def route_hints(self) -> _containers.RepeatedCompositeFieldContainer[Global___RouteHint]:
+        """Route hints that can each be individually used to assist in reaching the
+        payment request's destination (BOLT-11 `r` field).
+        """
+
     @_builtins.property
-    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]: ...
+    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]:
+        """The feature bits advertised in the payment request (BOLT-11 `9` field)."""
+
     @_builtins.property
-    def blinded_paths(self) -> _containers.RepeatedCompositeFieldContainer[Global___BlindedPaymentPath]: ...
+    def blinded_paths(self) -> _containers.RepeatedCompositeFieldContainer[Global___BlindedPaymentPath]:
+        """The blinded payment paths included in the payment request, if any."""
+
     def __init__(
         self,
         *,
@@ -8783,6 +9081,36 @@ class InboundFee(_message.Message):
 Global___InboundFee: _TypeAlias = InboundFee  # noqa: Y015
 
 @_typing.final
+class PartialPolicyUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BASE_FEE_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_RATE_FIELD_NUMBER: _builtins.int
+    TIME_LOCK_DELTA_FIELD_NUMBER: _builtins.int
+    base_fee_msat: _builtins.bool
+    """If true, base_fee_msat is applied."""
+    fee_rate: _builtins.bool
+    """If true, fee_rate or fee_rate_ppm is applied. If both are zero, the fee
+    rate is set to zero.
+    """
+    time_lock_delta: _builtins.bool
+    """If true, time_lock_delta is applied."""
+    def __init__(
+        self,
+        *,
+        base_fee_msat: _builtins.bool = ...,
+        fee_rate: _builtins.bool = ...,
+        time_lock_delta: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "fee_rate", b"fee_rate", "time_lock_delta", b"time_lock_delta"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___PartialPolicyUpdate: _TypeAlias = PartialPolicyUpdate  # noqa: Y015
+
+@_typing.final
 class PolicyUpdateRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -8797,6 +9125,7 @@ class PolicyUpdateRequest(_message.Message):
     MIN_HTLC_MSAT_SPECIFIED_FIELD_NUMBER: _builtins.int
     INBOUND_FEE_FIELD_NUMBER: _builtins.int
     CREATE_MISSING_EDGE_FIELD_NUMBER: _builtins.int
+    PARTIAL_UPDATE_FIELD_NUMBER: _builtins.int
     base_fee_msat: _builtins.int
     """The base fee charged regardless of the number of milli-satoshis sent."""
     fee_rate: _builtins.float
@@ -8836,6 +9165,16 @@ class PolicyUpdateRequest(_message.Message):
         retained [EXPERIMENTAL].
         """
 
+    @_builtins.property
+    def partial_update(self) -> Global___PartialPolicyUpdate:
+        """If set, base_fee_msat, fee_rate/fee_rate_ppm and time_lock_delta are only
+        applied if marked in this message. An unmarked field keeps its current
+        value and must be left at zero. inbound_fee and the HTLC limits are not
+        affected. With create_missing_edge, a recreated edge has no current
+        value, so an unmarked field takes the default policy. If unset, the
+        three fields are always applied, with unset values treated as zero.
+        """
+
     def __init__(
         self,
         *,
@@ -8849,10 +9188,11 @@ class PolicyUpdateRequest(_message.Message):
         min_htlc_msat_specified: _builtins.bool = ...,
         inbound_fee: Global___InboundFee | None = ...,
         create_missing_edge: _builtins.bool = ...,
+        partial_update: Global___PartialPolicyUpdate | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point", "global", b"global", "inbound_fee", b"inbound_fee", "scope", b"scope"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point", "global", b"global", "inbound_fee", b"inbound_fee", "partial_update", b"partial_update", "scope", b"scope"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "chan_point", b"chan_point", "create_missing_edge", b"create_missing_edge", "fee_rate", b"fee_rate", "fee_rate_ppm", b"fee_rate_ppm", "global", b"global", "inbound_fee", b"inbound_fee", "max_htlc_msat", b"max_htlc_msat", "min_htlc_msat", b"min_htlc_msat", "min_htlc_msat_specified", b"min_htlc_msat_specified", "scope", b"scope", "time_lock_delta", b"time_lock_delta"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "chan_point", b"chan_point", "create_missing_edge", b"create_missing_edge", "fee_rate", b"fee_rate", "fee_rate_ppm", b"fee_rate_ppm", "global", b"global", "inbound_fee", b"inbound_fee", "max_htlc_msat", b"max_htlc_msat", "min_htlc_msat", b"min_htlc_msat", "min_htlc_msat_specified", b"min_htlc_msat_specified", "partial_update", b"partial_update", "scope", b"scope", "time_lock_delta", b"time_lock_delta"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType_scope: _TypeAlias = _typing.Literal["global", "chan_point"]  # noqa: Y015
     _WhichOneofArgType_scope: _TypeAlias = _typing.Literal["scope", b"scope"]  # noqa: Y015

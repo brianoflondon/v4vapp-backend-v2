@@ -440,3 +440,364 @@ class HtlcModifyResponse(_message.Message):
     def WhichOneof(self, oneof_group: _WhichOneofArgType__amt_paid) -> _WhichOneofReturnType__amt_paid | None: ...
 
 Global___HtlcModifyResponse: _TypeAlias = HtlcModifyResponse  # noqa: Y015
+
+@_typing.final
+class CreateOfferRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    DESCRIPTION_FIELD_NUMBER: _builtins.int
+    AMOUNT_MSAT_FIELD_NUMBER: _builtins.int
+    ABSOLUTE_EXPIRY_FIELD_NUMBER: _builtins.int
+    QUANTITY_MAX_FIELD_NUMBER: _builtins.int
+    PUBLIC_NODE_ID_FIELD_NUMBER: _builtins.int
+    BLINDED_PATH_CONFIG_FIELD_NUMBER: _builtins.int
+    description: _builtins.str
+    """A UTF-8 description of the purpose of the payment. Required when
+    amount_msat is set.
+    """
+    amount_msat: _builtins.int
+    """The amount expected per item in millisatoshis. Zero or unset means
+    the payer chooses the amount.
+    """
+    absolute_expiry: _builtins.int
+    """Seconds since epoch after which the offer expires. Zero or unset
+    means no expiry.
+    """
+    quantity_max: _builtins.int
+    """Maximum number of items that can be requested in a single invoice.
+    Zero means unlimited. If not set, quantity selection is not
+    supported.
+    """
+    public_node_id: _builtins.bool
+    """When true, the offer names the node's identity in offer_issuer_id and
+    has no offer_paths. By default, the offer reaches the node over blinded
+    message paths in offer_paths, so a payer does not learn the node's
+    identity from it.
+    """
+    @_builtins.property
+    def blinded_path_config(self) -> _lightning_pb2.BlindedPathConfig:
+        """Overrides the routing.blinding defaults for the blinded message paths
+        of the offer. A path is padded with dummy hops up to num_hops. A path has
+        at least one real hop, also when the default is 0, because a path that
+        starts at the node names it. The incoming_channel_list is not supported.
+        Must be unset when public_node_id is set.
+        """
+
+    def __init__(
+        self,
+        *,
+        description: _builtins.str = ...,
+        amount_msat: _builtins.int = ...,
+        absolute_expiry: _builtins.int = ...,
+        quantity_max: _builtins.int | None = ...,
+        public_node_id: _builtins.bool = ...,
+        blinded_path_config: _lightning_pb2.BlindedPathConfig | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_quantity_max", b"_quantity_max", "blinded_path_config", b"blinded_path_config", "quantity_max", b"quantity_max"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_quantity_max", b"_quantity_max", "absolute_expiry", b"absolute_expiry", "amount_msat", b"amount_msat", "blinded_path_config", b"blinded_path_config", "description", b"description", "public_node_id", b"public_node_id", "quantity_max", b"quantity_max"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__quantity_max: _TypeAlias = _typing.Literal["quantity_max"]  # noqa: Y015
+    _WhichOneofArgType__quantity_max: _TypeAlias = _typing.Literal["_quantity_max", b"_quantity_max"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__quantity_max) -> _WhichOneofReturnType__quantity_max | None: ...
+
+Global___CreateOfferRequest: _TypeAlias = CreateOfferRequest  # noqa: Y015
+
+@_typing.final
+class CreateOfferResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFER_FIELD_NUMBER: _builtins.int
+    OFFER_HASH_FIELD_NUMBER: _builtins.int
+    offer: _builtins.str
+    """The bech32-encoded offer string (lno1...)."""
+    offer_hash: _builtins.bytes
+    """The 32-byte offer hash: the SHA256 of the offer's TLV records."""
+    def __init__(
+        self,
+        *,
+        offer: _builtins.str = ...,
+        offer_hash: _builtins.bytes = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["offer", b"offer", "offer_hash", b"offer_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CreateOfferResponse: _TypeAlias = CreateOfferResponse  # noqa: Y015
+
+@_typing.final
+class DecodeOfferRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFER_FIELD_NUMBER: _builtins.int
+    offer: _builtins.str
+    """The bech32-encoded offer string (lno1...)."""
+    def __init__(
+        self,
+        *,
+        offer: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["offer", b"offer"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DecodeOfferRequest: _TypeAlias = DecodeOfferRequest  # noqa: Y015
+
+@_typing.final
+class DecodeOfferResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFER_HASH_FIELD_NUMBER: _builtins.int
+    DESCRIPTION_FIELD_NUMBER: _builtins.int
+    AMOUNT_FIELD_NUMBER: _builtins.int
+    ISSUER_FIELD_NUMBER: _builtins.int
+    ABSOLUTE_EXPIRY_FIELD_NUMBER: _builtins.int
+    QUANTITY_MAX_FIELD_NUMBER: _builtins.int
+    OFFER_ISSUER_ID_FIELD_NUMBER: _builtins.int
+    OFFER_PATHS_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    CHAINS_FIELD_NUMBER: _builtins.int
+    CURRENCY_FIELD_NUMBER: _builtins.int
+    offer_hash: _builtins.bytes
+    """The 32-byte offer hash: the SHA256 of the offer's TLV records."""
+    description: _builtins.str
+    """The UTF-8 description of the purpose of the payment."""
+    amount: _builtins.int
+    """The amount per item. It is in millisatoshis when currency is empty,
+    otherwise in the currency unit adjusted by its ISO 4217 exponent.
+    Unset when the payer chooses.
+    """
+    issuer: _builtins.str
+    """The offer issuer's free-form name or identifier."""
+    absolute_expiry: _builtins.int
+    """Seconds since epoch after which the offer expires. Unset when the
+    offer has no expiry.
+    """
+    quantity_max: _builtins.int
+    """Maximum number of items per invoice. Zero means unlimited. Unset
+    when the offer does not support quantity selection.
+    """
+    offer_issuer_id: _builtins.bytes
+    """The 33-byte compressed pubkey of the offer issuer, if the offer
+    names one. An offer may carry this together with offer_paths.
+    """
+    features: _builtins.bytes
+    """The raw feature bits advertised by the offer."""
+    currency: _builtins.str
+    """The currency for offer_amount (e.g. "USD"). Empty means the
+    amount is denominated in the chain's native unit (msat for
+    bitcoin).
+    """
+    @_builtins.property
+    def offer_paths(self) -> _containers.RepeatedCompositeFieldContainer[_lightning_pb2.BlindedPath]:
+        """Blinded paths for reaching the offer issuer, if the offer has them.
+        They are used even when offer_issuer_id is also set.
+        """
+
+    @_builtins.property
+    def chains(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """The chains this offer is valid for, as hex-encoded 32-byte
+        chain hashes. Empty implies bitcoin only.
+        """
+
+    def __init__(
+        self,
+        *,
+        offer_hash: _builtins.bytes = ...,
+        description: _builtins.str = ...,
+        amount: _builtins.int | None = ...,
+        issuer: _builtins.str = ...,
+        absolute_expiry: _builtins.int | None = ...,
+        quantity_max: _builtins.int | None = ...,
+        offer_issuer_id: _builtins.bytes = ...,
+        offer_paths: _abc.Iterable[_lightning_pb2.BlindedPath] | None = ...,
+        features: _builtins.bytes = ...,
+        chains: _abc.Iterable[_builtins.str] | None = ...,
+        currency: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_absolute_expiry", b"_absolute_expiry", "_amount", b"_amount", "_quantity_max", b"_quantity_max", "absolute_expiry", b"absolute_expiry", "amount", b"amount", "quantity_max", b"quantity_max"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_absolute_expiry", b"_absolute_expiry", "_amount", b"_amount", "_quantity_max", b"_quantity_max", "absolute_expiry", b"absolute_expiry", "amount", b"amount", "chains", b"chains", "currency", b"currency", "description", b"description", "features", b"features", "issuer", b"issuer", "offer_hash", b"offer_hash", "offer_issuer_id", b"offer_issuer_id", "offer_paths", b"offer_paths", "quantity_max", b"quantity_max"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__absolute_expiry: _TypeAlias = _typing.Literal["absolute_expiry"]  # noqa: Y015
+    _WhichOneofArgType__absolute_expiry: _TypeAlias = _typing.Literal["_absolute_expiry", b"_absolute_expiry"]  # noqa: Y015
+    _WhichOneofReturnType__amount: _TypeAlias = _typing.Literal["amount"]  # noqa: Y015
+    _WhichOneofArgType__amount: _TypeAlias = _typing.Literal["_amount", b"_amount"]  # noqa: Y015
+    _WhichOneofReturnType__quantity_max: _TypeAlias = _typing.Literal["quantity_max"]  # noqa: Y015
+    _WhichOneofArgType__quantity_max: _TypeAlias = _typing.Literal["_quantity_max", b"_quantity_max"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__absolute_expiry) -> _WhichOneofReturnType__absolute_expiry | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__amount) -> _WhichOneofReturnType__amount | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__quantity_max) -> _WhichOneofReturnType__quantity_max | None: ...
+
+Global___DecodeOfferResponse: _TypeAlias = DecodeOfferResponse  # noqa: Y015
+
+@_typing.final
+class ListOffersRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    NUM_MAX_OFFERS_FIELD_NUMBER: _builtins.int
+    index_offset: _builtins.int
+    """The index of the offer after which the list starts. Zero starts at the
+    first offer.
+    """
+    num_max_offers: _builtins.int
+    """The maximum number of offers to return. Zero means 100."""
+    def __init__(
+        self,
+        *,
+        index_offset: _builtins.int = ...,
+        num_max_offers: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["index_offset", b"index_offset", "num_max_offers", b"num_max_offers"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ListOffersRequest: _TypeAlias = ListOffersRequest  # noqa: Y015
+
+@_typing.final
+class Offer(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INDEX_FIELD_NUMBER: _builtins.int
+    OFFER_FIELD_NUMBER: _builtins.int
+    OFFER_HASH_FIELD_NUMBER: _builtins.int
+    DISABLED_FIELD_NUMBER: _builtins.int
+    CREATION_DATE_FIELD_NUMBER: _builtins.int
+    index: _builtins.int
+    """The index of the offer. The offers of a node have increasing indices
+    in creation order.
+    """
+    offer: _builtins.str
+    """The bech32-encoded offer string (lno1...)."""
+    offer_hash: _builtins.bytes
+    """The 32-byte offer hash: the SHA256 of the offer's TLV records."""
+    disabled: _builtins.bool
+    """Whether the offer is disabled. A disabled offer takes no new invoice
+    requests and no new payments.
+    """
+    creation_date: _builtins.int
+    """The time the offer was created, in seconds since epoch."""
+    def __init__(
+        self,
+        *,
+        index: _builtins.int = ...,
+        offer: _builtins.str = ...,
+        offer_hash: _builtins.bytes = ...,
+        disabled: _builtins.bool = ...,
+        creation_date: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["creation_date", b"creation_date", "disabled", b"disabled", "index", b"index", "offer", b"offer", "offer_hash", b"offer_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___Offer: _TypeAlias = Offer  # noqa: Y015
+
+@_typing.final
+class ListOffersResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFERS_FIELD_NUMBER: _builtins.int
+    LAST_INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    last_index_offset: _builtins.int
+    """The index of the last offer in the list. Pass it as index_offset to
+    get the next page. Zero if the list is empty.
+    """
+    @_builtins.property
+    def offers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Offer]:
+        """The offers in creation order."""
+
+    def __init__(
+        self,
+        *,
+        offers: _abc.Iterable[Global___Offer] | None = ...,
+        last_index_offset: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["last_index_offset", b"last_index_offset", "offers", b"offers"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ListOffersResponse: _TypeAlias = ListOffersResponse  # noqa: Y015
+
+@_typing.final
+class DisableOfferRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFER_HASH_FIELD_NUMBER: _builtins.int
+    offer_hash: _builtins.bytes
+    """The 32-byte offer hash of the offer to disable."""
+    def __init__(
+        self,
+        *,
+        offer_hash: _builtins.bytes = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["offer_hash", b"offer_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DisableOfferRequest: _TypeAlias = DisableOfferRequest  # noqa: Y015
+
+@_typing.final
+class DisableOfferResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DisableOfferResponse: _TypeAlias = DisableOfferResponse  # noqa: Y015
+
+@_typing.final
+class EnableOfferRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFER_HASH_FIELD_NUMBER: _builtins.int
+    offer_hash: _builtins.bytes
+    """The 32-byte offer hash of the offer to enable."""
+    def __init__(
+        self,
+        *,
+        offer_hash: _builtins.bytes = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["offer_hash", b"offer_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___EnableOfferRequest: _TypeAlias = EnableOfferRequest  # noqa: Y015
+
+@_typing.final
+class EnableOfferResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___EnableOfferResponse: _TypeAlias = EnableOfferResponse  # noqa: Y015
