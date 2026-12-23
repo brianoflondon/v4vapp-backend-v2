@@ -3,29 +3,33 @@
 isort:skip_file
 """
 
-import builtins
-import collections.abc
+from collections import abc as _abc
+from google.protobuf import descriptor as _descriptor
+from google.protobuf import message as _message
+from google.protobuf.internal import containers as _containers
+from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
+import builtins as _builtins
 import sys
-import typing
+import typing as _typing
 
-import google.protobuf.descriptor
-import google.protobuf.internal.containers
-import google.protobuf.internal.enum_type_wrapper
-import google.protobuf.message
-
-if sys.version_info >= (3, 10):
-    import typing as typing_extensions
+if sys.version_info >= (3, 11):
+    from typing import TypeAlias as _TypeAlias, Never as _Never
 else:
-    import typing_extensions
+    from typing_extensions import TypeAlias as _TypeAlias, Never as _Never
 
-DESCRIPTOR: google.protobuf.descriptor.FileDescriptor
+if sys.version_info >= (3, 13):
+    from warnings import deprecated as _deprecated
+else:
+    from typing_extensions import deprecated as _deprecated
+
+DESCRIPTOR: _descriptor.FileDescriptor
 
 class _OutputScriptType:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _OutputScriptTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_OutputScriptType.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _OutputScriptTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_OutputScriptType.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     SCRIPT_TYPE_PUBKEY_HASH: _OutputScriptType.ValueType  # 0
     SCRIPT_TYPE_SCRIPT_HASH: _OutputScriptType.ValueType  # 1
     SCRIPT_TYPE_WITNESS_V0_PUBKEY_HASH: _OutputScriptType.ValueType  # 2
@@ -49,14 +53,14 @@ SCRIPT_TYPE_NULLDATA: OutputScriptType.ValueType  # 6
 SCRIPT_TYPE_NON_STANDARD: OutputScriptType.ValueType  # 7
 SCRIPT_TYPE_WITNESS_UNKNOWN: OutputScriptType.ValueType  # 8
 SCRIPT_TYPE_WITNESS_V1_TAPROOT: OutputScriptType.ValueType  # 9
-global___OutputScriptType = OutputScriptType
+Global___OutputScriptType: _TypeAlias = OutputScriptType  # noqa: Y015
 
 class _CoinSelectionStrategy:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _CoinSelectionStrategyEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_CoinSelectionStrategy.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _CoinSelectionStrategyEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_CoinSelectionStrategy.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     STRATEGY_USE_GLOBAL_CONFIG: _CoinSelectionStrategy.ValueType  # 0
     """Use the coin selection strategy defined in the global configuration
     (lnd.conf).
@@ -76,14 +80,14 @@ STRATEGY_LARGEST: CoinSelectionStrategy.ValueType  # 1
 """Select the largest available coins first during coin selection."""
 STRATEGY_RANDOM: CoinSelectionStrategy.ValueType  # 2
 """Randomly select the available coins during coin selection."""
-global___CoinSelectionStrategy = CoinSelectionStrategy
+Global___CoinSelectionStrategy: _TypeAlias = CoinSelectionStrategy  # noqa: Y015
 
 class _AddressType:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _AddressTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_AddressType.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _AddressTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_AddressType.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     WITNESS_PUBKEY_HASH: _AddressType.ValueType  # 0
     NESTED_PUBKEY_HASH: _AddressType.ValueType  # 1
     UNUSED_WITNESS_PUBKEY_HASH: _AddressType.ValueType  # 2
@@ -106,14 +110,14 @@ UNUSED_WITNESS_PUBKEY_HASH: AddressType.ValueType  # 2
 UNUSED_NESTED_PUBKEY_HASH: AddressType.ValueType  # 3
 TAPROOT_PUBKEY: AddressType.ValueType  # 4
 UNUSED_TAPROOT_PUBKEY: AddressType.ValueType  # 5
-global___AddressType = AddressType
+Global___AddressType: _TypeAlias = AddressType  # noqa: Y015
 
 class _CommitmentType:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _CommitmentTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_CommitmentType.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _CommitmentTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_CommitmentType.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     UNKNOWN_COMMITMENT_TYPE: _CommitmentType.ValueType  # 0
     """
     Returned when the commitment type isn't known or unavailable.
@@ -122,13 +126,18 @@ class _CommitmentTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper.
     """
     A channel using the legacy commitment format having tweaked to_remote
     keys.
+
+    This value is only reported for channels that already exist. It is
+    rejected as an input when opening a channel, since lnd no longer opens
+    or accepts channels of this type.
     """
     STATIC_REMOTE_KEY: _CommitmentType.ValueType  # 2
     """
-    A channel that uses the modern commitment format where the key in the
-    output of the remote party does not change each state. This makes back
-    up and recovery easier as when the channel is closed, the funds go
-    directly to that key.
+    A channel that uses the commitment format where the key in the output of
+    the remote party does not change each state.
+
+    This value is only reported for channels that already exist. It is rejected
+    as an input because lnd no longer opens or accepts channels of this type.
     """
     ANCHORS: _CommitmentType.ValueType  # 3
     """
@@ -144,12 +153,31 @@ class _CommitmentTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper.
     to guarantee that the channel initiator has no incentives to close a leased
     channel before its maturity date.
     """
+    TAPROOT: _CommitmentType.ValueType  # 7
+    """
+    The production taproot channel type that uses musig2 for the funding
+    output and the new tapscript features, with final scripts and feature
+    bits 80/81. This is the recommended taproot variant; new integrations
+    should select this enum value.
+    """
+    SIMPLE_TAPROOT_FINAL: _CommitmentType.ValueType  # 7
+    """
+    Deprecated alias for TAPROOT, preserved so existing clients that select
+    the production taproot channel type by its historic name continue to
+    compile and serialize against the same wire value.
+    """
     SIMPLE_TAPROOT: _CommitmentType.ValueType  # 5
     """
-    A channel that uses musig2 for the funding output, and the new tapscript
-    features where relevant.
-
-    TODO(roasbeef): need script enforce mirror type for the above as well?
+    A legacy taproot channel type that uses musig2 for the funding output and
+    the new tapscript features, but with development scripts and the staging
+    feature bits. Retained for compatibility with peers that have not upgraded
+    to TAPROOT; new integrations should prefer TAPROOT.
+    """
+    SIMPLE_TAPROOT_OVERLAY: _CommitmentType.ValueType  # 6
+    """
+    Identical to the SIMPLE_TAPROOT channel type, but with extra functionality.
+    This channel type also commits to additional meta data in the tapscript
+    leaves for the scripts in a channel.
     """
 
 class CommitmentType(_CommitmentType, metaclass=_CommitmentTypeEnumTypeWrapper): ...
@@ -162,13 +190,18 @@ LEGACY: CommitmentType.ValueType  # 1
 """
 A channel using the legacy commitment format having tweaked to_remote
 keys.
+
+This value is only reported for channels that already exist. It is
+rejected as an input when opening a channel, since lnd no longer opens
+or accepts channels of this type.
 """
 STATIC_REMOTE_KEY: CommitmentType.ValueType  # 2
 """
-A channel that uses the modern commitment format where the key in the
-output of the remote party does not change each state. This makes back
-up and recovery easier as when the channel is closed, the funds go
-directly to that key.
+A channel that uses the commitment format where the key in the output of
+the remote party does not change each state.
+
+This value is only reported for channels that already exist. It is rejected
+as an input because lnd no longer opens or accepts channels of this type.
 """
 ANCHORS: CommitmentType.ValueType  # 3
 """
@@ -184,21 +217,40 @@ paying to the channel initiator. This is intended for use on leased channels
 to guarantee that the channel initiator has no incentives to close a leased
 channel before its maturity date.
 """
+TAPROOT: CommitmentType.ValueType  # 7
+"""
+The production taproot channel type that uses musig2 for the funding
+output and the new tapscript features, with final scripts and feature
+bits 80/81. This is the recommended taproot variant; new integrations
+should select this enum value.
+"""
+SIMPLE_TAPROOT_FINAL: CommitmentType.ValueType  # 7
+"""
+Deprecated alias for TAPROOT, preserved so existing clients that select
+the production taproot channel type by its historic name continue to
+compile and serialize against the same wire value.
+"""
 SIMPLE_TAPROOT: CommitmentType.ValueType  # 5
 """
-A channel that uses musig2 for the funding output, and the new tapscript
-features where relevant.
-
-TODO(roasbeef): need script enforce mirror type for the above as well?
+A legacy taproot channel type that uses musig2 for the funding output and
+the new tapscript features, but with development scripts and the staging
+feature bits. Retained for compatibility with peers that have not upgraded
+to TAPROOT; new integrations should prefer TAPROOT.
 """
-global___CommitmentType = CommitmentType
+SIMPLE_TAPROOT_OVERLAY: CommitmentType.ValueType  # 6
+"""
+Identical to the SIMPLE_TAPROOT channel type, but with extra functionality.
+This channel type also commits to additional meta data in the tapscript
+leaves for the scripts in a channel.
+"""
+Global___CommitmentType: _TypeAlias = CommitmentType  # noqa: Y015
 
 class _Initiator:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _InitiatorEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_Initiator.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _InitiatorEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Initiator.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     INITIATOR_UNKNOWN: _Initiator.ValueType  # 0
     INITIATOR_LOCAL: _Initiator.ValueType  # 1
     INITIATOR_REMOTE: _Initiator.ValueType  # 2
@@ -210,14 +262,14 @@ INITIATOR_UNKNOWN: Initiator.ValueType  # 0
 INITIATOR_LOCAL: Initiator.ValueType  # 1
 INITIATOR_REMOTE: Initiator.ValueType  # 2
 INITIATOR_BOTH: Initiator.ValueType  # 3
-global___Initiator = Initiator
+Global___Initiator: _TypeAlias = Initiator  # noqa: Y015
 
 class _ResolutionType:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _ResolutionTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_ResolutionType.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _ResolutionTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_ResolutionType.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     TYPE_UNKNOWN: _ResolutionType.ValueType  # 0
     ANCHOR: _ResolutionType.ValueType  # 1
     """We resolved an anchor output."""
@@ -255,14 +307,14 @@ we swept it with the timeout path.
 """
 COMMIT: ResolutionType.ValueType  # 4
 """We force closed and need to sweep our time locked commitment output."""
-global___ResolutionType = ResolutionType
+Global___ResolutionType: _TypeAlias = ResolutionType  # noqa: Y015
 
 class _ResolutionOutcome:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _ResolutionOutcomeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_ResolutionOutcome.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _ResolutionOutcomeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_ResolutionOutcome.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     OUTCOME_UNKNOWN: _ResolutionOutcome.ValueType  # 0
     """Outcome unknown."""
     CLAIMED: _ResolutionOutcome.ValueType  # 1
@@ -308,14 +360,33 @@ transaction for this two stage htlc claim.
 """
 TIMEOUT: ResolutionOutcome.ValueType  # 5
 """A htlc was timed out on chain."""
-global___ResolutionOutcome = ResolutionOutcome
+Global___ResolutionOutcome: _TypeAlias = ResolutionOutcome  # noqa: Y015
+
+class _GraphCacheStatus:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _GraphCacheStatusEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_GraphCacheStatus.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    GRAPH_CACHE_STATUS_DISABLED: _GraphCacheStatus.ValueType  # 0
+    GRAPH_CACHE_STATUS_LOADING: _GraphCacheStatus.ValueType  # 1
+    GRAPH_CACHE_STATUS_LOADED: _GraphCacheStatus.ValueType  # 2
+    GRAPH_CACHE_STATUS_FAILED: _GraphCacheStatus.ValueType  # 3
+
+class GraphCacheStatus(_GraphCacheStatus, metaclass=_GraphCacheStatusEnumTypeWrapper): ...
+
+GRAPH_CACHE_STATUS_DISABLED: GraphCacheStatus.ValueType  # 0
+GRAPH_CACHE_STATUS_LOADING: GraphCacheStatus.ValueType  # 1
+GRAPH_CACHE_STATUS_LOADED: GraphCacheStatus.ValueType  # 2
+GRAPH_CACHE_STATUS_FAILED: GraphCacheStatus.ValueType  # 3
+Global___GraphCacheStatus: _TypeAlias = GraphCacheStatus  # noqa: Y015
 
 class _NodeMetricType:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _NodeMetricTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_NodeMetricType.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _NodeMetricTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_NodeMetricType.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     UNKNOWN: _NodeMetricType.ValueType  # 0
     BETWEENNESS_CENTRALITY: _NodeMetricType.ValueType  # 1
 
@@ -323,31 +394,59 @@ class NodeMetricType(_NodeMetricType, metaclass=_NodeMetricTypeEnumTypeWrapper):
 
 UNKNOWN: NodeMetricType.ValueType  # 0
 BETWEENNESS_CENTRALITY: NodeMetricType.ValueType  # 1
-global___NodeMetricType = NodeMetricType
+Global___NodeMetricType: _TypeAlias = NodeMetricType  # noqa: Y015
 
 class _InvoiceHTLCState:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _InvoiceHTLCStateEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_InvoiceHTLCState.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _InvoiceHTLCStateEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_InvoiceHTLCState.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     ACCEPTED: _InvoiceHTLCState.ValueType  # 0
     SETTLED: _InvoiceHTLCState.ValueType  # 1
+    """
+    An ordinary HTLC settled irrevocably. AMP retains its existing
+    preimage-release settlement semantics.
+    """
     CANCELED: _InvoiceHTLCState.ValueType  # 2
+    PENDING_SETTLE: _InvoiceHTLCState.ValueType  # 3
+    """
+    An ordinary HTLC released its preimage but its outcome is not final yet.
+    It becomes SETTLED on final success or FAILED if the payer reclaims it.
+    """
+    FAILED: _InvoiceHTLCState.ValueType  # 4
+    """
+    An ordinary HTLC whose preimage was released but was not collected. This
+    differs from CANCELED, which failed before preimage release.
+    """
 
 class InvoiceHTLCState(_InvoiceHTLCState, metaclass=_InvoiceHTLCStateEnumTypeWrapper): ...
 
 ACCEPTED: InvoiceHTLCState.ValueType  # 0
 SETTLED: InvoiceHTLCState.ValueType  # 1
+"""
+An ordinary HTLC settled irrevocably. AMP retains its existing
+preimage-release settlement semantics.
+"""
 CANCELED: InvoiceHTLCState.ValueType  # 2
-global___InvoiceHTLCState = InvoiceHTLCState
+PENDING_SETTLE: InvoiceHTLCState.ValueType  # 3
+"""
+An ordinary HTLC released its preimage but its outcome is not final yet.
+It becomes SETTLED on final success or FAILED if the payer reclaims it.
+"""
+FAILED: InvoiceHTLCState.ValueType  # 4
+"""
+An ordinary HTLC whose preimage was released but was not collected. This
+differs from CANCELED, which failed before preimage release.
+"""
+Global___InvoiceHTLCState: _TypeAlias = InvoiceHTLCState  # noqa: Y015
 
 class _PaymentFailureReason:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _PaymentFailureReasonEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_PaymentFailureReason.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _PaymentFailureReasonEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_PaymentFailureReason.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     FAILURE_REASON_NONE: _PaymentFailureReason.ValueType  # 0
     """
     Payment isn't failed (yet).
@@ -373,6 +472,10 @@ class _PaymentFailureReasonEnumTypeWrapper(google.protobuf.internal.enum_type_wr
     FAILURE_REASON_INSUFFICIENT_BALANCE: _PaymentFailureReason.ValueType  # 5
     """
     Insufficient local balance.
+    """
+    FAILURE_REASON_CANCELED: _PaymentFailureReason.ValueType  # 6
+    """
+    The payment was canceled.
     """
 
 class PaymentFailureReason(_PaymentFailureReason, metaclass=_PaymentFailureReasonEnumTypeWrapper): ...
@@ -403,14 +506,18 @@ FAILURE_REASON_INSUFFICIENT_BALANCE: PaymentFailureReason.ValueType  # 5
 """
 Insufficient local balance.
 """
-global___PaymentFailureReason = PaymentFailureReason
+FAILURE_REASON_CANCELED: PaymentFailureReason.ValueType  # 6
+"""
+The payment was canceled.
+"""
+Global___PaymentFailureReason: _TypeAlias = PaymentFailureReason  # noqa: Y015
 
 class _FeatureBit:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _FeatureBitEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_FeatureBit.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _FeatureBitEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_FeatureBit.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     DATALOSS_PROTECT_REQ: _FeatureBit.ValueType  # 0
     DATALOSS_PROTECT_OPT: _FeatureBit.ValueType  # 1
     INITIAL_ROUING_SYNC: _FeatureBit.ValueType  # 3
@@ -468,14 +575,14 @@ ROUTE_BLINDING_REQUIRED: FeatureBit.ValueType  # 24
 ROUTE_BLINDING_OPTIONAL: FeatureBit.ValueType  # 25
 AMP_REQ: FeatureBit.ValueType  # 30
 AMP_OPT: FeatureBit.ValueType  # 31
-global___FeatureBit = FeatureBit
+Global___FeatureBit: _TypeAlias = FeatureBit  # noqa: Y015
 
 class _UpdateFailure:
-    ValueType = typing.NewType("ValueType", builtins.int)
-    V: typing_extensions.TypeAlias = ValueType
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
 
-class _UpdateFailureEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_UpdateFailure.ValueType], builtins.type):
-    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+class _UpdateFailureEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_UpdateFailure.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
     UPDATE_FAILURE_UNKNOWN: _UpdateFailure.ValueType  # 0
     UPDATE_FAILURE_PENDING: _UpdateFailure.ValueType  # 1
     UPDATE_FAILURE_NOT_FOUND: _UpdateFailure.ValueType  # 2
@@ -489,674 +596,741 @@ UPDATE_FAILURE_PENDING: UpdateFailure.ValueType  # 1
 UPDATE_FAILURE_NOT_FOUND: UpdateFailure.ValueType  # 2
 UPDATE_FAILURE_INTERNAL_ERR: UpdateFailure.ValueType  # 3
 UPDATE_FAILURE_INVALID_PARAMETER: UpdateFailure.ValueType  # 4
-global___UpdateFailure = UpdateFailure
+Global___UpdateFailure: _TypeAlias = UpdateFailure  # noqa: Y015
 
-@typing.final
-class LookupHtlcResolutionRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class LookupHtlcResolutionRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    HTLC_INDEX_FIELD_NUMBER: builtins.int
-    chan_id: builtins.int
-    htlc_index: builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    HTLC_INDEX_FIELD_NUMBER: _builtins.int
+    chan_id: _builtins.int
+    htlc_index: _builtins.int
     def __init__(
         self,
         *,
-        chan_id: builtins.int = ...,
-        htlc_index: builtins.int = ...,
+        chan_id: _builtins.int = ...,
+        htlc_index: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chan_id", b"chan_id", "htlc_index", b"htlc_index"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_id", b"chan_id", "htlc_index", b"htlc_index"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___LookupHtlcResolutionRequest = LookupHtlcResolutionRequest
+Global___LookupHtlcResolutionRequest: _TypeAlias = LookupHtlcResolutionRequest  # noqa: Y015
 
-@typing.final
-class LookupHtlcResolutionResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class LookupHtlcResolutionResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SETTLED_FIELD_NUMBER: builtins.int
-    OFFCHAIN_FIELD_NUMBER: builtins.int
-    settled: builtins.bool
+    SETTLED_FIELD_NUMBER: _builtins.int
+    OFFCHAIN_FIELD_NUMBER: _builtins.int
+    settled: _builtins.bool
     """Settled is true is the htlc was settled. If false, the htlc was failed."""
-    offchain: builtins.bool
+    offchain: _builtins.bool
     """Offchain indicates whether the htlc was resolved off-chain or on-chain."""
     def __init__(
         self,
         *,
-        settled: builtins.bool = ...,
-        offchain: builtins.bool = ...,
+        settled: _builtins.bool = ...,
+        offchain: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["offchain", b"offchain", "settled", b"settled"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["offchain", b"offchain", "settled", b"settled"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___LookupHtlcResolutionResponse = LookupHtlcResolutionResponse
+Global___LookupHtlcResolutionResponse: _TypeAlias = LookupHtlcResolutionResponse  # noqa: Y015
 
-@typing.final
-class SubscribeCustomMessagesRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SubscribeCustomMessagesRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SubscribeCustomMessagesRequest = SubscribeCustomMessagesRequest
+Global___SubscribeCustomMessagesRequest: _TypeAlias = SubscribeCustomMessagesRequest  # noqa: Y015
 
-@typing.final
-class CustomMessage(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class CustomMessage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PEER_FIELD_NUMBER: builtins.int
-    TYPE_FIELD_NUMBER: builtins.int
-    DATA_FIELD_NUMBER: builtins.int
-    peer: builtins.bytes
+    PEER_FIELD_NUMBER: _builtins.int
+    TYPE_FIELD_NUMBER: _builtins.int
+    DATA_FIELD_NUMBER: _builtins.int
+    peer: _builtins.bytes
     """Peer from which the message originates"""
-    type: builtins.int
+    type: _builtins.int
     """Message type. This value will be in the custom range (>= 32768)."""
-    data: builtins.bytes
+    data: _builtins.bytes
     """Raw message data"""
     def __init__(
         self,
         *,
-        peer: builtins.bytes = ...,
-        type: builtins.int = ...,
-        data: builtins.bytes = ...,
+        peer: _builtins.bytes = ...,
+        type: _builtins.int = ...,
+        data: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["data", b"data", "peer", b"peer", "type", b"type"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["data", b"data", "peer", b"peer", "type", b"type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___CustomMessage = CustomMessage
+Global___CustomMessage: _TypeAlias = CustomMessage  # noqa: Y015
 
-@typing.final
-class SendCustomMessageRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SendCustomMessageRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PEER_FIELD_NUMBER: builtins.int
-    TYPE_FIELD_NUMBER: builtins.int
-    DATA_FIELD_NUMBER: builtins.int
-    peer: builtins.bytes
-    """Peer to send the message to"""
-    type: builtins.int
+    PEER_FIELD_NUMBER: _builtins.int
+    TYPE_FIELD_NUMBER: _builtins.int
+    DATA_FIELD_NUMBER: _builtins.int
+    peer: _builtins.bytes
+    """Peer to which the message will be sent. Represented as a byte-encoded
+    public key
+    """
+    type: _builtins.int
     """Message type. This value needs to be in the custom range (>= 32768).
     To send a type < custom range, lnd needs to be compiled with the `dev`
     build tag, and the message type to override should be specified in lnd's
     experimental protocol configuration.
     """
-    data: builtins.bytes
+    data: _builtins.bytes
     """Raw message data."""
     def __init__(
         self,
         *,
-        peer: builtins.bytes = ...,
-        type: builtins.int = ...,
-        data: builtins.bytes = ...,
+        peer: _builtins.bytes = ...,
+        type: _builtins.int = ...,
+        data: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["data", b"data", "peer", b"peer", "type", b"type"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["data", b"data", "peer", b"peer", "type", b"type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SendCustomMessageRequest = SendCustomMessageRequest
+Global___SendCustomMessageRequest: _TypeAlias = SendCustomMessageRequest  # noqa: Y015
 
-@typing.final
-class SendCustomMessageResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SendCustomMessageResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the send operation."""
+    def __init__(
+        self,
+        *,
+        status: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SendCustomMessageResponse: _TypeAlias = SendCustomMessageResponse  # noqa: Y015
+
+@_typing.final
+class SubscribeOnionMessagesRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SendCustomMessageResponse = SendCustomMessageResponse
+Global___SubscribeOnionMessagesRequest: _TypeAlias = SubscribeOnionMessagesRequest  # noqa: Y015
 
-@typing.final
-class Utxo(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class OnionMessageUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ADDRESS_TYPE_FIELD_NUMBER: builtins.int
-    ADDRESS_FIELD_NUMBER: builtins.int
-    AMOUNT_SAT_FIELD_NUMBER: builtins.int
-    PK_SCRIPT_FIELD_NUMBER: builtins.int
-    OUTPOINT_FIELD_NUMBER: builtins.int
-    CONFIRMATIONS_FIELD_NUMBER: builtins.int
-    address_type: global___AddressType.ValueType
+    @_typing.final
+    class CustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
+        def __init__(
+            self,
+            *,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    PEER_FIELD_NUMBER: _builtins.int
+    PATH_KEY_FIELD_NUMBER: _builtins.int
+    ONION_FIELD_NUMBER: _builtins.int
+    REPLY_PATH_FIELD_NUMBER: _builtins.int
+    ENCRYPTED_RECIPIENT_DATA_FIELD_NUMBER: _builtins.int
+    CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    peer: _builtins.bytes
+    """Peer from which this message originates. Represented as a byte-encoded
+    public key.
+    """
+    path_key: _builtins.bytes
+    """PathKey is used to derive the blinded node id by tweaking the hop's
+    static public key. The hop uses the corresponding blinded private key
+    together with the sender's ephemeral key to perform ECDH and obtain the
+    shared secret for decrypting the onion payload. Separately, for
+    decrypting `encrypted_recipient_data`, the recipient performs ECDH
+    between its static node private key and the path_key to derive the
+    decryption key.
+    """
+    onion: _builtins.bytes
+    """Serialized Sphinx onion packet (BOLT 4) containing the layered, per-hop
+    encrypted payloads and routing instructions used to forward this message
+    along its designated path.
+    """
+    encrypted_recipient_data: _builtins.bytes
+    """encrypted_recipient_data is the encrypted data that contains the
+    forwarding information for an onion message. It contains either
+    next_node_id or short_channel_id for each non-final node. It MAY contain
+    the path_id for the final node.
+    """
+    @_builtins.property
+    def reply_path(self) -> Global___BlindedPath:
+        """
+        reply_path is the blinded path that should be used when replying to a
+        received message. The introduction_node field is passed through verbatim
+        from the wire. It may carry either the 33-byte SEC1 compressed pubkey
+        form or the 9-byte sciddir form. The sciddir form consists of a 1-byte
+        direction selector (0x00 or 0x01) followed by an 8-byte short channel ID.
+        Subscribers that intend to reply resolve the sciddir form against their
+        local channel graph.
+        """
+
+    @_builtins.property
+    def custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
+        """Custom onion message tlv records. These are customized fields that are
+        not defined by LND and cannot be extracted.
+        """
+
+    def __init__(
+        self,
+        *,
+        peer: _builtins.bytes = ...,
+        path_key: _builtins.bytes = ...,
+        onion: _builtins.bytes = ...,
+        reply_path: Global___BlindedPath | None = ...,
+        encrypted_recipient_data: _builtins.bytes = ...,
+        custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["reply_path", b"reply_path"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["custom_records", b"custom_records", "encrypted_recipient_data", b"encrypted_recipient_data", "onion", b"onion", "path_key", b"path_key", "peer", b"peer", "reply_path", b"reply_path"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OnionMessageUpdate: _TypeAlias = OnionMessageUpdate  # noqa: Y015
+
+@_typing.final
+class SendOnionMessageRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    PEER_FIELD_NUMBER: _builtins.int
+    PATH_KEY_FIELD_NUMBER: _builtins.int
+    ONION_FIELD_NUMBER: _builtins.int
+    peer: _builtins.bytes
+    """Peer to send the message to"""
+    path_key: _builtins.bytes
+    """PathKey is used to derive the blinded node id by tweaking the hop's
+    static public key. The hop uses the corresponding blinded private key
+    together with the sender's ephemeral key to perform ECDH and obtain the
+    shared secret for decrypting the onion payload. Separately, for
+    decrypting `encrypted_recipient_data`, the recipient performs ECDH
+    between its static node private key and the path_key to derive the
+    decryption key.
+    """
+    onion: _builtins.bytes
+    """Serialized Sphinx onion packet (BOLT 4) containing the layered, per-hop
+    encrypted payloads and routing instructions used to forward this message
+    along its designated path.
+    """
+    def __init__(
+        self,
+        *,
+        peer: _builtins.bytes = ...,
+        path_key: _builtins.bytes = ...,
+        onion: _builtins.bytes = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["onion", b"onion", "path_key", b"path_key", "peer", b"peer"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SendOnionMessageRequest: _TypeAlias = SendOnionMessageRequest  # noqa: Y015
+
+@_typing.final
+class SendOnionMessageResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the onion message send operation."""
+    def __init__(
+        self,
+        *,
+        status: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SendOnionMessageResponse: _TypeAlias = SendOnionMessageResponse  # noqa: Y015
+
+@_typing.final
+class Utxo(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ADDRESS_TYPE_FIELD_NUMBER: _builtins.int
+    ADDRESS_FIELD_NUMBER: _builtins.int
+    AMOUNT_SAT_FIELD_NUMBER: _builtins.int
+    PK_SCRIPT_FIELD_NUMBER: _builtins.int
+    OUTPOINT_FIELD_NUMBER: _builtins.int
+    CONFIRMATIONS_FIELD_NUMBER: _builtins.int
+    address_type: Global___AddressType.ValueType
     """The type of address"""
-    address: builtins.str
+    address: _builtins.str
     """The address"""
-    amount_sat: builtins.int
+    amount_sat: _builtins.int
     """The value of the unspent coin in satoshis"""
-    pk_script: builtins.str
+    pk_script: _builtins.str
     """The pkscript in hex"""
-    confirmations: builtins.int
+    confirmations: _builtins.int
     """The number of confirmations for the Utxo"""
-    @property
-    def outpoint(self) -> global___OutPoint:
+    @_builtins.property
+    def outpoint(self) -> Global___OutPoint:
         """The outpoint in format txid:n"""
 
     def __init__(
         self,
         *,
-        address_type: global___AddressType.ValueType = ...,
-        address: builtins.str = ...,
-        amount_sat: builtins.int = ...,
-        pk_script: builtins.str = ...,
-        outpoint: global___OutPoint | None = ...,
-        confirmations: builtins.int = ...,
+        address_type: Global___AddressType.ValueType = ...,
+        address: _builtins.str = ...,
+        amount_sat: _builtins.int = ...,
+        pk_script: _builtins.str = ...,
+        outpoint: Global___OutPoint | None = ...,
+        confirmations: _builtins.int = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["outpoint", b"outpoint"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["address", b"address", "address_type", b"address_type", "amount_sat", b"amount_sat", "confirmations", b"confirmations", "outpoint", b"outpoint", "pk_script", b"pk_script"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["outpoint", b"outpoint"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address", "address_type", b"address_type", "amount_sat", b"amount_sat", "confirmations", b"confirmations", "outpoint", b"outpoint", "pk_script", b"pk_script"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Utxo = Utxo
+Global___Utxo: _TypeAlias = Utxo  # noqa: Y015
 
-@typing.final
-class OutputDetail(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class OutputDetail(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    OUTPUT_TYPE_FIELD_NUMBER: builtins.int
-    ADDRESS_FIELD_NUMBER: builtins.int
-    PK_SCRIPT_FIELD_NUMBER: builtins.int
-    OUTPUT_INDEX_FIELD_NUMBER: builtins.int
-    AMOUNT_FIELD_NUMBER: builtins.int
-    IS_OUR_ADDRESS_FIELD_NUMBER: builtins.int
-    output_type: global___OutputScriptType.ValueType
+    OUTPUT_TYPE_FIELD_NUMBER: _builtins.int
+    ADDRESS_FIELD_NUMBER: _builtins.int
+    PK_SCRIPT_FIELD_NUMBER: _builtins.int
+    OUTPUT_INDEX_FIELD_NUMBER: _builtins.int
+    AMOUNT_FIELD_NUMBER: _builtins.int
+    IS_OUR_ADDRESS_FIELD_NUMBER: _builtins.int
+    output_type: Global___OutputScriptType.ValueType
     """The type of the output"""
-    address: builtins.str
+    address: _builtins.str
     """The address"""
-    pk_script: builtins.str
+    pk_script: _builtins.str
     """The pkscript in hex"""
-    output_index: builtins.int
+    output_index: _builtins.int
     """The output index used in the raw transaction"""
-    amount: builtins.int
+    amount: _builtins.int
     """The value of the output coin in satoshis"""
-    is_our_address: builtins.bool
+    is_our_address: _builtins.bool
     """Denotes if the output is controlled by the internal wallet"""
     def __init__(
         self,
         *,
-        output_type: global___OutputScriptType.ValueType = ...,
-        address: builtins.str = ...,
-        pk_script: builtins.str = ...,
-        output_index: builtins.int = ...,
-        amount: builtins.int = ...,
-        is_our_address: builtins.bool = ...,
+        output_type: Global___OutputScriptType.ValueType = ...,
+        address: _builtins.str = ...,
+        pk_script: _builtins.str = ...,
+        output_index: _builtins.int = ...,
+        amount: _builtins.int = ...,
+        is_our_address: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["address", b"address", "amount", b"amount", "is_our_address", b"is_our_address", "output_index", b"output_index", "output_type", b"output_type", "pk_script", b"pk_script"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address", "amount", b"amount", "is_our_address", b"is_our_address", "output_index", b"output_index", "output_type", b"output_type", "pk_script", b"pk_script"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___OutputDetail = OutputDetail
+Global___OutputDetail: _TypeAlias = OutputDetail  # noqa: Y015
 
-@typing.final
-class Transaction(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Transaction(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TX_HASH_FIELD_NUMBER: builtins.int
-    AMOUNT_FIELD_NUMBER: builtins.int
-    NUM_CONFIRMATIONS_FIELD_NUMBER: builtins.int
-    BLOCK_HASH_FIELD_NUMBER: builtins.int
-    BLOCK_HEIGHT_FIELD_NUMBER: builtins.int
-    TIME_STAMP_FIELD_NUMBER: builtins.int
-    TOTAL_FEES_FIELD_NUMBER: builtins.int
-    DEST_ADDRESSES_FIELD_NUMBER: builtins.int
-    OUTPUT_DETAILS_FIELD_NUMBER: builtins.int
-    RAW_TX_HEX_FIELD_NUMBER: builtins.int
-    LABEL_FIELD_NUMBER: builtins.int
-    PREVIOUS_OUTPOINTS_FIELD_NUMBER: builtins.int
-    tx_hash: builtins.str
+    TX_HASH_FIELD_NUMBER: _builtins.int
+    AMOUNT_FIELD_NUMBER: _builtins.int
+    NUM_CONFIRMATIONS_FIELD_NUMBER: _builtins.int
+    BLOCK_HASH_FIELD_NUMBER: _builtins.int
+    BLOCK_HEIGHT_FIELD_NUMBER: _builtins.int
+    TIME_STAMP_FIELD_NUMBER: _builtins.int
+    TOTAL_FEES_FIELD_NUMBER: _builtins.int
+    DEST_ADDRESSES_FIELD_NUMBER: _builtins.int
+    OUTPUT_DETAILS_FIELD_NUMBER: _builtins.int
+    RAW_TX_HEX_FIELD_NUMBER: _builtins.int
+    LABEL_FIELD_NUMBER: _builtins.int
+    PREVIOUS_OUTPOINTS_FIELD_NUMBER: _builtins.int
+    tx_hash: _builtins.str
     """The transaction hash"""
-    amount: builtins.int
+    amount: _builtins.int
     """The transaction amount, denominated in satoshis"""
-    num_confirmations: builtins.int
+    num_confirmations: _builtins.int
     """The number of confirmations"""
-    block_hash: builtins.str
+    block_hash: _builtins.str
     """The hash of the block this transaction was included in"""
-    block_height: builtins.int
+    block_height: _builtins.int
     """The height of the block this transaction was included in"""
-    time_stamp: builtins.int
+    time_stamp: _builtins.int
     """Timestamp of this transaction"""
-    total_fees: builtins.int
+    total_fees: _builtins.int
     """Fees paid for this transaction"""
-    raw_tx_hex: builtins.str
+    raw_tx_hex: _builtins.str
     """The raw transaction hex."""
-    label: builtins.str
+    label: _builtins.str
     """A label that was optionally set on transaction broadcast."""
-    @property
-    def dest_addresses(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]:
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def dest_addresses(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """Addresses that received funds for this transaction. Deprecated as it is
         now incorporated in the output_details field.
         """
 
-    @property
-    def output_details(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___OutputDetail]:
+    @_builtins.property
+    def output_details(self) -> _containers.RepeatedCompositeFieldContainer[Global___OutputDetail]:
         """Outputs that received funds for this transaction"""
 
-    @property
-    def previous_outpoints(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___PreviousOutPoint]:
+    @_builtins.property
+    def previous_outpoints(self) -> _containers.RepeatedCompositeFieldContainer[Global___PreviousOutPoint]:
         """PreviousOutpoints/Inputs of this transaction."""
 
     def __init__(
         self,
         *,
-        tx_hash: builtins.str = ...,
-        amount: builtins.int = ...,
-        num_confirmations: builtins.int = ...,
-        block_hash: builtins.str = ...,
-        block_height: builtins.int = ...,
-        time_stamp: builtins.int = ...,
-        total_fees: builtins.int = ...,
-        dest_addresses: collections.abc.Iterable[builtins.str] | None = ...,
-        output_details: collections.abc.Iterable[global___OutputDetail] | None = ...,
-        raw_tx_hex: builtins.str = ...,
-        label: builtins.str = ...,
-        previous_outpoints: collections.abc.Iterable[global___PreviousOutPoint] | None = ...,
+        tx_hash: _builtins.str = ...,
+        amount: _builtins.int = ...,
+        num_confirmations: _builtins.int = ...,
+        block_hash: _builtins.str = ...,
+        block_height: _builtins.int = ...,
+        time_stamp: _builtins.int = ...,
+        total_fees: _builtins.int = ...,
+        dest_addresses: _abc.Iterable[_builtins.str] | None = ...,
+        output_details: _abc.Iterable[Global___OutputDetail] | None = ...,
+        raw_tx_hex: _builtins.str = ...,
+        label: _builtins.str = ...,
+        previous_outpoints: _abc.Iterable[Global___PreviousOutPoint] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["amount", b"amount", "block_hash", b"block_hash", "block_height", b"block_height", "dest_addresses", b"dest_addresses", "label", b"label", "num_confirmations", b"num_confirmations", "output_details", b"output_details", "previous_outpoints", b"previous_outpoints", "raw_tx_hex", b"raw_tx_hex", "time_stamp", b"time_stamp", "total_fees", b"total_fees", "tx_hash", b"tx_hash"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amount", b"amount", "block_hash", b"block_hash", "block_height", b"block_height", "dest_addresses", b"dest_addresses", "label", b"label", "num_confirmations", b"num_confirmations", "output_details", b"output_details", "previous_outpoints", b"previous_outpoints", "raw_tx_hex", b"raw_tx_hex", "time_stamp", b"time_stamp", "total_fees", b"total_fees", "tx_hash", b"tx_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Transaction = Transaction
+Global___Transaction: _TypeAlias = Transaction  # noqa: Y015
 
-@typing.final
-class GetTransactionsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class GetTransactionsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    START_HEIGHT_FIELD_NUMBER: builtins.int
-    END_HEIGHT_FIELD_NUMBER: builtins.int
-    ACCOUNT_FIELD_NUMBER: builtins.int
-    start_height: builtins.int
+    START_HEIGHT_FIELD_NUMBER: _builtins.int
+    END_HEIGHT_FIELD_NUMBER: _builtins.int
+    ACCOUNT_FIELD_NUMBER: _builtins.int
+    INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    MAX_TRANSACTIONS_FIELD_NUMBER: _builtins.int
+    REVERSE_FIELD_NUMBER: _builtins.int
+    start_height: _builtins.int
     """
     The height from which to list transactions, inclusive. If this value is
-    greater than end_height, transactions will be read in reverse.
+    greater than end_height, the wallet reads the blocks in reverse, so
+    pagination (index_offset/max_transactions) walks the result set starting
+    from the newest transaction rather than the oldest. For this comparison
+    an end_height of -1 counts as the chain tip, not as a negative height,
+    so start_height=0 with end_height=-1 (or an omitted end_height) walks
+    the result set from the oldest transaction. The ordering of the
+    transactions within the response is governed by the reverse flag either
+    way.
     """
-    end_height: builtins.int
+    end_height: _builtins.int
     """
     The height until which to list transactions, inclusive. To include
     unconfirmed transactions, this value should be set to -1, which will
     return transactions from start_height until the current chain tip and
     unconfirmed transactions. If no end_height is provided, the call will
-    default to this option.
+    default to this option. A value of -1 is treated as the chain tip when
+    determining the read direction described for start_height, so it never
+    causes the blocks to be read in reverse on its own.
     """
-    account: builtins.str
+    account: _builtins.str
     """An optional filter to only include transactions relevant to an account."""
+    index_offset: _builtins.int
+    """
+    The index of a transaction that will be used in a query to determine which
+    transaction should be returned in the response.
+    """
+    max_transactions: _builtins.int
+    """
+    The maximal number of transactions returned in the response to this query.
+    This value should be set to 0 to return all transactions.
+    """
+    reverse: _builtins.bool
+    """
+    If set, the transactions will be returned in reverse order, with the
+    oldest transaction first and unconfirmed transactions last. Otherwise,
+    the default ordering is used, which lists unconfirmed transactions
+    first, followed by the most recent confirmed transactions down to the
+    oldest. Transactions with the same number of confirmations (e.g. several
+    transactions in the same block, or several unconfirmed transactions)
+    keep the order produced by the wallet in both modes, so the reverse
+    ordering is not an exact mirror of the default one for such ties.
+
+    This flag does not affect which transactions are selected: pagination
+    (index_offset/max_transactions) walks the result set starting from the
+    oldest transaction (or from the newest when start_height is greater
+    than end_height), regardless of this flag, so the same page is selected
+    either way; only the order of the transactions within the response
+    changes. This flag only applies to GetTransactions and is ignored by
+    SubscribeTransactions.
+    """
     def __init__(
         self,
         *,
-        start_height: builtins.int = ...,
-        end_height: builtins.int = ...,
-        account: builtins.str = ...,
+        start_height: _builtins.int = ...,
+        end_height: _builtins.int = ...,
+        account: _builtins.str = ...,
+        index_offset: _builtins.int = ...,
+        max_transactions: _builtins.int = ...,
+        reverse: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["account", b"account", "end_height", b"end_height", "start_height", b"start_height"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["account", b"account", "end_height", b"end_height", "index_offset", b"index_offset", "max_transactions", b"max_transactions", "reverse", b"reverse", "start_height", b"start_height"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___GetTransactionsRequest = GetTransactionsRequest
+Global___GetTransactionsRequest: _TypeAlias = GetTransactionsRequest  # noqa: Y015
 
-@typing.final
-class TransactionDetails(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class TransactionDetails(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TRANSACTIONS_FIELD_NUMBER: builtins.int
-    @property
-    def transactions(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Transaction]:
+    TRANSACTIONS_FIELD_NUMBER: _builtins.int
+    LAST_INDEX_FIELD_NUMBER: _builtins.int
+    FIRST_INDEX_FIELD_NUMBER: _builtins.int
+    last_index: _builtins.int
+    """
+    The index of the last item in the set of returned transactions. This can be
+    used to seek further, pagination style.
+    """
+    first_index: _builtins.int
+    """
+    The index of the last item in the set of returned transactions. This can be
+    used to seek backwards, pagination style.
+    """
+    @_builtins.property
+    def transactions(self) -> _containers.RepeatedCompositeFieldContainer[Global___Transaction]:
         """The list of transactions relevant to the wallet."""
 
     def __init__(
         self,
         *,
-        transactions: collections.abc.Iterable[global___Transaction] | None = ...,
+        transactions: _abc.Iterable[Global___Transaction] | None = ...,
+        last_index: _builtins.int = ...,
+        first_index: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["transactions", b"transactions"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["first_index", b"first_index", "last_index", b"last_index", "transactions", b"transactions"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___TransactionDetails = TransactionDetails
+Global___TransactionDetails: _TypeAlias = TransactionDetails  # noqa: Y015
 
-@typing.final
-class FeeLimit(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FeeLimit(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FIXED_FIELD_NUMBER: builtins.int
-    FIXED_MSAT_FIELD_NUMBER: builtins.int
-    PERCENT_FIELD_NUMBER: builtins.int
-    fixed: builtins.int
+    FIXED_FIELD_NUMBER: _builtins.int
+    FIXED_MSAT_FIELD_NUMBER: _builtins.int
+    PERCENT_FIELD_NUMBER: _builtins.int
+    fixed: _builtins.int
     """
     The fee limit expressed as a fixed amount of satoshis.
 
     The fields fixed and fixed_msat are mutually exclusive.
     """
-    fixed_msat: builtins.int
+    fixed_msat: _builtins.int
     """
     The fee limit expressed as a fixed amount of millisatoshis.
 
     The fields fixed and fixed_msat are mutually exclusive.
     """
-    percent: builtins.int
+    percent: _builtins.int
     """The fee limit expressed as a percentage of the payment amount."""
     def __init__(
         self,
         *,
-        fixed: builtins.int = ...,
-        fixed_msat: builtins.int = ...,
-        percent: builtins.int = ...,
+        fixed: _builtins.int = ...,
+        fixed_msat: _builtins.int = ...,
+        percent: _builtins.int = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["fixed", b"fixed", "fixed_msat", b"fixed_msat", "limit", b"limit", "percent", b"percent"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["fixed", b"fixed", "fixed_msat", b"fixed_msat", "limit", b"limit", "percent", b"percent"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["limit", b"limit"]) -> typing.Literal["fixed", "fixed_msat", "percent"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["fixed", b"fixed", "fixed_msat", b"fixed_msat", "limit", b"limit", "percent", b"percent"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["fixed", b"fixed", "fixed_msat", b"fixed_msat", "limit", b"limit", "percent", b"percent"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_limit: _TypeAlias = _typing.Literal["fixed", "fixed_msat", "percent"]  # noqa: Y015
+    _WhichOneofArgType_limit: _TypeAlias = _typing.Literal["limit", b"limit"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_limit) -> _WhichOneofReturnType_limit | None: ...
 
-global___FeeLimit = FeeLimit
+Global___FeeLimit: _TypeAlias = FeeLimit  # noqa: Y015
 
-@typing.final
-class SendRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelAcceptRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class DestCustomRecordsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        value: builtins.bytes
-        def __init__(
-            self,
-            *,
-            key: builtins.int = ...,
-            value: builtins.bytes = ...,
-        ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
-
-    DEST_FIELD_NUMBER: builtins.int
-    DEST_STRING_FIELD_NUMBER: builtins.int
-    AMT_FIELD_NUMBER: builtins.int
-    AMT_MSAT_FIELD_NUMBER: builtins.int
-    PAYMENT_HASH_FIELD_NUMBER: builtins.int
-    PAYMENT_HASH_STRING_FIELD_NUMBER: builtins.int
-    PAYMENT_REQUEST_FIELD_NUMBER: builtins.int
-    FINAL_CLTV_DELTA_FIELD_NUMBER: builtins.int
-    FEE_LIMIT_FIELD_NUMBER: builtins.int
-    OUTGOING_CHAN_ID_FIELD_NUMBER: builtins.int
-    LAST_HOP_PUBKEY_FIELD_NUMBER: builtins.int
-    CLTV_LIMIT_FIELD_NUMBER: builtins.int
-    DEST_CUSTOM_RECORDS_FIELD_NUMBER: builtins.int
-    ALLOW_SELF_PAYMENT_FIELD_NUMBER: builtins.int
-    DEST_FEATURES_FIELD_NUMBER: builtins.int
-    PAYMENT_ADDR_FIELD_NUMBER: builtins.int
-    dest: builtins.bytes
-    """
-    The identity pubkey of the payment recipient. When using REST, this field
-    must be encoded as base64.
-    """
-    dest_string: builtins.str
-    """
-    The hex-encoded identity pubkey of the payment recipient. Deprecated now
-    that the REST gateway supports base64 encoding of bytes fields.
-    """
-    amt: builtins.int
-    """
-    The amount to send expressed in satoshis.
-
-    The fields amt and amt_msat are mutually exclusive.
-    """
-    amt_msat: builtins.int
-    """
-    The amount to send expressed in millisatoshis.
-
-    The fields amt and amt_msat are mutually exclusive.
-    """
-    payment_hash: builtins.bytes
-    """
-    The hash to use within the payment's HTLC. When using REST, this field
-    must be encoded as base64.
-    """
-    payment_hash_string: builtins.str
-    """
-    The hex-encoded hash to use within the payment's HTLC. Deprecated now
-    that the REST gateway supports base64 encoding of bytes fields.
-    """
-    payment_request: builtins.str
-    """
-    A bare-bones invoice for a payment within the Lightning Network. With the
-    details of the invoice, the sender has all the data necessary to send a
-    payment to the recipient.
-    """
-    final_cltv_delta: builtins.int
-    """
-    The CLTV delta from the current height that should be used to set the
-    timelock for the final hop.
-    """
-    outgoing_chan_id: builtins.int
-    """
-    The channel id of the channel that must be taken to the first hop. If zero,
-    any channel may be used.
-    """
-    last_hop_pubkey: builtins.bytes
-    """
-    The pubkey of the last hop of the route. If empty, any hop may be used.
-    """
-    cltv_limit: builtins.int
-    """
-    An optional maximum total time lock for the route. This should not exceed
-    lnd's `--max-cltv-expiry` setting. If zero, then the value of
-    `--max-cltv-expiry` is enforced.
-    """
-    allow_self_payment: builtins.bool
-    """If set, circular payments to self are permitted."""
-    payment_addr: builtins.bytes
-    """
-    The payment address of the generated invoice.  This is also called
-    payment secret in specifications (e.g. BOLT 11).
-    """
-    @property
-    def fee_limit(self) -> global___FeeLimit:
-        """
-        The maximum number of satoshis that will be paid as a fee of the payment.
-        This value can be represented either as a percentage of the amount being
-        sent, or as a fixed amount of the maximum fee the user is willing the pay to
-        send the payment. If not specified, lnd will use a default value of 100%
-        fees for small amounts (<=1k sat) or 5% fees for larger amounts.
-        """
-
-    @property
-    def dest_custom_records(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.bytes]:
-        """
-        An optional field that can be used to pass an arbitrary set of TLV records
-        to a peer which understands the new records. This can be used to pass
-        application specific data during the payment attempt. Record types are
-        required to be in the custom range >= 65536. When using REST, the values
-        must be encoded as base64.
-        """
-
-    @property
-    def dest_features(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[global___FeatureBit.ValueType]:
-        """
-        Features assumed to be supported by the final node. All transitive feature
-        dependencies must also be set properly. For a given feature bit pair, either
-        optional or remote may be set, but not both. If this field is nil or empty,
-        the router will try to load destination features from the graph as a
-        fallback.
-        """
-
-    def __init__(
-        self,
-        *,
-        dest: builtins.bytes = ...,
-        dest_string: builtins.str = ...,
-        amt: builtins.int = ...,
-        amt_msat: builtins.int = ...,
-        payment_hash: builtins.bytes = ...,
-        payment_hash_string: builtins.str = ...,
-        payment_request: builtins.str = ...,
-        final_cltv_delta: builtins.int = ...,
-        fee_limit: global___FeeLimit | None = ...,
-        outgoing_chan_id: builtins.int = ...,
-        last_hop_pubkey: builtins.bytes = ...,
-        cltv_limit: builtins.int = ...,
-        dest_custom_records: collections.abc.Mapping[builtins.int, builtins.bytes] | None = ...,
-        allow_self_payment: builtins.bool = ...,
-        dest_features: collections.abc.Iterable[global___FeatureBit.ValueType] | None = ...,
-        payment_addr: builtins.bytes = ...,
-    ) -> None: ...
-    def HasField(self, field_name: typing.Literal["fee_limit", b"fee_limit"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["allow_self_payment", b"allow_self_payment", "amt", b"amt", "amt_msat", b"amt_msat", "cltv_limit", b"cltv_limit", "dest", b"dest", "dest_custom_records", b"dest_custom_records", "dest_features", b"dest_features", "dest_string", b"dest_string", "fee_limit", b"fee_limit", "final_cltv_delta", b"final_cltv_delta", "last_hop_pubkey", b"last_hop_pubkey", "outgoing_chan_id", b"outgoing_chan_id", "payment_addr", b"payment_addr", "payment_hash", b"payment_hash", "payment_hash_string", b"payment_hash_string", "payment_request", b"payment_request"]) -> None: ...
-
-global___SendRequest = SendRequest
-
-@typing.final
-class SendResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    PAYMENT_ERROR_FIELD_NUMBER: builtins.int
-    PAYMENT_PREIMAGE_FIELD_NUMBER: builtins.int
-    PAYMENT_ROUTE_FIELD_NUMBER: builtins.int
-    PAYMENT_HASH_FIELD_NUMBER: builtins.int
-    payment_error: builtins.str
-    payment_preimage: builtins.bytes
-    payment_hash: builtins.bytes
-    @property
-    def payment_route(self) -> global___Route: ...
-    def __init__(
-        self,
-        *,
-        payment_error: builtins.str = ...,
-        payment_preimage: builtins.bytes = ...,
-        payment_route: global___Route | None = ...,
-        payment_hash: builtins.bytes = ...,
-    ) -> None: ...
-    def HasField(self, field_name: typing.Literal["payment_route", b"payment_route"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["payment_error", b"payment_error", "payment_hash", b"payment_hash", "payment_preimage", b"payment_preimage", "payment_route", b"payment_route"]) -> None: ...
-
-global___SendResponse = SendResponse
-
-@typing.final
-class SendToRouteRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    PAYMENT_HASH_FIELD_NUMBER: builtins.int
-    PAYMENT_HASH_STRING_FIELD_NUMBER: builtins.int
-    ROUTE_FIELD_NUMBER: builtins.int
-    payment_hash: builtins.bytes
-    """
-    The payment hash to use for the HTLC. When using REST, this field must be
-    encoded as base64.
-    """
-    payment_hash_string: builtins.str
-    """
-    An optional hex-encoded payment hash to be used for the HTLC. Deprecated now
-    that the REST gateway supports base64 encoding of bytes fields.
-    """
-    @property
-    def route(self) -> global___Route:
-        """Route that should be used to attempt to complete the payment."""
-
-    def __init__(
-        self,
-        *,
-        payment_hash: builtins.bytes = ...,
-        payment_hash_string: builtins.str = ...,
-        route: global___Route | None = ...,
-    ) -> None: ...
-    def HasField(self, field_name: typing.Literal["route", b"route"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["payment_hash", b"payment_hash", "payment_hash_string", b"payment_hash_string", "route", b"route"]) -> None: ...
-
-global___SendToRouteRequest = SendToRouteRequest
-
-@typing.final
-class ChannelAcceptRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    NODE_PUBKEY_FIELD_NUMBER: builtins.int
-    CHAIN_HASH_FIELD_NUMBER: builtins.int
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    FUNDING_AMT_FIELD_NUMBER: builtins.int
-    PUSH_AMT_FIELD_NUMBER: builtins.int
-    DUST_LIMIT_FIELD_NUMBER: builtins.int
-    MAX_VALUE_IN_FLIGHT_FIELD_NUMBER: builtins.int
-    CHANNEL_RESERVE_FIELD_NUMBER: builtins.int
-    MIN_HTLC_FIELD_NUMBER: builtins.int
-    FEE_PER_KW_FIELD_NUMBER: builtins.int
-    CSV_DELAY_FIELD_NUMBER: builtins.int
-    MAX_ACCEPTED_HTLCS_FIELD_NUMBER: builtins.int
-    CHANNEL_FLAGS_FIELD_NUMBER: builtins.int
-    COMMITMENT_TYPE_FIELD_NUMBER: builtins.int
-    WANTS_ZERO_CONF_FIELD_NUMBER: builtins.int
-    WANTS_SCID_ALIAS_FIELD_NUMBER: builtins.int
-    node_pubkey: builtins.bytes
+    NODE_PUBKEY_FIELD_NUMBER: _builtins.int
+    CHAIN_HASH_FIELD_NUMBER: _builtins.int
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    FUNDING_AMT_FIELD_NUMBER: _builtins.int
+    PUSH_AMT_FIELD_NUMBER: _builtins.int
+    DUST_LIMIT_FIELD_NUMBER: _builtins.int
+    MAX_VALUE_IN_FLIGHT_FIELD_NUMBER: _builtins.int
+    CHANNEL_RESERVE_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_FIELD_NUMBER: _builtins.int
+    FEE_PER_KW_FIELD_NUMBER: _builtins.int
+    CSV_DELAY_FIELD_NUMBER: _builtins.int
+    MAX_ACCEPTED_HTLCS_FIELD_NUMBER: _builtins.int
+    CHANNEL_FLAGS_FIELD_NUMBER: _builtins.int
+    COMMITMENT_TYPE_FIELD_NUMBER: _builtins.int
+    WANTS_ZERO_CONF_FIELD_NUMBER: _builtins.int
+    WANTS_SCID_ALIAS_FIELD_NUMBER: _builtins.int
+    node_pubkey: _builtins.bytes
     """The pubkey of the node that wishes to open an inbound channel."""
-    chain_hash: builtins.bytes
+    chain_hash: _builtins.bytes
     """The hash of the genesis block that the proposed channel resides in."""
-    pending_chan_id: builtins.bytes
+    pending_chan_id: _builtins.bytes
     """The pending channel id."""
-    funding_amt: builtins.int
+    funding_amt: _builtins.int
     """The funding amount in satoshis that initiator wishes to use in the
     channel.
     """
-    push_amt: builtins.int
+    push_amt: _builtins.int
     """The push amount of the proposed channel in millisatoshis."""
-    dust_limit: builtins.int
+    dust_limit: _builtins.int
     """The dust limit of the initiator's commitment tx."""
-    max_value_in_flight: builtins.int
+    max_value_in_flight: _builtins.int
     """The maximum amount of coins in millisatoshis that can be pending in this
     channel.
     """
-    channel_reserve: builtins.int
+    channel_reserve: _builtins.int
     """The minimum amount of satoshis the initiator requires us to have at all
     times.
     """
-    min_htlc: builtins.int
+    min_htlc: _builtins.int
     """The smallest HTLC in millisatoshis that the initiator will accept."""
-    fee_per_kw: builtins.int
+    fee_per_kw: _builtins.int
     """The initial fee rate that the initiator suggests for both commitment
     transactions.
     """
-    csv_delay: builtins.int
+    csv_delay: _builtins.int
     """
     The number of blocks to use for the relative time lock in the pay-to-self
     output of both commitment transactions.
     """
-    max_accepted_htlcs: builtins.int
+    max_accepted_htlcs: _builtins.int
     """The total number of incoming HTLC's that the initiator will accept."""
-    channel_flags: builtins.int
+    channel_flags: _builtins.int
     """A bit-field which the initiator uses to specify proposed channel
     behavior.
     """
-    commitment_type: global___CommitmentType.ValueType
+    commitment_type: Global___CommitmentType.ValueType
     """The commitment type the initiator wishes to use for the proposed channel."""
-    wants_zero_conf: builtins.bool
+    wants_zero_conf: _builtins.bool
     """Whether the initiator wants to open a zero-conf channel via the channel
     type.
     """
-    wants_scid_alias: builtins.bool
+    wants_scid_alias: _builtins.bool
     """Whether the initiator wants to use the scid-alias channel type. This is
     separate from the feature bit.
     """
     def __init__(
         self,
         *,
-        node_pubkey: builtins.bytes = ...,
-        chain_hash: builtins.bytes = ...,
-        pending_chan_id: builtins.bytes = ...,
-        funding_amt: builtins.int = ...,
-        push_amt: builtins.int = ...,
-        dust_limit: builtins.int = ...,
-        max_value_in_flight: builtins.int = ...,
-        channel_reserve: builtins.int = ...,
-        min_htlc: builtins.int = ...,
-        fee_per_kw: builtins.int = ...,
-        csv_delay: builtins.int = ...,
-        max_accepted_htlcs: builtins.int = ...,
-        channel_flags: builtins.int = ...,
-        commitment_type: global___CommitmentType.ValueType = ...,
-        wants_zero_conf: builtins.bool = ...,
-        wants_scid_alias: builtins.bool = ...,
+        node_pubkey: _builtins.bytes = ...,
+        chain_hash: _builtins.bytes = ...,
+        pending_chan_id: _builtins.bytes = ...,
+        funding_amt: _builtins.int = ...,
+        push_amt: _builtins.int = ...,
+        dust_limit: _builtins.int = ...,
+        max_value_in_flight: _builtins.int = ...,
+        channel_reserve: _builtins.int = ...,
+        min_htlc: _builtins.int = ...,
+        fee_per_kw: _builtins.int = ...,
+        csv_delay: _builtins.int = ...,
+        max_accepted_htlcs: _builtins.int = ...,
+        channel_flags: _builtins.int = ...,
+        commitment_type: Global___CommitmentType.ValueType = ...,
+        wants_zero_conf: _builtins.bool = ...,
+        wants_scid_alias: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chain_hash", b"chain_hash", "channel_flags", b"channel_flags", "channel_reserve", b"channel_reserve", "commitment_type", b"commitment_type", "csv_delay", b"csv_delay", "dust_limit", b"dust_limit", "fee_per_kw", b"fee_per_kw", "funding_amt", b"funding_amt", "max_accepted_htlcs", b"max_accepted_htlcs", "max_value_in_flight", b"max_value_in_flight", "min_htlc", b"min_htlc", "node_pubkey", b"node_pubkey", "pending_chan_id", b"pending_chan_id", "push_amt", b"push_amt", "wants_scid_alias", b"wants_scid_alias", "wants_zero_conf", b"wants_zero_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chain_hash", b"chain_hash", "channel_flags", b"channel_flags", "channel_reserve", b"channel_reserve", "commitment_type", b"commitment_type", "csv_delay", b"csv_delay", "dust_limit", b"dust_limit", "fee_per_kw", b"fee_per_kw", "funding_amt", b"funding_amt", "max_accepted_htlcs", b"max_accepted_htlcs", "max_value_in_flight", b"max_value_in_flight", "min_htlc", b"min_htlc", "node_pubkey", b"node_pubkey", "pending_chan_id", b"pending_chan_id", "push_amt", b"push_amt", "wants_scid_alias", b"wants_scid_alias", "wants_zero_conf", b"wants_zero_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelAcceptRequest = ChannelAcceptRequest
+Global___ChannelAcceptRequest: _TypeAlias = ChannelAcceptRequest  # noqa: Y015
 
-@typing.final
-class ChannelAcceptResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelAcceptResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ACCEPT_FIELD_NUMBER: builtins.int
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    ERROR_FIELD_NUMBER: builtins.int
-    UPFRONT_SHUTDOWN_FIELD_NUMBER: builtins.int
-    CSV_DELAY_FIELD_NUMBER: builtins.int
-    RESERVE_SAT_FIELD_NUMBER: builtins.int
-    IN_FLIGHT_MAX_MSAT_FIELD_NUMBER: builtins.int
-    MAX_HTLC_COUNT_FIELD_NUMBER: builtins.int
-    MIN_HTLC_IN_FIELD_NUMBER: builtins.int
-    MIN_ACCEPT_DEPTH_FIELD_NUMBER: builtins.int
-    ZERO_CONF_FIELD_NUMBER: builtins.int
-    accept: builtins.bool
+    ACCEPT_FIELD_NUMBER: _builtins.int
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    UPFRONT_SHUTDOWN_FIELD_NUMBER: _builtins.int
+    CSV_DELAY_FIELD_NUMBER: _builtins.int
+    RESERVE_SAT_FIELD_NUMBER: _builtins.int
+    IN_FLIGHT_MAX_MSAT_FIELD_NUMBER: _builtins.int
+    MAX_HTLC_COUNT_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_IN_FIELD_NUMBER: _builtins.int
+    MIN_ACCEPT_DEPTH_FIELD_NUMBER: _builtins.int
+    ZERO_CONF_FIELD_NUMBER: _builtins.int
+    accept: _builtins.bool
     """Whether or not the client accepts the channel."""
-    pending_chan_id: builtins.bytes
+    pending_chan_id: _builtins.bytes
     """The pending channel id to which this response applies."""
-    error: builtins.str
+    error: _builtins.str
     """
     An optional error to send the initiating party to indicate why the channel
     was rejected. This field *should not* contain sensitive information, it will
@@ -1165,42 +1339,42 @@ class ChannelAcceptResponse(google.protobuf.message.Message):
     because the meaning of this response is ambiguous. Limited to 500
     characters.
     """
-    upfront_shutdown: builtins.str
+    upfront_shutdown: _builtins.str
     """
     The upfront shutdown address to use if the initiating peer supports option
     upfront shutdown script (see ListPeers for the features supported). Note
     that the channel open will fail if this value is set for a peer that does
     not support this feature bit.
     """
-    csv_delay: builtins.int
+    csv_delay: _builtins.int
     """
     The csv delay (in blocks) that we require for the remote party.
     """
-    reserve_sat: builtins.int
+    reserve_sat: _builtins.int
     """
     The reserve amount in satoshis that we require the remote peer to adhere to.
     We require that the remote peer always have some reserve amount allocated to
     them so that there is always a disincentive to broadcast old state (if they
     hold 0 sats on their side of the channel, there is nothing to lose).
     """
-    in_flight_max_msat: builtins.int
+    in_flight_max_msat: _builtins.int
     """
     The maximum amount of funds in millisatoshis that we allow the remote peer
     to have in outstanding htlcs.
     """
-    max_htlc_count: builtins.int
+    max_htlc_count: _builtins.int
     """
     The maximum number of htlcs that the remote peer can offer us.
     """
-    min_htlc_in: builtins.int
+    min_htlc_in: _builtins.int
     """
     The minimum value in millisatoshis for incoming htlcs on the channel.
     """
-    min_accept_depth: builtins.int
+    min_accept_depth: _builtins.int
     """
     The number of confirmations we require before we consider the channel open.
     """
-    zero_conf: builtins.bool
+    zero_conf: _builtins.bool
     """
     Whether the responder wants this to be a zero-conf channel. This will fail
     if either side does not have the scid-alias feature bit set. The minimum
@@ -1209,421 +1383,518 @@ class ChannelAcceptResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        accept: builtins.bool = ...,
-        pending_chan_id: builtins.bytes = ...,
-        error: builtins.str = ...,
-        upfront_shutdown: builtins.str = ...,
-        csv_delay: builtins.int = ...,
-        reserve_sat: builtins.int = ...,
-        in_flight_max_msat: builtins.int = ...,
-        max_htlc_count: builtins.int = ...,
-        min_htlc_in: builtins.int = ...,
-        min_accept_depth: builtins.int = ...,
-        zero_conf: builtins.bool = ...,
+        accept: _builtins.bool = ...,
+        pending_chan_id: _builtins.bytes = ...,
+        error: _builtins.str = ...,
+        upfront_shutdown: _builtins.str = ...,
+        csv_delay: _builtins.int = ...,
+        reserve_sat: _builtins.int = ...,
+        in_flight_max_msat: _builtins.int = ...,
+        max_htlc_count: _builtins.int = ...,
+        min_htlc_in: _builtins.int = ...,
+        min_accept_depth: _builtins.int = ...,
+        zero_conf: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["accept", b"accept", "csv_delay", b"csv_delay", "error", b"error", "in_flight_max_msat", b"in_flight_max_msat", "max_htlc_count", b"max_htlc_count", "min_accept_depth", b"min_accept_depth", "min_htlc_in", b"min_htlc_in", "pending_chan_id", b"pending_chan_id", "reserve_sat", b"reserve_sat", "upfront_shutdown", b"upfront_shutdown", "zero_conf", b"zero_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["accept", b"accept", "csv_delay", b"csv_delay", "error", b"error", "in_flight_max_msat", b"in_flight_max_msat", "max_htlc_count", b"max_htlc_count", "min_accept_depth", b"min_accept_depth", "min_htlc_in", b"min_htlc_in", "pending_chan_id", b"pending_chan_id", "reserve_sat", b"reserve_sat", "upfront_shutdown", b"upfront_shutdown", "zero_conf", b"zero_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelAcceptResponse = ChannelAcceptResponse
+Global___ChannelAcceptResponse: _TypeAlias = ChannelAcceptResponse  # noqa: Y015
 
-@typing.final
-class ChannelPoint(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelPoint(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FUNDING_TXID_BYTES_FIELD_NUMBER: builtins.int
-    FUNDING_TXID_STR_FIELD_NUMBER: builtins.int
-    OUTPUT_INDEX_FIELD_NUMBER: builtins.int
-    funding_txid_bytes: builtins.bytes
+    FUNDING_TXID_BYTES_FIELD_NUMBER: _builtins.int
+    FUNDING_TXID_STR_FIELD_NUMBER: _builtins.int
+    OUTPUT_INDEX_FIELD_NUMBER: _builtins.int
+    funding_txid_bytes: _builtins.bytes
     """
     Txid of the funding transaction. When using REST, this field must be
     encoded as base64.
     """
-    funding_txid_str: builtins.str
+    funding_txid_str: _builtins.str
     """
     Hex-encoded string representing the byte-reversed hash of the funding
     transaction.
     """
-    output_index: builtins.int
+    output_index: _builtins.int
     """The index of the output of the funding transaction"""
     def __init__(
         self,
         *,
-        funding_txid_bytes: builtins.bytes = ...,
-        funding_txid_str: builtins.str = ...,
-        output_index: builtins.int = ...,
+        funding_txid_bytes: _builtins.bytes = ...,
+        funding_txid_str: _builtins.str = ...,
+        output_index: _builtins.int = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["funding_txid", b"funding_txid", "funding_txid_bytes", b"funding_txid_bytes", "funding_txid_str", b"funding_txid_str"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["funding_txid", b"funding_txid", "funding_txid_bytes", b"funding_txid_bytes", "funding_txid_str", b"funding_txid_str", "output_index", b"output_index"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["funding_txid", b"funding_txid"]) -> typing.Literal["funding_txid_bytes", "funding_txid_str"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["funding_txid", b"funding_txid", "funding_txid_bytes", b"funding_txid_bytes", "funding_txid_str", b"funding_txid_str"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["funding_txid", b"funding_txid", "funding_txid_bytes", b"funding_txid_bytes", "funding_txid_str", b"funding_txid_str", "output_index", b"output_index"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_funding_txid: _TypeAlias = _typing.Literal["funding_txid_bytes", "funding_txid_str"]  # noqa: Y015
+    _WhichOneofArgType_funding_txid: _TypeAlias = _typing.Literal["funding_txid", b"funding_txid"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_funding_txid) -> _WhichOneofReturnType_funding_txid | None: ...
 
-global___ChannelPoint = ChannelPoint
+Global___ChannelPoint: _TypeAlias = ChannelPoint  # noqa: Y015
 
-@typing.final
-class OutPoint(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class OutPoint(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TXID_BYTES_FIELD_NUMBER: builtins.int
-    TXID_STR_FIELD_NUMBER: builtins.int
-    OUTPUT_INDEX_FIELD_NUMBER: builtins.int
-    txid_bytes: builtins.bytes
+    TXID_BYTES_FIELD_NUMBER: _builtins.int
+    TXID_STR_FIELD_NUMBER: _builtins.int
+    OUTPUT_INDEX_FIELD_NUMBER: _builtins.int
+    txid_bytes: _builtins.bytes
     """Raw bytes representing the transaction id."""
-    txid_str: builtins.str
+    txid_str: _builtins.str
     """Reversed, hex-encoded string representing the transaction id."""
-    output_index: builtins.int
+    output_index: _builtins.int
     """The index of the output on the transaction."""
     def __init__(
         self,
         *,
-        txid_bytes: builtins.bytes = ...,
-        txid_str: builtins.str = ...,
-        output_index: builtins.int = ...,
+        txid_bytes: _builtins.bytes = ...,
+        txid_str: _builtins.str = ...,
+        output_index: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["output_index", b"output_index", "txid_bytes", b"txid_bytes", "txid_str", b"txid_str"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["output_index", b"output_index", "txid_bytes", b"txid_bytes", "txid_str", b"txid_str"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___OutPoint = OutPoint
+Global___OutPoint: _TypeAlias = OutPoint  # noqa: Y015
 
-@typing.final
-class PreviousOutPoint(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PreviousOutPoint(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    OUTPOINT_FIELD_NUMBER: builtins.int
-    IS_OUR_OUTPUT_FIELD_NUMBER: builtins.int
-    outpoint: builtins.str
+    OUTPOINT_FIELD_NUMBER: _builtins.int
+    IS_OUR_OUTPUT_FIELD_NUMBER: _builtins.int
+    outpoint: _builtins.str
     """The outpoint in format txid:n."""
-    is_our_output: builtins.bool
+    is_our_output: _builtins.bool
     """Denotes if the outpoint is controlled by the internal wallet.
     The flag will only detect p2wkh, np2wkh and p2tr inputs as its own.
     """
     def __init__(
         self,
         *,
-        outpoint: builtins.str = ...,
-        is_our_output: builtins.bool = ...,
+        outpoint: _builtins.str = ...,
+        is_our_output: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["is_our_output", b"is_our_output", "outpoint", b"outpoint"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["is_our_output", b"is_our_output", "outpoint", b"outpoint"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PreviousOutPoint = PreviousOutPoint
+Global___PreviousOutPoint: _TypeAlias = PreviousOutPoint  # noqa: Y015
 
-@typing.final
-class LightningAddress(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class LightningAddress(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PUBKEY_FIELD_NUMBER: builtins.int
-    HOST_FIELD_NUMBER: builtins.int
-    pubkey: builtins.str
+    PUBKEY_FIELD_NUMBER: _builtins.int
+    HOST_FIELD_NUMBER: _builtins.int
+    pubkey: _builtins.str
     """The identity pubkey of the Lightning node."""
-    host: builtins.str
+    host: _builtins.str
     """The network location of the lightning node, e.g. `69.69.69.69:1337` or
     `localhost:10011`.
     """
     def __init__(
         self,
         *,
-        pubkey: builtins.str = ...,
-        host: builtins.str = ...,
+        pubkey: _builtins.str = ...,
+        host: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["host", b"host", "pubkey", b"pubkey"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["host", b"host", "pubkey", b"pubkey"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___LightningAddress = LightningAddress
+Global___LightningAddress: _TypeAlias = LightningAddress  # noqa: Y015
 
-@typing.final
-class EstimateFeeRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class EstimateFeeRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class AddrToAmountEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class AddrToAmountEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        value: builtins.int
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.int
         def __init__(
             self,
             *,
-            key: builtins.str = ...,
-            value: builtins.int = ...,
+            key: _builtins.str = ...,
+            value: _builtins.int = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    ADDRTOAMOUNT_FIELD_NUMBER: builtins.int
-    TARGET_CONF_FIELD_NUMBER: builtins.int
-    MIN_CONFS_FIELD_NUMBER: builtins.int
-    SPEND_UNCONFIRMED_FIELD_NUMBER: builtins.int
-    COIN_SELECTION_STRATEGY_FIELD_NUMBER: builtins.int
-    target_conf: builtins.int
+    ADDRTOAMOUNT_FIELD_NUMBER: _builtins.int
+    TARGET_CONF_FIELD_NUMBER: _builtins.int
+    MIN_CONFS_FIELD_NUMBER: _builtins.int
+    SPEND_UNCONFIRMED_FIELD_NUMBER: _builtins.int
+    COIN_SELECTION_STRATEGY_FIELD_NUMBER: _builtins.int
+    INPUTS_FIELD_NUMBER: _builtins.int
+    target_conf: _builtins.int
     """The target number of blocks that this transaction should be confirmed
     by.
     """
-    min_confs: builtins.int
+    min_confs: _builtins.int
     """The minimum number of confirmations each one of your outputs used for
     the transaction must satisfy.
     """
-    spend_unconfirmed: builtins.bool
+    spend_unconfirmed: _builtins.bool
     """Whether unconfirmed outputs should be used as inputs for the transaction."""
-    coin_selection_strategy: global___CoinSelectionStrategy.ValueType
+    coin_selection_strategy: Global___CoinSelectionStrategy.ValueType
     """The strategy to use for selecting coins during fees estimation."""
-    @property
-    def AddrToAmount(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.int]:
+    @_builtins.property
+    def AddrToAmount(self) -> _containers.ScalarMap[_builtins.str, _builtins.int]:
         """The map from addresses to amounts for the transaction."""
 
+    @_builtins.property
+    def inputs(self) -> _containers.RepeatedCompositeFieldContainer[Global___OutPoint]:
+        """A list of selected inputs for the transaction."""
+
     def __init__(
         self,
         *,
-        AddrToAmount: collections.abc.Mapping[builtins.str, builtins.int] | None = ...,
-        target_conf: builtins.int = ...,
-        min_confs: builtins.int = ...,
-        spend_unconfirmed: builtins.bool = ...,
-        coin_selection_strategy: global___CoinSelectionStrategy.ValueType = ...,
+        AddrToAmount: _abc.Mapping[_builtins.str, _builtins.int] | None = ...,
+        target_conf: _builtins.int = ...,
+        min_confs: _builtins.int = ...,
+        spend_unconfirmed: _builtins.bool = ...,
+        coin_selection_strategy: Global___CoinSelectionStrategy.ValueType = ...,
+        inputs: _abc.Iterable[Global___OutPoint] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["AddrToAmount", b"AddrToAmount", "coin_selection_strategy", b"coin_selection_strategy", "min_confs", b"min_confs", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["AddrToAmount", b"AddrToAmount", "coin_selection_strategy", b"coin_selection_strategy", "inputs", b"inputs", "min_confs", b"min_confs", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___EstimateFeeRequest = EstimateFeeRequest
+Global___EstimateFeeRequest: _TypeAlias = EstimateFeeRequest  # noqa: Y015
 
-@typing.final
-class EstimateFeeResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class EstimateFeeResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FEE_SAT_FIELD_NUMBER: builtins.int
-    FEERATE_SAT_PER_BYTE_FIELD_NUMBER: builtins.int
-    SAT_PER_VBYTE_FIELD_NUMBER: builtins.int
-    fee_sat: builtins.int
+    FEE_SAT_FIELD_NUMBER: _builtins.int
+    FEERATE_SAT_PER_BYTE_FIELD_NUMBER: _builtins.int
+    SAT_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    INPUTS_FIELD_NUMBER: _builtins.int
+    fee_sat: _builtins.int
     """The total fee in satoshis."""
-    feerate_sat_per_byte: builtins.int
-    """Deprecated, use sat_per_vbyte.
-    The fee rate in satoshi/vbyte.
-    """
-    sat_per_vbyte: builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def feerate_sat_per_byte(self) -> _builtins.int:
+        """Deprecated, use sat_per_vbyte.
+        The fee rate in satoshi/vbyte.
+        """
+
+    @feerate_sat_per_byte.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def feerate_sat_per_byte(self, value: _builtins.int) -> None:
+        """Deprecated, use sat_per_vbyte.
+        The fee rate in satoshi/vbyte.
+        """
+
+    sat_per_vbyte: _builtins.int
     """The fee rate in satoshi/vbyte."""
+    @_builtins.property
+    def inputs(self) -> _containers.RepeatedCompositeFieldContainer[Global___OutPoint]:
+        """A list of selected inputs for the transaction the estimate is for."""
+
     def __init__(
         self,
         *,
-        fee_sat: builtins.int = ...,
-        feerate_sat_per_byte: builtins.int = ...,
-        sat_per_vbyte: builtins.int = ...,
+        fee_sat: _builtins.int = ...,
+        feerate_sat_per_byte: _builtins.int = ...,
+        sat_per_vbyte: _builtins.int = ...,
+        inputs: _abc.Iterable[Global___OutPoint] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["fee_sat", b"fee_sat", "feerate_sat_per_byte", b"feerate_sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["fee_sat", b"fee_sat", "feerate_sat_per_byte", b"feerate_sat_per_byte", "inputs", b"inputs", "sat_per_vbyte", b"sat_per_vbyte"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___EstimateFeeResponse = EstimateFeeResponse
+Global___EstimateFeeResponse: _TypeAlias = EstimateFeeResponse  # noqa: Y015
 
-@typing.final
-class SendManyRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SendManyRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class AddrToAmountEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class AddrToAmountEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        value: builtins.int
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.int
         def __init__(
             self,
             *,
-            key: builtins.str = ...,
-            value: builtins.int = ...,
+            key: _builtins.str = ...,
+            value: _builtins.int = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    ADDRTOAMOUNT_FIELD_NUMBER: builtins.int
-    TARGET_CONF_FIELD_NUMBER: builtins.int
-    SAT_PER_VBYTE_FIELD_NUMBER: builtins.int
-    SAT_PER_BYTE_FIELD_NUMBER: builtins.int
-    LABEL_FIELD_NUMBER: builtins.int
-    MIN_CONFS_FIELD_NUMBER: builtins.int
-    SPEND_UNCONFIRMED_FIELD_NUMBER: builtins.int
-    COIN_SELECTION_STRATEGY_FIELD_NUMBER: builtins.int
-    target_conf: builtins.int
+    ADDRTOAMOUNT_FIELD_NUMBER: _builtins.int
+    TARGET_CONF_FIELD_NUMBER: _builtins.int
+    SAT_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    SAT_PER_BYTE_FIELD_NUMBER: _builtins.int
+    LABEL_FIELD_NUMBER: _builtins.int
+    MIN_CONFS_FIELD_NUMBER: _builtins.int
+    SPEND_UNCONFIRMED_FIELD_NUMBER: _builtins.int
+    COIN_SELECTION_STRATEGY_FIELD_NUMBER: _builtins.int
+    target_conf: _builtins.int
     """The target number of blocks that this transaction should be confirmed
     by.
     """
-    sat_per_vbyte: builtins.int
+    sat_per_vbyte: _builtins.int
     """A manual fee rate set in sat/vbyte that should be used when crafting the
     transaction.
     """
-    sat_per_byte: builtins.int
-    """Deprecated, use sat_per_vbyte.
-    A manual fee rate set in sat/vbyte that should be used when crafting the
-    transaction.
-    """
-    label: builtins.str
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self) -> _builtins.int:
+        """Removed, use sat_per_vbyte."""
+
+    @sat_per_byte.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self, value: _builtins.int) -> None:
+        """Removed, use sat_per_vbyte."""
+
+    label: _builtins.str
     """An optional label for the transaction, limited to 500 characters."""
-    min_confs: builtins.int
+    min_confs: _builtins.int
     """The minimum number of confirmations each one of your outputs used for
     the transaction must satisfy.
     """
-    spend_unconfirmed: builtins.bool
+    spend_unconfirmed: _builtins.bool
     """Whether unconfirmed outputs should be used as inputs for the transaction."""
-    coin_selection_strategy: global___CoinSelectionStrategy.ValueType
+    coin_selection_strategy: Global___CoinSelectionStrategy.ValueType
     """The strategy to use for selecting coins during sending many requests."""
-    @property
-    def AddrToAmount(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.int]:
+    @_builtins.property
+    def AddrToAmount(self) -> _containers.ScalarMap[_builtins.str, _builtins.int]:
         """The map from addresses to amounts"""
 
     def __init__(
         self,
         *,
-        AddrToAmount: collections.abc.Mapping[builtins.str, builtins.int] | None = ...,
-        target_conf: builtins.int = ...,
-        sat_per_vbyte: builtins.int = ...,
-        sat_per_byte: builtins.int = ...,
-        label: builtins.str = ...,
-        min_confs: builtins.int = ...,
-        spend_unconfirmed: builtins.bool = ...,
-        coin_selection_strategy: global___CoinSelectionStrategy.ValueType = ...,
+        AddrToAmount: _abc.Mapping[_builtins.str, _builtins.int] | None = ...,
+        target_conf: _builtins.int = ...,
+        sat_per_vbyte: _builtins.int = ...,
+        sat_per_byte: _builtins.int = ...,
+        label: _builtins.str = ...,
+        min_confs: _builtins.int = ...,
+        spend_unconfirmed: _builtins.bool = ...,
+        coin_selection_strategy: Global___CoinSelectionStrategy.ValueType = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["AddrToAmount", b"AddrToAmount", "coin_selection_strategy", b"coin_selection_strategy", "label", b"label", "min_confs", b"min_confs", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["AddrToAmount", b"AddrToAmount", "coin_selection_strategy", b"coin_selection_strategy", "label", b"label", "min_confs", b"min_confs", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SendManyRequest = SendManyRequest
+Global___SendManyRequest: _TypeAlias = SendManyRequest  # noqa: Y015
 
-@typing.final
-class SendManyResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SendManyResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TXID_FIELD_NUMBER: builtins.int
-    txid: builtins.str
+    TXID_FIELD_NUMBER: _builtins.int
+    txid: _builtins.str
     """The id of the transaction"""
     def __init__(
         self,
         *,
-        txid: builtins.str = ...,
+        txid: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["txid", b"txid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["txid", b"txid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SendManyResponse = SendManyResponse
+Global___SendManyResponse: _TypeAlias = SendManyResponse  # noqa: Y015
 
-@typing.final
-class SendCoinsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SendCoinsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ADDR_FIELD_NUMBER: builtins.int
-    AMOUNT_FIELD_NUMBER: builtins.int
-    TARGET_CONF_FIELD_NUMBER: builtins.int
-    SAT_PER_VBYTE_FIELD_NUMBER: builtins.int
-    SAT_PER_BYTE_FIELD_NUMBER: builtins.int
-    SEND_ALL_FIELD_NUMBER: builtins.int
-    LABEL_FIELD_NUMBER: builtins.int
-    MIN_CONFS_FIELD_NUMBER: builtins.int
-    SPEND_UNCONFIRMED_FIELD_NUMBER: builtins.int
-    COIN_SELECTION_STRATEGY_FIELD_NUMBER: builtins.int
-    addr: builtins.str
+    ADDR_FIELD_NUMBER: _builtins.int
+    AMOUNT_FIELD_NUMBER: _builtins.int
+    TARGET_CONF_FIELD_NUMBER: _builtins.int
+    SAT_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    SAT_PER_BYTE_FIELD_NUMBER: _builtins.int
+    SEND_ALL_FIELD_NUMBER: _builtins.int
+    LABEL_FIELD_NUMBER: _builtins.int
+    MIN_CONFS_FIELD_NUMBER: _builtins.int
+    SPEND_UNCONFIRMED_FIELD_NUMBER: _builtins.int
+    COIN_SELECTION_STRATEGY_FIELD_NUMBER: _builtins.int
+    OUTPOINTS_FIELD_NUMBER: _builtins.int
+    addr: _builtins.str
     """The address to send coins to"""
-    amount: builtins.int
+    amount: _builtins.int
     """The amount in satoshis to send"""
-    target_conf: builtins.int
+    target_conf: _builtins.int
     """The target number of blocks that this transaction should be confirmed
     by.
     """
-    sat_per_vbyte: builtins.int
+    sat_per_vbyte: _builtins.int
     """A manual fee rate set in sat/vbyte that should be used when crafting the
     transaction.
     """
-    sat_per_byte: builtins.int
-    """Deprecated, use sat_per_vbyte.
-    A manual fee rate set in sat/vbyte that should be used when crafting the
-    transaction.
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self) -> _builtins.int:
+        """Removed, use sat_per_vbyte."""
+
+    @sat_per_byte.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self, value: _builtins.int) -> None:
+        """Removed, use sat_per_vbyte."""
+
+    send_all: _builtins.bool
     """
-    send_all: builtins.bool
+    If set, the amount field should be unset. It indicates lnd will send all
+    wallet coins or all selected coins to the specified address.
     """
-    If set, then the amount field will be ignored, and lnd will attempt to
-    send all the coins under control of the internal wallet to the specified
-    address.
-    """
-    label: builtins.str
+    label: _builtins.str
     """An optional label for the transaction, limited to 500 characters."""
-    min_confs: builtins.int
+    min_confs: _builtins.int
     """The minimum number of confirmations each one of your outputs used for
     the transaction must satisfy.
     """
-    spend_unconfirmed: builtins.bool
+    spend_unconfirmed: _builtins.bool
     """Whether unconfirmed outputs should be used as inputs for the transaction."""
-    coin_selection_strategy: global___CoinSelectionStrategy.ValueType
+    coin_selection_strategy: Global___CoinSelectionStrategy.ValueType
     """The strategy to use for selecting coins."""
+    @_builtins.property
+    def outpoints(self) -> _containers.RepeatedCompositeFieldContainer[Global___OutPoint]:
+        """A list of selected outpoints as inputs for the transaction."""
+
     def __init__(
         self,
         *,
-        addr: builtins.str = ...,
-        amount: builtins.int = ...,
-        target_conf: builtins.int = ...,
-        sat_per_vbyte: builtins.int = ...,
-        sat_per_byte: builtins.int = ...,
-        send_all: builtins.bool = ...,
-        label: builtins.str = ...,
-        min_confs: builtins.int = ...,
-        spend_unconfirmed: builtins.bool = ...,
-        coin_selection_strategy: global___CoinSelectionStrategy.ValueType = ...,
+        addr: _builtins.str = ...,
+        amount: _builtins.int = ...,
+        target_conf: _builtins.int = ...,
+        sat_per_vbyte: _builtins.int = ...,
+        sat_per_byte: _builtins.int = ...,
+        send_all: _builtins.bool = ...,
+        label: _builtins.str = ...,
+        min_confs: _builtins.int = ...,
+        spend_unconfirmed: _builtins.bool = ...,
+        coin_selection_strategy: Global___CoinSelectionStrategy.ValueType = ...,
+        outpoints: _abc.Iterable[Global___OutPoint] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["addr", b"addr", "amount", b"amount", "coin_selection_strategy", b"coin_selection_strategy", "label", b"label", "min_confs", b"min_confs", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "send_all", b"send_all", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["addr", b"addr", "amount", b"amount", "coin_selection_strategy", b"coin_selection_strategy", "label", b"label", "min_confs", b"min_confs", "outpoints", b"outpoints", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "send_all", b"send_all", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SendCoinsRequest = SendCoinsRequest
+Global___SendCoinsRequest: _TypeAlias = SendCoinsRequest  # noqa: Y015
 
-@typing.final
-class SendCoinsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SendCoinsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TXID_FIELD_NUMBER: builtins.int
-    txid: builtins.str
+    TXID_FIELD_NUMBER: _builtins.int
+    txid: _builtins.str
     """The transaction ID of the transaction"""
     def __init__(
         self,
         *,
-        txid: builtins.str = ...,
+        txid: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["txid", b"txid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["txid", b"txid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SendCoinsResponse = SendCoinsResponse
+Global___SendCoinsResponse: _TypeAlias = SendCoinsResponse  # noqa: Y015
 
-@typing.final
-class ListUnspentRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListUnspentRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    MIN_CONFS_FIELD_NUMBER: builtins.int
-    MAX_CONFS_FIELD_NUMBER: builtins.int
-    ACCOUNT_FIELD_NUMBER: builtins.int
-    min_confs: builtins.int
+    MIN_CONFS_FIELD_NUMBER: _builtins.int
+    MAX_CONFS_FIELD_NUMBER: _builtins.int
+    ACCOUNT_FIELD_NUMBER: _builtins.int
+    min_confs: _builtins.int
     """The minimum number of confirmations to be included."""
-    max_confs: builtins.int
+    max_confs: _builtins.int
     """The maximum number of confirmations to be included."""
-    account: builtins.str
+    account: _builtins.str
     """An optional filter to only include outputs belonging to an account."""
     def __init__(
         self,
         *,
-        min_confs: builtins.int = ...,
-        max_confs: builtins.int = ...,
-        account: builtins.str = ...,
+        min_confs: _builtins.int = ...,
+        max_confs: _builtins.int = ...,
+        account: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["account", b"account", "max_confs", b"max_confs", "min_confs", b"min_confs"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["account", b"account", "max_confs", b"max_confs", "min_confs", b"min_confs"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListUnspentRequest = ListUnspentRequest
+Global___ListUnspentRequest: _TypeAlias = ListUnspentRequest  # noqa: Y015
 
-@typing.final
-class ListUnspentResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListUnspentResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    UTXOS_FIELD_NUMBER: builtins.int
-    @property
-    def utxos(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Utxo]:
+    UTXOS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def utxos(self) -> _containers.RepeatedCompositeFieldContainer[Global___Utxo]:
         """A list of utxos"""
 
     def __init__(
         self,
         *,
-        utxos: collections.abc.Iterable[global___Utxo] | None = ...,
+        utxos: _abc.Iterable[Global___Utxo] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["utxos", b"utxos"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["utxos", b"utxos"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListUnspentResponse = ListUnspentResponse
+Global___ListUnspentResponse: _TypeAlias = ListUnspentResponse  # noqa: Y015
 
-@typing.final
-class NewAddressRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NewAddressRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TYPE_FIELD_NUMBER: builtins.int
-    ACCOUNT_FIELD_NUMBER: builtins.int
-    type: global___AddressType.ValueType
+    TYPE_FIELD_NUMBER: _builtins.int
+    ACCOUNT_FIELD_NUMBER: _builtins.int
+    type: Global___AddressType.ValueType
     """The type of address to generate."""
-    account: builtins.str
+    account: _builtins.str
     """
     The name of the account to generate a new address for. If empty, the
     default wallet account is used.
@@ -1631,41 +1902,49 @@ class NewAddressRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        type: global___AddressType.ValueType = ...,
-        account: builtins.str = ...,
+        type: Global___AddressType.ValueType = ...,
+        account: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["account", b"account", "type", b"type"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["account", b"account", "type", b"type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NewAddressRequest = NewAddressRequest
+Global___NewAddressRequest: _TypeAlias = NewAddressRequest  # noqa: Y015
 
-@typing.final
-class NewAddressResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NewAddressResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ADDRESS_FIELD_NUMBER: builtins.int
-    address: builtins.str
+    ADDRESS_FIELD_NUMBER: _builtins.int
+    address: _builtins.str
     """The newly generated wallet address"""
     def __init__(
         self,
         *,
-        address: builtins.str = ...,
+        address: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["address", b"address"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NewAddressResponse = NewAddressResponse
+Global___NewAddressResponse: _TypeAlias = NewAddressResponse  # noqa: Y015
 
-@typing.final
-class SignMessageRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SignMessageRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    MSG_FIELD_NUMBER: builtins.int
-    SINGLE_HASH_FIELD_NUMBER: builtins.int
-    msg: builtins.bytes
+    MSG_FIELD_NUMBER: _builtins.int
+    SINGLE_HASH_FIELD_NUMBER: _builtins.int
+    msg: _builtins.bytes
     """
     The message to be signed. When using REST, this field must be encoded as
     base64.
     """
-    single_hash: builtins.bool
+    single_hash: _builtins.bool
     """
     Instead of the default double-SHA256 hashing of the message before signing,
     only use one round of hashing instead.
@@ -1673,91 +1952,107 @@ class SignMessageRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        msg: builtins.bytes = ...,
-        single_hash: builtins.bool = ...,
+        msg: _builtins.bytes = ...,
+        single_hash: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["msg", b"msg", "single_hash", b"single_hash"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["msg", b"msg", "single_hash", b"single_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SignMessageRequest = SignMessageRequest
+Global___SignMessageRequest: _TypeAlias = SignMessageRequest  # noqa: Y015
 
-@typing.final
-class SignMessageResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SignMessageResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SIGNATURE_FIELD_NUMBER: builtins.int
-    signature: builtins.str
+    SIGNATURE_FIELD_NUMBER: _builtins.int
+    signature: _builtins.str
     """The signature for the given message"""
     def __init__(
         self,
         *,
-        signature: builtins.str = ...,
+        signature: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["signature", b"signature"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["signature", b"signature"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SignMessageResponse = SignMessageResponse
+Global___SignMessageResponse: _TypeAlias = SignMessageResponse  # noqa: Y015
 
-@typing.final
-class VerifyMessageRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class VerifyMessageRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    MSG_FIELD_NUMBER: builtins.int
-    SIGNATURE_FIELD_NUMBER: builtins.int
-    msg: builtins.bytes
+    MSG_FIELD_NUMBER: _builtins.int
+    SIGNATURE_FIELD_NUMBER: _builtins.int
+    msg: _builtins.bytes
     """
     The message over which the signature is to be verified. When using REST,
     this field must be encoded as base64.
     """
-    signature: builtins.str
+    signature: _builtins.str
     """The signature to be verified over the given message"""
     def __init__(
         self,
         *,
-        msg: builtins.bytes = ...,
-        signature: builtins.str = ...,
+        msg: _builtins.bytes = ...,
+        signature: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["msg", b"msg", "signature", b"signature"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["msg", b"msg", "signature", b"signature"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___VerifyMessageRequest = VerifyMessageRequest
+Global___VerifyMessageRequest: _TypeAlias = VerifyMessageRequest  # noqa: Y015
 
-@typing.final
-class VerifyMessageResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class VerifyMessageResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    VALID_FIELD_NUMBER: builtins.int
-    PUBKEY_FIELD_NUMBER: builtins.int
-    valid: builtins.bool
+    VALID_FIELD_NUMBER: _builtins.int
+    PUBKEY_FIELD_NUMBER: _builtins.int
+    valid: _builtins.bool
     """Whether the signature was valid over the given message"""
-    pubkey: builtins.str
+    pubkey: _builtins.str
     """The pubkey recovered from the signature"""
     def __init__(
         self,
         *,
-        valid: builtins.bool = ...,
-        pubkey: builtins.str = ...,
+        valid: _builtins.bool = ...,
+        pubkey: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["pubkey", b"pubkey", "valid", b"valid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["pubkey", b"pubkey", "valid", b"valid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___VerifyMessageResponse = VerifyMessageResponse
+Global___VerifyMessageResponse: _TypeAlias = VerifyMessageResponse  # noqa: Y015
 
-@typing.final
-class ConnectPeerRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ConnectPeerRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ADDR_FIELD_NUMBER: builtins.int
-    PERM_FIELD_NUMBER: builtins.int
-    TIMEOUT_FIELD_NUMBER: builtins.int
-    perm: builtins.bool
+    ADDR_FIELD_NUMBER: _builtins.int
+    PERM_FIELD_NUMBER: _builtins.int
+    TIMEOUT_FIELD_NUMBER: _builtins.int
+    perm: _builtins.bool
     """
     If set, the daemon will attempt to persistently connect to the target
     peer. Otherwise, the call will be synchronous.
     """
-    timeout: builtins.int
+    timeout: _builtins.int
     """
     The connection timeout value (in seconds) for this request. It won't affect
     other requests.
     """
-    @property
-    def addr(self) -> global___LightningAddress:
+    @_builtins.property
+    def addr(self) -> Global___LightningAddress:
         """
         Lightning address of the peer to connect to.
         """
@@ -1765,69 +2060,97 @@ class ConnectPeerRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        addr: global___LightningAddress | None = ...,
-        perm: builtins.bool = ...,
-        timeout: builtins.int = ...,
+        addr: Global___LightningAddress | None = ...,
+        perm: _builtins.bool = ...,
+        timeout: _builtins.int = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["addr", b"addr"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["addr", b"addr", "perm", b"perm", "timeout", b"timeout"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["addr", b"addr"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["addr", b"addr", "perm", b"perm", "timeout", b"timeout"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ConnectPeerRequest = ConnectPeerRequest
+Global___ConnectPeerRequest: _TypeAlias = ConnectPeerRequest  # noqa: Y015
 
-@typing.final
-class ConnectPeerResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ConnectPeerResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the connect operation."""
     def __init__(
         self,
+        *,
+        status: _builtins.str = ...,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ConnectPeerResponse = ConnectPeerResponse
+Global___ConnectPeerResponse: _TypeAlias = ConnectPeerResponse  # noqa: Y015
 
-@typing.final
-class DisconnectPeerRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DisconnectPeerRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PUB_KEY_FIELD_NUMBER: builtins.int
-    pub_key: builtins.str
+    PUB_KEY_FIELD_NUMBER: _builtins.int
+    pub_key: _builtins.str
     """The pubkey of the node to disconnect from"""
     def __init__(
         self,
         *,
-        pub_key: builtins.str = ...,
+        pub_key: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["pub_key", b"pub_key"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["pub_key", b"pub_key"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DisconnectPeerRequest = DisconnectPeerRequest
+Global___DisconnectPeerRequest: _TypeAlias = DisconnectPeerRequest  # noqa: Y015
 
-@typing.final
-class DisconnectPeerResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DisconnectPeerResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the disconnect operation."""
     def __init__(
         self,
+        *,
+        status: _builtins.str = ...,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DisconnectPeerResponse = DisconnectPeerResponse
+Global___DisconnectPeerResponse: _TypeAlias = DisconnectPeerResponse  # noqa: Y015
 
-@typing.final
-class HTLC(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class HTLC(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    INCOMING_FIELD_NUMBER: builtins.int
-    AMOUNT_FIELD_NUMBER: builtins.int
-    HASH_LOCK_FIELD_NUMBER: builtins.int
-    EXPIRATION_HEIGHT_FIELD_NUMBER: builtins.int
-    HTLC_INDEX_FIELD_NUMBER: builtins.int
-    FORWARDING_CHANNEL_FIELD_NUMBER: builtins.int
-    FORWARDING_HTLC_INDEX_FIELD_NUMBER: builtins.int
-    incoming: builtins.bool
-    amount: builtins.int
-    hash_lock: builtins.bytes
-    expiration_height: builtins.int
-    htlc_index: builtins.int
+    INCOMING_FIELD_NUMBER: _builtins.int
+    AMOUNT_FIELD_NUMBER: _builtins.int
+    HASH_LOCK_FIELD_NUMBER: _builtins.int
+    EXPIRATION_HEIGHT_FIELD_NUMBER: _builtins.int
+    HTLC_INDEX_FIELD_NUMBER: _builtins.int
+    FORWARDING_CHANNEL_FIELD_NUMBER: _builtins.int
+    FORWARDING_HTLC_INDEX_FIELD_NUMBER: _builtins.int
+    LOCKED_IN_FIELD_NUMBER: _builtins.int
+    incoming: _builtins.bool
+    amount: _builtins.int
+    hash_lock: _builtins.bytes
+    expiration_height: _builtins.int
+    htlc_index: _builtins.int
     """Index identifying the htlc on the channel."""
-    forwarding_channel: builtins.int
+    forwarding_channel: _builtins.int
     """If this HTLC is involved in a forwarding operation, this field indicates
     the forwarding channel. For an outgoing htlc, it is the incoming channel.
     For an incoming htlc, it is the outgoing channel. When the htlc
@@ -1836,193 +2159,250 @@ class HTLC(google.protobuf.message.Message):
     for htlcs that need to be forwarded but don't have a forwarding decision
     persisted yet.
     """
-    forwarding_htlc_index: builtins.int
+    forwarding_htlc_index: _builtins.int
     """Index identifying the htlc on the forwarding channel."""
+    locked_in: _builtins.bool
+    """
+    Whether the HTLC is locked in. An HTLC is considered locked in when the
+    remote party has sent us the `revoke_and_ack` to irrevocably commit this
+    HTLC.
+    """
     def __init__(
         self,
         *,
-        incoming: builtins.bool = ...,
-        amount: builtins.int = ...,
-        hash_lock: builtins.bytes = ...,
-        expiration_height: builtins.int = ...,
-        htlc_index: builtins.int = ...,
-        forwarding_channel: builtins.int = ...,
-        forwarding_htlc_index: builtins.int = ...,
+        incoming: _builtins.bool = ...,
+        amount: _builtins.int = ...,
+        hash_lock: _builtins.bytes = ...,
+        expiration_height: _builtins.int = ...,
+        htlc_index: _builtins.int = ...,
+        forwarding_channel: _builtins.int = ...,
+        forwarding_htlc_index: _builtins.int = ...,
+        locked_in: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["amount", b"amount", "expiration_height", b"expiration_height", "forwarding_channel", b"forwarding_channel", "forwarding_htlc_index", b"forwarding_htlc_index", "hash_lock", b"hash_lock", "htlc_index", b"htlc_index", "incoming", b"incoming"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amount", b"amount", "expiration_height", b"expiration_height", "forwarding_channel", b"forwarding_channel", "forwarding_htlc_index", b"forwarding_htlc_index", "hash_lock", b"hash_lock", "htlc_index", b"htlc_index", "incoming", b"incoming", "locked_in", b"locked_in"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___HTLC = HTLC
+Global___HTLC: _TypeAlias = HTLC  # noqa: Y015
 
-@typing.final
-class ChannelConstraints(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelConstraints(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CSV_DELAY_FIELD_NUMBER: builtins.int
-    CHAN_RESERVE_SAT_FIELD_NUMBER: builtins.int
-    DUST_LIMIT_SAT_FIELD_NUMBER: builtins.int
-    MAX_PENDING_AMT_MSAT_FIELD_NUMBER: builtins.int
-    MIN_HTLC_MSAT_FIELD_NUMBER: builtins.int
-    MAX_ACCEPTED_HTLCS_FIELD_NUMBER: builtins.int
-    csv_delay: builtins.int
+    CSV_DELAY_FIELD_NUMBER: _builtins.int
+    CHAN_RESERVE_SAT_FIELD_NUMBER: _builtins.int
+    DUST_LIMIT_SAT_FIELD_NUMBER: _builtins.int
+    MAX_PENDING_AMT_MSAT_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_MSAT_FIELD_NUMBER: _builtins.int
+    MAX_ACCEPTED_HTLCS_FIELD_NUMBER: _builtins.int
+    csv_delay: _builtins.int
     """
     The CSV delay expressed in relative blocks. If the channel is force closed,
     we will need to wait for this many blocks before we can regain our funds.
     """
-    chan_reserve_sat: builtins.int
+    chan_reserve_sat: _builtins.int
     """The minimum satoshis this node is required to reserve in its balance."""
-    dust_limit_sat: builtins.int
+    dust_limit_sat: _builtins.int
     """The dust limit (in satoshis) of the initiator's commitment tx."""
-    max_pending_amt_msat: builtins.int
+    max_pending_amt_msat: _builtins.int
     """The maximum amount of coins in millisatoshis that can be pending in this
     channel.
     """
-    min_htlc_msat: builtins.int
+    min_htlc_msat: _builtins.int
     """The smallest HTLC in millisatoshis that the initiator will accept."""
-    max_accepted_htlcs: builtins.int
+    max_accepted_htlcs: _builtins.int
     """The total number of incoming HTLC's that the initiator will accept."""
     def __init__(
         self,
         *,
-        csv_delay: builtins.int = ...,
-        chan_reserve_sat: builtins.int = ...,
-        dust_limit_sat: builtins.int = ...,
-        max_pending_amt_msat: builtins.int = ...,
-        min_htlc_msat: builtins.int = ...,
-        max_accepted_htlcs: builtins.int = ...,
+        csv_delay: _builtins.int = ...,
+        chan_reserve_sat: _builtins.int = ...,
+        dust_limit_sat: _builtins.int = ...,
+        max_pending_amt_msat: _builtins.int = ...,
+        min_htlc_msat: _builtins.int = ...,
+        max_accepted_htlcs: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chan_reserve_sat", b"chan_reserve_sat", "csv_delay", b"csv_delay", "dust_limit_sat", b"dust_limit_sat", "max_accepted_htlcs", b"max_accepted_htlcs", "max_pending_amt_msat", b"max_pending_amt_msat", "min_htlc_msat", b"min_htlc_msat"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_reserve_sat", b"chan_reserve_sat", "csv_delay", b"csv_delay", "dust_limit_sat", b"dust_limit_sat", "max_accepted_htlcs", b"max_accepted_htlcs", "max_pending_amt_msat", b"max_pending_amt_msat", "min_htlc_msat", b"min_htlc_msat"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelConstraints = ChannelConstraints
+Global___ChannelConstraints: _TypeAlias = ChannelConstraints  # noqa: Y015
 
-@typing.final
-class Channel(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Channel(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ACTIVE_FIELD_NUMBER: builtins.int
-    REMOTE_PUBKEY_FIELD_NUMBER: builtins.int
-    CHANNEL_POINT_FIELD_NUMBER: builtins.int
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    CAPACITY_FIELD_NUMBER: builtins.int
-    LOCAL_BALANCE_FIELD_NUMBER: builtins.int
-    REMOTE_BALANCE_FIELD_NUMBER: builtins.int
-    COMMIT_FEE_FIELD_NUMBER: builtins.int
-    COMMIT_WEIGHT_FIELD_NUMBER: builtins.int
-    FEE_PER_KW_FIELD_NUMBER: builtins.int
-    UNSETTLED_BALANCE_FIELD_NUMBER: builtins.int
-    TOTAL_SATOSHIS_SENT_FIELD_NUMBER: builtins.int
-    TOTAL_SATOSHIS_RECEIVED_FIELD_NUMBER: builtins.int
-    NUM_UPDATES_FIELD_NUMBER: builtins.int
-    PENDING_HTLCS_FIELD_NUMBER: builtins.int
-    CSV_DELAY_FIELD_NUMBER: builtins.int
-    PRIVATE_FIELD_NUMBER: builtins.int
-    INITIATOR_FIELD_NUMBER: builtins.int
-    CHAN_STATUS_FLAGS_FIELD_NUMBER: builtins.int
-    LOCAL_CHAN_RESERVE_SAT_FIELD_NUMBER: builtins.int
-    REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: builtins.int
-    STATIC_REMOTE_KEY_FIELD_NUMBER: builtins.int
-    COMMITMENT_TYPE_FIELD_NUMBER: builtins.int
-    LIFETIME_FIELD_NUMBER: builtins.int
-    UPTIME_FIELD_NUMBER: builtins.int
-    CLOSE_ADDRESS_FIELD_NUMBER: builtins.int
-    PUSH_AMOUNT_SAT_FIELD_NUMBER: builtins.int
-    THAW_HEIGHT_FIELD_NUMBER: builtins.int
-    LOCAL_CONSTRAINTS_FIELD_NUMBER: builtins.int
-    REMOTE_CONSTRAINTS_FIELD_NUMBER: builtins.int
-    ALIAS_SCIDS_FIELD_NUMBER: builtins.int
-    ZERO_CONF_FIELD_NUMBER: builtins.int
-    ZERO_CONF_CONFIRMED_SCID_FIELD_NUMBER: builtins.int
-    PEER_ALIAS_FIELD_NUMBER: builtins.int
-    PEER_SCID_ALIAS_FIELD_NUMBER: builtins.int
-    MEMO_FIELD_NUMBER: builtins.int
-    active: builtins.bool
+    ACTIVE_FIELD_NUMBER: _builtins.int
+    REMOTE_PUBKEY_FIELD_NUMBER: _builtins.int
+    CHANNEL_POINT_FIELD_NUMBER: _builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    CAPACITY_FIELD_NUMBER: _builtins.int
+    LOCAL_BALANCE_FIELD_NUMBER: _builtins.int
+    REMOTE_BALANCE_FIELD_NUMBER: _builtins.int
+    COMMIT_FEE_FIELD_NUMBER: _builtins.int
+    COMMIT_WEIGHT_FIELD_NUMBER: _builtins.int
+    FEE_PER_KW_FIELD_NUMBER: _builtins.int
+    UNSETTLED_BALANCE_FIELD_NUMBER: _builtins.int
+    TOTAL_SATOSHIS_SENT_FIELD_NUMBER: _builtins.int
+    TOTAL_SATOSHIS_RECEIVED_FIELD_NUMBER: _builtins.int
+    NUM_UPDATES_FIELD_NUMBER: _builtins.int
+    PENDING_HTLCS_FIELD_NUMBER: _builtins.int
+    CSV_DELAY_FIELD_NUMBER: _builtins.int
+    PRIVATE_FIELD_NUMBER: _builtins.int
+    INITIATOR_FIELD_NUMBER: _builtins.int
+    CHAN_STATUS_FLAGS_FIELD_NUMBER: _builtins.int
+    LOCAL_CHAN_RESERVE_SAT_FIELD_NUMBER: _builtins.int
+    REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: _builtins.int
+    STATIC_REMOTE_KEY_FIELD_NUMBER: _builtins.int
+    COMMITMENT_TYPE_FIELD_NUMBER: _builtins.int
+    LIFETIME_FIELD_NUMBER: _builtins.int
+    UPTIME_FIELD_NUMBER: _builtins.int
+    CLOSE_ADDRESS_FIELD_NUMBER: _builtins.int
+    PUSH_AMOUNT_SAT_FIELD_NUMBER: _builtins.int
+    THAW_HEIGHT_FIELD_NUMBER: _builtins.int
+    LOCAL_CONSTRAINTS_FIELD_NUMBER: _builtins.int
+    REMOTE_CONSTRAINTS_FIELD_NUMBER: _builtins.int
+    ALIAS_SCIDS_FIELD_NUMBER: _builtins.int
+    ZERO_CONF_FIELD_NUMBER: _builtins.int
+    ZERO_CONF_CONFIRMED_SCID_FIELD_NUMBER: _builtins.int
+    PEER_ALIAS_FIELD_NUMBER: _builtins.int
+    PEER_SCID_ALIAS_FIELD_NUMBER: _builtins.int
+    MEMO_FIELD_NUMBER: _builtins.int
+    CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+    active: _builtins.bool
     """Whether this channel is active or not"""
-    remote_pubkey: builtins.str
+    remote_pubkey: _builtins.str
     """The identity pubkey of the remote node"""
-    channel_point: builtins.str
+    channel_point: _builtins.str
     """
     The outpoint (txid:index) of the funding transaction. With this value, Bob
     will be able to generate a signature for Alice's version of the commitment
     transaction.
     """
-    chan_id: builtins.int
+    chan_id: _builtins.int
     """
     The unique channel ID for the channel. The first 3 bytes are the block
     height, the next 3 the index within the block, and the last 2 bytes are the
     output index for the channel.
     """
-    capacity: builtins.int
+    capacity: _builtins.int
     """The total amount of funds held in this channel"""
-    local_balance: builtins.int
+    local_balance: _builtins.int
     """This node's current balance in this channel"""
-    remote_balance: builtins.int
+    remote_balance: _builtins.int
     """The counterparty's current balance in this channel"""
-    commit_fee: builtins.int
+    commit_fee: _builtins.int
     """
     The amount calculated to be paid in fees for the current set of commitment
     transactions. The fee amount is persisted with the channel in order to
     allow the fee amount to be removed and recalculated with each channel state
     update, including updates that happen after a system restart.
     """
-    commit_weight: builtins.int
+    commit_weight: _builtins.int
     """The weight of the commitment transaction"""
-    fee_per_kw: builtins.int
+    fee_per_kw: _builtins.int
     """
     The required number of satoshis per kilo-weight that the requester will pay
     at all times, for both the funding transaction and commitment transaction.
     This value can later be updated once the channel is open.
     """
-    unsettled_balance: builtins.int
+    unsettled_balance: _builtins.int
     """The unsettled balance in this channel"""
-    total_satoshis_sent: builtins.int
+    total_satoshis_sent: _builtins.int
     """
     The total number of satoshis we've sent within this channel.
     """
-    total_satoshis_received: builtins.int
+    total_satoshis_received: _builtins.int
     """
     The total number of satoshis we've received within this channel.
     """
-    num_updates: builtins.int
+    num_updates: _builtins.int
     """
     The total number of updates conducted within this channel.
     """
-    csv_delay: builtins.int
-    """
-    Deprecated. The CSV delay expressed in relative blocks. If the channel is
-    force closed, we will need to wait for this many blocks before we can regain
-    our funds.
-    """
-    private: builtins.bool
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def csv_delay(self) -> _builtins.int:
+        """
+        Deprecated. The CSV delay expressed in relative blocks. If the channel is
+        force closed, we will need to wait for this many blocks before we can regain
+        our funds.
+        """
+
+    @csv_delay.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def csv_delay(self, value: _builtins.int) -> None:
+        """
+        Deprecated. The CSV delay expressed in relative blocks. If the channel is
+        force closed, we will need to wait for this many blocks before we can regain
+        our funds.
+        """
+
+    private: _builtins.bool
     """Whether this channel is advertised to the network or not."""
-    initiator: builtins.bool
+    initiator: _builtins.bool
     """True if we were the ones that created the channel."""
-    chan_status_flags: builtins.str
+    chan_status_flags: _builtins.str
     """A set of flags showing the current state of the channel."""
-    local_chan_reserve_sat: builtins.int
-    """Deprecated. The minimum satoshis this node is required to reserve in its
-    balance.
-    """
-    remote_chan_reserve_sat: builtins.int
-    """
-    Deprecated. The minimum satoshis the other node is required to reserve in
-    its balance.
-    """
-    static_remote_key: builtins.bool
-    """Deprecated. Use commitment_type."""
-    commitment_type: global___CommitmentType.ValueType
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def local_chan_reserve_sat(self) -> _builtins.int:
+        """Deprecated. The minimum satoshis this node is required to reserve in its
+        balance.
+        """
+
+    @local_chan_reserve_sat.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def local_chan_reserve_sat(self, value: _builtins.int) -> None:
+        """Deprecated. The minimum satoshis this node is required to reserve in its
+        balance.
+        """
+
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def remote_chan_reserve_sat(self) -> _builtins.int:
+        """
+        Deprecated. The minimum satoshis the other node is required to reserve in
+        its balance.
+        """
+
+    @remote_chan_reserve_sat.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def remote_chan_reserve_sat(self, value: _builtins.int) -> None:
+        """
+        Deprecated. The minimum satoshis the other node is required to reserve in
+        its balance.
+        """
+
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def static_remote_key(self) -> _builtins.bool:
+        """Deprecated. Use commitment_type."""
+
+    @static_remote_key.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def static_remote_key(self, value: _builtins.bool) -> None:
+        """Deprecated. Use commitment_type."""
+
+    commitment_type: Global___CommitmentType.ValueType
     """The commitment type used by this channel."""
-    lifetime: builtins.int
+    lifetime: _builtins.int
     """
     The number of seconds that the channel has been monitored by the channel
     scoring system. Scores are currently not persisted, so this value may be
     less than the lifetime of the channel [EXPERIMENTAL].
     """
-    uptime: builtins.int
+    uptime: _builtins.int
     """
     The number of seconds that the remote peer has been observed as being online
     by the channel scoring system over the lifetime of the channel
     [EXPERIMENTAL].
     """
-    close_address: builtins.str
+    close_address: _builtins.str
     """
     Close address is the address that we will enforce payout to on cooperative
     close if the channel was opened utilizing option upfront shutdown. This
@@ -2030,7 +2410,7 @@ class Channel(google.protobuf.message.Message):
     request. If this value is not set, you can still choose a payout address by
     cooperatively closing with the delivery_address field set.
     """
-    push_amount_sat: builtins.int
+    push_amount_sat: _builtins.int
     """
     The amount that the initiator of the channel optionally pushed to the remote
     party on channel open. This amount will be zero if the channel initiator did
@@ -2038,7 +2418,7 @@ class Channel(google.protobuf.message.Message):
     pushed this amount to our peer, if it is false, the remote peer pushed this
     amount to us.
     """
-    thaw_height: builtins.int
+    thaw_height: _builtins.int
     """
     This uint32 indicates if this channel is to be considered 'frozen'. A
     frozen channel doest not allow a cooperative channel close by the
@@ -2048,36 +2428,40 @@ class Channel(google.protobuf.message.Message):
     height can be interpreted in two ways: as a relative height if the value is
     less than 500,000, or as an absolute height otherwise.
     """
-    zero_conf: builtins.bool
+    zero_conf: _builtins.bool
     """Whether or not this is a zero-conf channel."""
-    zero_conf_confirmed_scid: builtins.int
+    zero_conf_confirmed_scid: _builtins.int
     """This is the confirmed / on-chain zero-conf SCID."""
-    peer_alias: builtins.str
+    peer_alias: _builtins.str
     """The configured alias name of our peer."""
-    peer_scid_alias: builtins.int
+    peer_scid_alias: _builtins.int
     """This is the peer SCID alias."""
-    memo: builtins.str
+    memo: _builtins.str
     """
     An optional note-to-self to go along with the channel containing some
     useful information. This is only ever stored locally and in no way impacts
     the channel's operation.
     """
-    @property
-    def pending_htlcs(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___HTLC]:
+    custom_channel_data: _builtins.bytes
+    """
+    Custom channel data that might be populated in custom channels.
+    """
+    @_builtins.property
+    def pending_htlcs(self) -> _containers.RepeatedCompositeFieldContainer[Global___HTLC]:
         """
         The list of active, uncleared HTLCs currently pending within the channel.
         """
 
-    @property
-    def local_constraints(self) -> global___ChannelConstraints:
+    @_builtins.property
+    def local_constraints(self) -> Global___ChannelConstraints:
         """List constraints for the local node."""
 
-    @property
-    def remote_constraints(self) -> global___ChannelConstraints:
+    @_builtins.property
+    def remote_constraints(self) -> Global___ChannelConstraints:
         """List constraints for the remote node."""
 
-    @property
-    def alias_scids(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.int]:
+    @_builtins.property
+    def alias_scids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
         """
         This lists out the set of alias short channel ids that exist for a channel.
         This may be empty.
@@ -2086,68 +2470,72 @@ class Channel(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        active: builtins.bool = ...,
-        remote_pubkey: builtins.str = ...,
-        channel_point: builtins.str = ...,
-        chan_id: builtins.int = ...,
-        capacity: builtins.int = ...,
-        local_balance: builtins.int = ...,
-        remote_balance: builtins.int = ...,
-        commit_fee: builtins.int = ...,
-        commit_weight: builtins.int = ...,
-        fee_per_kw: builtins.int = ...,
-        unsettled_balance: builtins.int = ...,
-        total_satoshis_sent: builtins.int = ...,
-        total_satoshis_received: builtins.int = ...,
-        num_updates: builtins.int = ...,
-        pending_htlcs: collections.abc.Iterable[global___HTLC] | None = ...,
-        csv_delay: builtins.int = ...,
-        private: builtins.bool = ...,
-        initiator: builtins.bool = ...,
-        chan_status_flags: builtins.str = ...,
-        local_chan_reserve_sat: builtins.int = ...,
-        remote_chan_reserve_sat: builtins.int = ...,
-        static_remote_key: builtins.bool = ...,
-        commitment_type: global___CommitmentType.ValueType = ...,
-        lifetime: builtins.int = ...,
-        uptime: builtins.int = ...,
-        close_address: builtins.str = ...,
-        push_amount_sat: builtins.int = ...,
-        thaw_height: builtins.int = ...,
-        local_constraints: global___ChannelConstraints | None = ...,
-        remote_constraints: global___ChannelConstraints | None = ...,
-        alias_scids: collections.abc.Iterable[builtins.int] | None = ...,
-        zero_conf: builtins.bool = ...,
-        zero_conf_confirmed_scid: builtins.int = ...,
-        peer_alias: builtins.str = ...,
-        peer_scid_alias: builtins.int = ...,
-        memo: builtins.str = ...,
+        active: _builtins.bool = ...,
+        remote_pubkey: _builtins.str = ...,
+        channel_point: _builtins.str = ...,
+        chan_id: _builtins.int = ...,
+        capacity: _builtins.int = ...,
+        local_balance: _builtins.int = ...,
+        remote_balance: _builtins.int = ...,
+        commit_fee: _builtins.int = ...,
+        commit_weight: _builtins.int = ...,
+        fee_per_kw: _builtins.int = ...,
+        unsettled_balance: _builtins.int = ...,
+        total_satoshis_sent: _builtins.int = ...,
+        total_satoshis_received: _builtins.int = ...,
+        num_updates: _builtins.int = ...,
+        pending_htlcs: _abc.Iterable[Global___HTLC] | None = ...,
+        csv_delay: _builtins.int = ...,
+        private: _builtins.bool = ...,
+        initiator: _builtins.bool = ...,
+        chan_status_flags: _builtins.str = ...,
+        local_chan_reserve_sat: _builtins.int = ...,
+        remote_chan_reserve_sat: _builtins.int = ...,
+        static_remote_key: _builtins.bool = ...,
+        commitment_type: Global___CommitmentType.ValueType = ...,
+        lifetime: _builtins.int = ...,
+        uptime: _builtins.int = ...,
+        close_address: _builtins.str = ...,
+        push_amount_sat: _builtins.int = ...,
+        thaw_height: _builtins.int = ...,
+        local_constraints: Global___ChannelConstraints | None = ...,
+        remote_constraints: Global___ChannelConstraints | None = ...,
+        alias_scids: _abc.Iterable[_builtins.int] | None = ...,
+        zero_conf: _builtins.bool = ...,
+        zero_conf_confirmed_scid: _builtins.int = ...,
+        peer_alias: _builtins.str = ...,
+        peer_scid_alias: _builtins.int = ...,
+        memo: _builtins.str = ...,
+        custom_channel_data: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["local_constraints", b"local_constraints", "remote_constraints", b"remote_constraints"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["active", b"active", "alias_scids", b"alias_scids", "capacity", b"capacity", "chan_id", b"chan_id", "chan_status_flags", b"chan_status_flags", "channel_point", b"channel_point", "close_address", b"close_address", "commit_fee", b"commit_fee", "commit_weight", b"commit_weight", "commitment_type", b"commitment_type", "csv_delay", b"csv_delay", "fee_per_kw", b"fee_per_kw", "initiator", b"initiator", "lifetime", b"lifetime", "local_balance", b"local_balance", "local_chan_reserve_sat", b"local_chan_reserve_sat", "local_constraints", b"local_constraints", "memo", b"memo", "num_updates", b"num_updates", "peer_alias", b"peer_alias", "peer_scid_alias", b"peer_scid_alias", "pending_htlcs", b"pending_htlcs", "private", b"private", "push_amount_sat", b"push_amount_sat", "remote_balance", b"remote_balance", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_constraints", b"remote_constraints", "remote_pubkey", b"remote_pubkey", "static_remote_key", b"static_remote_key", "thaw_height", b"thaw_height", "total_satoshis_received", b"total_satoshis_received", "total_satoshis_sent", b"total_satoshis_sent", "unsettled_balance", b"unsettled_balance", "uptime", b"uptime", "zero_conf", b"zero_conf", "zero_conf_confirmed_scid", b"zero_conf_confirmed_scid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["local_constraints", b"local_constraints", "remote_constraints", b"remote_constraints"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["active", b"active", "alias_scids", b"alias_scids", "capacity", b"capacity", "chan_id", b"chan_id", "chan_status_flags", b"chan_status_flags", "channel_point", b"channel_point", "close_address", b"close_address", "commit_fee", b"commit_fee", "commit_weight", b"commit_weight", "commitment_type", b"commitment_type", "csv_delay", b"csv_delay", "custom_channel_data", b"custom_channel_data", "fee_per_kw", b"fee_per_kw", "initiator", b"initiator", "lifetime", b"lifetime", "local_balance", b"local_balance", "local_chan_reserve_sat", b"local_chan_reserve_sat", "local_constraints", b"local_constraints", "memo", b"memo", "num_updates", b"num_updates", "peer_alias", b"peer_alias", "peer_scid_alias", b"peer_scid_alias", "pending_htlcs", b"pending_htlcs", "private", b"private", "push_amount_sat", b"push_amount_sat", "remote_balance", b"remote_balance", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_constraints", b"remote_constraints", "remote_pubkey", b"remote_pubkey", "static_remote_key", b"static_remote_key", "thaw_height", b"thaw_height", "total_satoshis_received", b"total_satoshis_received", "total_satoshis_sent", b"total_satoshis_sent", "unsettled_balance", b"unsettled_balance", "uptime", b"uptime", "zero_conf", b"zero_conf", "zero_conf_confirmed_scid", b"zero_conf_confirmed_scid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Channel = Channel
+Global___Channel: _TypeAlias = Channel  # noqa: Y015
 
-@typing.final
-class ListChannelsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListChannelsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ACTIVE_ONLY_FIELD_NUMBER: builtins.int
-    INACTIVE_ONLY_FIELD_NUMBER: builtins.int
-    PUBLIC_ONLY_FIELD_NUMBER: builtins.int
-    PRIVATE_ONLY_FIELD_NUMBER: builtins.int
-    PEER_FIELD_NUMBER: builtins.int
-    PEER_ALIAS_LOOKUP_FIELD_NUMBER: builtins.int
-    active_only: builtins.bool
-    inactive_only: builtins.bool
-    public_only: builtins.bool
-    private_only: builtins.bool
-    peer: builtins.bytes
+    ACTIVE_ONLY_FIELD_NUMBER: _builtins.int
+    INACTIVE_ONLY_FIELD_NUMBER: _builtins.int
+    PUBLIC_ONLY_FIELD_NUMBER: _builtins.int
+    PRIVATE_ONLY_FIELD_NUMBER: _builtins.int
+    PEER_FIELD_NUMBER: _builtins.int
+    PEER_ALIAS_LOOKUP_FIELD_NUMBER: _builtins.int
+    active_only: _builtins.bool
+    inactive_only: _builtins.bool
+    public_only: _builtins.bool
+    private_only: _builtins.bool
+    peer: _builtins.bytes
     """
     Filters the response for channels with a target peer's pubkey. If peer is
     empty, all channels will be returned.
     """
-    peer_alias_lookup: builtins.bool
+    peer_alias_lookup: _builtins.bool
     """Informs the server if the peer alias lookup per channel should be
     enabled. It is turned off by default in order to avoid degradation of
     performance for existing clients.
@@ -2155,96 +2543,117 @@ class ListChannelsRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        active_only: builtins.bool = ...,
-        inactive_only: builtins.bool = ...,
-        public_only: builtins.bool = ...,
-        private_only: builtins.bool = ...,
-        peer: builtins.bytes = ...,
-        peer_alias_lookup: builtins.bool = ...,
+        active_only: _builtins.bool = ...,
+        inactive_only: _builtins.bool = ...,
+        public_only: _builtins.bool = ...,
+        private_only: _builtins.bool = ...,
+        peer: _builtins.bytes = ...,
+        peer_alias_lookup: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["active_only", b"active_only", "inactive_only", b"inactive_only", "peer", b"peer", "peer_alias_lookup", b"peer_alias_lookup", "private_only", b"private_only", "public_only", b"public_only"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["active_only", b"active_only", "inactive_only", b"inactive_only", "peer", b"peer", "peer_alias_lookup", b"peer_alias_lookup", "private_only", b"private_only", "public_only", b"public_only"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListChannelsRequest = ListChannelsRequest
+Global___ListChannelsRequest: _TypeAlias = ListChannelsRequest  # noqa: Y015
 
-@typing.final
-class ListChannelsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListChannelsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNELS_FIELD_NUMBER: builtins.int
-    @property
-    def channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Channel]:
+    CHANNELS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___Channel]:
         """The list of active channels"""
 
     def __init__(
         self,
         *,
-        channels: collections.abc.Iterable[global___Channel] | None = ...,
+        channels: _abc.Iterable[Global___Channel] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["channels", b"channels"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channels", b"channels"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListChannelsResponse = ListChannelsResponse
+Global___ListChannelsResponse: _TypeAlias = ListChannelsResponse  # noqa: Y015
 
-@typing.final
-class AliasMap(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class AliasMap(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    BASE_SCID_FIELD_NUMBER: builtins.int
-    ALIASES_FIELD_NUMBER: builtins.int
-    base_scid: builtins.int
+    BASE_SCID_FIELD_NUMBER: _builtins.int
+    ALIASES_FIELD_NUMBER: _builtins.int
+    base_scid: _builtins.int
     """
     For non-zero-conf channels, this is the confirmed SCID. Otherwise, this is
     the first assigned "base" alias.
     """
-    @property
-    def aliases(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.int]:
+    @_builtins.property
+    def aliases(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
         """The set of all aliases stored for the base SCID."""
 
     def __init__(
         self,
         *,
-        base_scid: builtins.int = ...,
-        aliases: collections.abc.Iterable[builtins.int] | None = ...,
+        base_scid: _builtins.int = ...,
+        aliases: _abc.Iterable[_builtins.int] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["aliases", b"aliases", "base_scid", b"base_scid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["aliases", b"aliases", "base_scid", b"base_scid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___AliasMap = AliasMap
+Global___AliasMap: _TypeAlias = AliasMap  # noqa: Y015
 
-@typing.final
-class ListAliasesRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListAliasesRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListAliasesRequest = ListAliasesRequest
+Global___ListAliasesRequest: _TypeAlias = ListAliasesRequest  # noqa: Y015
 
-@typing.final
-class ListAliasesResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListAliasesResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ALIAS_MAPS_FIELD_NUMBER: builtins.int
-    @property
-    def alias_maps(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___AliasMap]: ...
+    ALIAS_MAPS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def alias_maps(self) -> _containers.RepeatedCompositeFieldContainer[Global___AliasMap]: ...
     def __init__(
         self,
         *,
-        alias_maps: collections.abc.Iterable[global___AliasMap] | None = ...,
+        alias_maps: _abc.Iterable[Global___AliasMap] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["alias_maps", b"alias_maps"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["alias_maps", b"alias_maps"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListAliasesResponse = ListAliasesResponse
+Global___ListAliasesResponse: _TypeAlias = ListAliasesResponse  # noqa: Y015
 
-@typing.final
-class ChannelCloseSummary(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelCloseSummary(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _ClosureType:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _ClosureTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[ChannelCloseSummary._ClosureType.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    class _ClosureTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[ChannelCloseSummary._ClosureType.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
         COOPERATIVE_CLOSE: ChannelCloseSummary._ClosureType.ValueType  # 0
         LOCAL_FORCE_CLOSE: ChannelCloseSummary._ClosureType.ValueType  # 1
         REMOTE_FORCE_CLOSE: ChannelCloseSummary._ClosureType.ValueType  # 2
@@ -2260,48 +2669,49 @@ class ChannelCloseSummary(google.protobuf.message.Message):
     FUNDING_CANCELED: ChannelCloseSummary.ClosureType.ValueType  # 4
     ABANDONED: ChannelCloseSummary.ClosureType.ValueType  # 5
 
-    CHANNEL_POINT_FIELD_NUMBER: builtins.int
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    CHAIN_HASH_FIELD_NUMBER: builtins.int
-    CLOSING_TX_HASH_FIELD_NUMBER: builtins.int
-    REMOTE_PUBKEY_FIELD_NUMBER: builtins.int
-    CAPACITY_FIELD_NUMBER: builtins.int
-    CLOSE_HEIGHT_FIELD_NUMBER: builtins.int
-    SETTLED_BALANCE_FIELD_NUMBER: builtins.int
-    TIME_LOCKED_BALANCE_FIELD_NUMBER: builtins.int
-    CLOSE_TYPE_FIELD_NUMBER: builtins.int
-    OPEN_INITIATOR_FIELD_NUMBER: builtins.int
-    CLOSE_INITIATOR_FIELD_NUMBER: builtins.int
-    RESOLUTIONS_FIELD_NUMBER: builtins.int
-    ALIAS_SCIDS_FIELD_NUMBER: builtins.int
-    ZERO_CONF_CONFIRMED_SCID_FIELD_NUMBER: builtins.int
-    channel_point: builtins.str
+    CHANNEL_POINT_FIELD_NUMBER: _builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    CHAIN_HASH_FIELD_NUMBER: _builtins.int
+    CLOSING_TX_HASH_FIELD_NUMBER: _builtins.int
+    REMOTE_PUBKEY_FIELD_NUMBER: _builtins.int
+    CAPACITY_FIELD_NUMBER: _builtins.int
+    CLOSE_HEIGHT_FIELD_NUMBER: _builtins.int
+    SETTLED_BALANCE_FIELD_NUMBER: _builtins.int
+    TIME_LOCKED_BALANCE_FIELD_NUMBER: _builtins.int
+    CLOSE_TYPE_FIELD_NUMBER: _builtins.int
+    OPEN_INITIATOR_FIELD_NUMBER: _builtins.int
+    CLOSE_INITIATOR_FIELD_NUMBER: _builtins.int
+    RESOLUTIONS_FIELD_NUMBER: _builtins.int
+    ALIAS_SCIDS_FIELD_NUMBER: _builtins.int
+    ZERO_CONF_CONFIRMED_SCID_FIELD_NUMBER: _builtins.int
+    CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+    channel_point: _builtins.str
     """The outpoint (txid:index) of the funding transaction."""
-    chan_id: builtins.int
+    chan_id: _builtins.int
     """ The unique channel ID for the channel."""
-    chain_hash: builtins.str
+    chain_hash: _builtins.str
     """The hash of the genesis block that this channel resides within."""
-    closing_tx_hash: builtins.str
+    closing_tx_hash: _builtins.str
     """The txid of the transaction which ultimately closed this channel."""
-    remote_pubkey: builtins.str
+    remote_pubkey: _builtins.str
     """Public key of the remote peer that we formerly had a channel with."""
-    capacity: builtins.int
+    capacity: _builtins.int
     """Total capacity of the channel."""
-    close_height: builtins.int
+    close_height: _builtins.int
     """Height at which the funding transaction was spent."""
-    settled_balance: builtins.int
+    settled_balance: _builtins.int
     """Settled balance at the time of channel closure"""
-    time_locked_balance: builtins.int
+    time_locked_balance: _builtins.int
     """The sum of all the time-locked outputs at the time of channel closure"""
-    close_type: global___ChannelCloseSummary.ClosureType.ValueType
+    close_type: Global___ChannelCloseSummary.ClosureType.ValueType
     """Details on how the channel was closed."""
-    open_initiator: global___Initiator.ValueType
+    open_initiator: Global___Initiator.ValueType
     """
     Open initiator is the party that initiated opening the channel. Note that
     this value may be unknown if the channel was closed before we migrated to
     store open channel information after close.
     """
-    close_initiator: global___Initiator.ValueType
+    close_initiator: Global___Initiator.ValueType
     """
     Close initiator indicates which party initiated the close. This value will
     be unknown for channels that were cooperatively closed before we started
@@ -2309,12 +2719,16 @@ class ChannelCloseSummary(google.protobuf.message.Message):
     initiated a close, and it is possible for both to initiate cooperative or
     force closes, although only one party's close will be confirmed on chain.
     """
-    zero_conf_confirmed_scid: builtins.int
+    zero_conf_confirmed_scid: _builtins.int
     """ The confirmed SCID for a zero-conf channel."""
-    @property
-    def resolutions(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Resolution]: ...
-    @property
-    def alias_scids(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.int]:
+    custom_channel_data: _builtins.bytes
+    """The TLV encoded custom channel data records for this output, which might
+    be set for custom channels.
+    """
+    @_builtins.property
+    def resolutions(self) -> _containers.RepeatedCompositeFieldContainer[Global___Resolution]: ...
+    @_builtins.property
+    def alias_scids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
         """
         This lists out the set of alias short channel ids that existed for the
         closed channel. This may be empty.
@@ -2323,119 +2737,135 @@ class ChannelCloseSummary(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        channel_point: builtins.str = ...,
-        chan_id: builtins.int = ...,
-        chain_hash: builtins.str = ...,
-        closing_tx_hash: builtins.str = ...,
-        remote_pubkey: builtins.str = ...,
-        capacity: builtins.int = ...,
-        close_height: builtins.int = ...,
-        settled_balance: builtins.int = ...,
-        time_locked_balance: builtins.int = ...,
-        close_type: global___ChannelCloseSummary.ClosureType.ValueType = ...,
-        open_initiator: global___Initiator.ValueType = ...,
-        close_initiator: global___Initiator.ValueType = ...,
-        resolutions: collections.abc.Iterable[global___Resolution] | None = ...,
-        alias_scids: collections.abc.Iterable[builtins.int] | None = ...,
-        zero_conf_confirmed_scid: builtins.int = ...,
+        channel_point: _builtins.str = ...,
+        chan_id: _builtins.int = ...,
+        chain_hash: _builtins.str = ...,
+        closing_tx_hash: _builtins.str = ...,
+        remote_pubkey: _builtins.str = ...,
+        capacity: _builtins.int = ...,
+        close_height: _builtins.int = ...,
+        settled_balance: _builtins.int = ...,
+        time_locked_balance: _builtins.int = ...,
+        close_type: Global___ChannelCloseSummary.ClosureType.ValueType = ...,
+        open_initiator: Global___Initiator.ValueType = ...,
+        close_initiator: Global___Initiator.ValueType = ...,
+        resolutions: _abc.Iterable[Global___Resolution] | None = ...,
+        alias_scids: _abc.Iterable[_builtins.int] | None = ...,
+        zero_conf_confirmed_scid: _builtins.int = ...,
+        custom_channel_data: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["alias_scids", b"alias_scids", "capacity", b"capacity", "chain_hash", b"chain_hash", "chan_id", b"chan_id", "channel_point", b"channel_point", "close_height", b"close_height", "close_initiator", b"close_initiator", "close_type", b"close_type", "closing_tx_hash", b"closing_tx_hash", "open_initiator", b"open_initiator", "remote_pubkey", b"remote_pubkey", "resolutions", b"resolutions", "settled_balance", b"settled_balance", "time_locked_balance", b"time_locked_balance", "zero_conf_confirmed_scid", b"zero_conf_confirmed_scid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["alias_scids", b"alias_scids", "capacity", b"capacity", "chain_hash", b"chain_hash", "chan_id", b"chan_id", "channel_point", b"channel_point", "close_height", b"close_height", "close_initiator", b"close_initiator", "close_type", b"close_type", "closing_tx_hash", b"closing_tx_hash", "custom_channel_data", b"custom_channel_data", "open_initiator", b"open_initiator", "remote_pubkey", b"remote_pubkey", "resolutions", b"resolutions", "settled_balance", b"settled_balance", "time_locked_balance", b"time_locked_balance", "zero_conf_confirmed_scid", b"zero_conf_confirmed_scid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelCloseSummary = ChannelCloseSummary
+Global___ChannelCloseSummary: _TypeAlias = ChannelCloseSummary  # noqa: Y015
 
-@typing.final
-class Resolution(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Resolution(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    RESOLUTION_TYPE_FIELD_NUMBER: builtins.int
-    OUTCOME_FIELD_NUMBER: builtins.int
-    OUTPOINT_FIELD_NUMBER: builtins.int
-    AMOUNT_SAT_FIELD_NUMBER: builtins.int
-    SWEEP_TXID_FIELD_NUMBER: builtins.int
-    resolution_type: global___ResolutionType.ValueType
+    RESOLUTION_TYPE_FIELD_NUMBER: _builtins.int
+    OUTCOME_FIELD_NUMBER: _builtins.int
+    OUTPOINT_FIELD_NUMBER: _builtins.int
+    AMOUNT_SAT_FIELD_NUMBER: _builtins.int
+    SWEEP_TXID_FIELD_NUMBER: _builtins.int
+    resolution_type: Global___ResolutionType.ValueType
     """The type of output we are resolving."""
-    outcome: global___ResolutionOutcome.ValueType
+    outcome: Global___ResolutionOutcome.ValueType
     """The outcome of our on chain action that resolved the outpoint."""
-    amount_sat: builtins.int
+    amount_sat: _builtins.int
     """The amount that was claimed by the resolution."""
-    sweep_txid: builtins.str
+    sweep_txid: _builtins.str
     """The hex-encoded transaction ID of the sweep transaction that spent the
     output.
     """
-    @property
-    def outpoint(self) -> global___OutPoint:
+    @_builtins.property
+    def outpoint(self) -> Global___OutPoint:
         """The outpoint that was spent by the resolution."""
 
     def __init__(
         self,
         *,
-        resolution_type: global___ResolutionType.ValueType = ...,
-        outcome: global___ResolutionOutcome.ValueType = ...,
-        outpoint: global___OutPoint | None = ...,
-        amount_sat: builtins.int = ...,
-        sweep_txid: builtins.str = ...,
+        resolution_type: Global___ResolutionType.ValueType = ...,
+        outcome: Global___ResolutionOutcome.ValueType = ...,
+        outpoint: Global___OutPoint | None = ...,
+        amount_sat: _builtins.int = ...,
+        sweep_txid: _builtins.str = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["outpoint", b"outpoint"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["amount_sat", b"amount_sat", "outcome", b"outcome", "outpoint", b"outpoint", "resolution_type", b"resolution_type", "sweep_txid", b"sweep_txid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["outpoint", b"outpoint"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amount_sat", b"amount_sat", "outcome", b"outcome", "outpoint", b"outpoint", "resolution_type", b"resolution_type", "sweep_txid", b"sweep_txid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Resolution = Resolution
+Global___Resolution: _TypeAlias = Resolution  # noqa: Y015
 
-@typing.final
-class ClosedChannelsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ClosedChannelsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    COOPERATIVE_FIELD_NUMBER: builtins.int
-    LOCAL_FORCE_FIELD_NUMBER: builtins.int
-    REMOTE_FORCE_FIELD_NUMBER: builtins.int
-    BREACH_FIELD_NUMBER: builtins.int
-    FUNDING_CANCELED_FIELD_NUMBER: builtins.int
-    ABANDONED_FIELD_NUMBER: builtins.int
-    cooperative: builtins.bool
-    local_force: builtins.bool
-    remote_force: builtins.bool
-    breach: builtins.bool
-    funding_canceled: builtins.bool
-    abandoned: builtins.bool
+    COOPERATIVE_FIELD_NUMBER: _builtins.int
+    LOCAL_FORCE_FIELD_NUMBER: _builtins.int
+    REMOTE_FORCE_FIELD_NUMBER: _builtins.int
+    BREACH_FIELD_NUMBER: _builtins.int
+    FUNDING_CANCELED_FIELD_NUMBER: _builtins.int
+    ABANDONED_FIELD_NUMBER: _builtins.int
+    cooperative: _builtins.bool
+    local_force: _builtins.bool
+    remote_force: _builtins.bool
+    breach: _builtins.bool
+    funding_canceled: _builtins.bool
+    abandoned: _builtins.bool
     def __init__(
         self,
         *,
-        cooperative: builtins.bool = ...,
-        local_force: builtins.bool = ...,
-        remote_force: builtins.bool = ...,
-        breach: builtins.bool = ...,
-        funding_canceled: builtins.bool = ...,
-        abandoned: builtins.bool = ...,
+        cooperative: _builtins.bool = ...,
+        local_force: _builtins.bool = ...,
+        remote_force: _builtins.bool = ...,
+        breach: _builtins.bool = ...,
+        funding_canceled: _builtins.bool = ...,
+        abandoned: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["abandoned", b"abandoned", "breach", b"breach", "cooperative", b"cooperative", "funding_canceled", b"funding_canceled", "local_force", b"local_force", "remote_force", b"remote_force"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["abandoned", b"abandoned", "breach", b"breach", "cooperative", b"cooperative", "funding_canceled", b"funding_canceled", "local_force", b"local_force", "remote_force", b"remote_force"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ClosedChannelsRequest = ClosedChannelsRequest
+Global___ClosedChannelsRequest: _TypeAlias = ClosedChannelsRequest  # noqa: Y015
 
-@typing.final
-class ClosedChannelsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ClosedChannelsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNELS_FIELD_NUMBER: builtins.int
-    @property
-    def channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ChannelCloseSummary]: ...
+    CHANNELS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___ChannelCloseSummary]: ...
     def __init__(
         self,
         *,
-        channels: collections.abc.Iterable[global___ChannelCloseSummary] | None = ...,
+        channels: _abc.Iterable[Global___ChannelCloseSummary] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["channels", b"channels"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channels", b"channels"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ClosedChannelsResponse = ClosedChannelsResponse
+Global___ClosedChannelsResponse: _TypeAlias = ClosedChannelsResponse  # noqa: Y015
 
-@typing.final
-class Peer(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Peer(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _SyncType:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _SyncTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[Peer._SyncType.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    class _SyncTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[Peer._SyncType.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
         UNKNOWN_SYNC: Peer._SyncType.ValueType  # 0
         """
         Denotes that we cannot determine the peer's current sync type.
@@ -2471,78 +2901,84 @@ class Peer(google.protobuf.message.Message):
     Denotes that this peer is pinned into an active sync.
     """
 
-    @typing.final
-    class FeaturesEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class FeaturesEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        @property
-        def value(self) -> global___Feature: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        @_builtins.property
+        def value(self) -> Global___Feature: ...
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: global___Feature | None = ...,
+            key: _builtins.int = ...,
+            value: Global___Feature | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    PUB_KEY_FIELD_NUMBER: builtins.int
-    ADDRESS_FIELD_NUMBER: builtins.int
-    BYTES_SENT_FIELD_NUMBER: builtins.int
-    BYTES_RECV_FIELD_NUMBER: builtins.int
-    SAT_SENT_FIELD_NUMBER: builtins.int
-    SAT_RECV_FIELD_NUMBER: builtins.int
-    INBOUND_FIELD_NUMBER: builtins.int
-    PING_TIME_FIELD_NUMBER: builtins.int
-    SYNC_TYPE_FIELD_NUMBER: builtins.int
-    FEATURES_FIELD_NUMBER: builtins.int
-    ERRORS_FIELD_NUMBER: builtins.int
-    FLAP_COUNT_FIELD_NUMBER: builtins.int
-    LAST_FLAP_NS_FIELD_NUMBER: builtins.int
-    LAST_PING_PAYLOAD_FIELD_NUMBER: builtins.int
-    pub_key: builtins.str
+    PUB_KEY_FIELD_NUMBER: _builtins.int
+    ADDRESS_FIELD_NUMBER: _builtins.int
+    BYTES_SENT_FIELD_NUMBER: _builtins.int
+    BYTES_RECV_FIELD_NUMBER: _builtins.int
+    SAT_SENT_FIELD_NUMBER: _builtins.int
+    SAT_RECV_FIELD_NUMBER: _builtins.int
+    INBOUND_FIELD_NUMBER: _builtins.int
+    PING_TIME_FIELD_NUMBER: _builtins.int
+    SYNC_TYPE_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    ERRORS_FIELD_NUMBER: _builtins.int
+    FLAP_COUNT_FIELD_NUMBER: _builtins.int
+    LAST_FLAP_NS_FIELD_NUMBER: _builtins.int
+    LAST_PING_PAYLOAD_FIELD_NUMBER: _builtins.int
+    ONION_MESSAGE_STATS_FIELD_NUMBER: _builtins.int
+    pub_key: _builtins.str
     """The identity pubkey of the peer"""
-    address: builtins.str
+    address: _builtins.str
     """Network address of the peer; eg `127.0.0.1:10011`"""
-    bytes_sent: builtins.int
+    bytes_sent: _builtins.int
     """Bytes of data transmitted to this peer"""
-    bytes_recv: builtins.int
+    bytes_recv: _builtins.int
     """Bytes of data transmitted from this peer"""
-    sat_sent: builtins.int
+    sat_sent: _builtins.int
     """Satoshis sent to this peer"""
-    sat_recv: builtins.int
+    sat_recv: _builtins.int
     """Satoshis received from this peer"""
-    inbound: builtins.bool
+    inbound: _builtins.bool
     """A channel is inbound if the counterparty initiated the channel"""
-    ping_time: builtins.int
+    ping_time: _builtins.int
     """Ping time to this peer"""
-    sync_type: global___Peer.SyncType.ValueType
+    sync_type: Global___Peer.SyncType.ValueType
     """The type of sync we are currently performing with this peer."""
-    flap_count: builtins.int
+    flap_count: _builtins.int
     """
+    This field is populated when the peer has at least one channel with us.
     The number of times we have recorded this peer going offline or coming
     online, recorded across restarts. Note that this value is decreased over
     time if the peer has not recently flapped, so that we can forgive peers
     with historically high flap counts.
     """
-    last_flap_ns: builtins.int
+    last_flap_ns: _builtins.int
     """
+    This field is populated when the peer has at least one channel with us.
     The timestamp of the last flap we observed for this peer. If this value is
     zero, we have not observed any flaps for this peer.
     """
-    last_ping_payload: builtins.bytes
+    last_ping_payload: _builtins.bytes
     """
     The last ping payload the peer has sent to us.
     """
-    @property
-    def features(self) -> google.protobuf.internal.containers.MessageMap[builtins.int, global___Feature]:
+    @_builtins.property
+    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]:
         """Features advertised by the remote peer in their init message."""
 
-    @property
-    def errors(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___TimestampedError]:
+    @_builtins.property
+    def errors(self) -> _containers.RepeatedCompositeFieldContainer[Global___TimestampedError]:
         """
         The latest errors received from our peer with timestamps, limited to the 10
         most recent errors. These errors are tracked across peer connections, but
@@ -2551,54 +2987,133 @@ class Peer(google.protobuf.message.Message):
         spamming us with errors at no cost.
         """
 
+    @_builtins.property
+    def onion_message_stats(self) -> Global___OnionMessageStats:
+        """
+        Per-peer onion message byte and drop counters, cumulative over the
+        lifetime of the current peer connection. Counters reset when the peer
+        reconnects. Populated from the per-peer atomic counters bumped by the
+        onion message ingress and egress paths (including bytes_sent for
+        outbound onion messages); drop counts are attributed to the sentinel
+        error returned by the admission policy.
+        """
+
     def __init__(
         self,
         *,
-        pub_key: builtins.str = ...,
-        address: builtins.str = ...,
-        bytes_sent: builtins.int = ...,
-        bytes_recv: builtins.int = ...,
-        sat_sent: builtins.int = ...,
-        sat_recv: builtins.int = ...,
-        inbound: builtins.bool = ...,
-        ping_time: builtins.int = ...,
-        sync_type: global___Peer.SyncType.ValueType = ...,
-        features: collections.abc.Mapping[builtins.int, global___Feature] | None = ...,
-        errors: collections.abc.Iterable[global___TimestampedError] | None = ...,
-        flap_count: builtins.int = ...,
-        last_flap_ns: builtins.int = ...,
-        last_ping_payload: builtins.bytes = ...,
+        pub_key: _builtins.str = ...,
+        address: _builtins.str = ...,
+        bytes_sent: _builtins.int = ...,
+        bytes_recv: _builtins.int = ...,
+        sat_sent: _builtins.int = ...,
+        sat_recv: _builtins.int = ...,
+        inbound: _builtins.bool = ...,
+        ping_time: _builtins.int = ...,
+        sync_type: Global___Peer.SyncType.ValueType = ...,
+        features: _abc.Mapping[_builtins.int, Global___Feature] | None = ...,
+        errors: _abc.Iterable[Global___TimestampedError] | None = ...,
+        flap_count: _builtins.int = ...,
+        last_flap_ns: _builtins.int = ...,
+        last_ping_payload: _builtins.bytes = ...,
+        onion_message_stats: Global___OnionMessageStats | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["address", b"address", "bytes_recv", b"bytes_recv", "bytes_sent", b"bytes_sent", "errors", b"errors", "features", b"features", "flap_count", b"flap_count", "inbound", b"inbound", "last_flap_ns", b"last_flap_ns", "last_ping_payload", b"last_ping_payload", "ping_time", b"ping_time", "pub_key", b"pub_key", "sat_recv", b"sat_recv", "sat_sent", b"sat_sent", "sync_type", b"sync_type"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["onion_message_stats", b"onion_message_stats"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address", "bytes_recv", b"bytes_recv", "bytes_sent", b"bytes_sent", "errors", b"errors", "features", b"features", "flap_count", b"flap_count", "inbound", b"inbound", "last_flap_ns", b"last_flap_ns", "last_ping_payload", b"last_ping_payload", "onion_message_stats", b"onion_message_stats", "ping_time", b"ping_time", "pub_key", b"pub_key", "sat_recv", b"sat_recv", "sat_sent", b"sat_sent", "sync_type", b"sync_type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Peer = Peer
+Global___Peer: _TypeAlias = Peer  # noqa: Y015
 
-@typing.final
-class TimestampedError(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class OnionMessageStats(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TIMESTAMP_FIELD_NUMBER: builtins.int
-    ERROR_FIELD_NUMBER: builtins.int
-    timestamp: builtins.int
+    BYTES_RECV_FIELD_NUMBER: _builtins.int
+    BYTES_SENT_FIELD_NUMBER: _builtins.int
+    DROPPED_PEER_FIELD_NUMBER: _builtins.int
+    DROPPED_FREEBIE_FIELD_NUMBER: _builtins.int
+    DROPPED_GLOBAL_FIELD_NUMBER: _builtins.int
+    DROPPED_NO_CHANNEL_FIELD_NUMBER: _builtins.int
+    bytes_recv: _builtins.int
+    """
+    The total on-the-wire size of onion messages from this peer that were
+    admitted past the ingress pipeline.
+    """
+    bytes_sent: _builtins.int
+    """
+    The total on-the-wire size of onion messages we sent to this peer.
+    """
+    dropped_peer: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the per-peer
+    byte bucket.
+    """
+    dropped_freebie: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the shared
+    freebie bucket. Non-zero only for peers with no fully-open channel,
+    when the freebie slot is enabled.
+    """
+    dropped_global: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the global
+    byte bucket.
+    """
+    dropped_no_channel: _builtins.int
+    """
+    The count of onion messages from this peer rejected by the
+    channel-presence gate because the peer has no fully-open channel and
+    neither onion-msg-relay-all nor the freebie slot is enabled.
+    """
+    def __init__(
+        self,
+        *,
+        bytes_recv: _builtins.int = ...,
+        bytes_sent: _builtins.int = ...,
+        dropped_peer: _builtins.int = ...,
+        dropped_freebie: _builtins.int = ...,
+        dropped_global: _builtins.int = ...,
+        dropped_no_channel: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bytes_recv", b"bytes_recv", "bytes_sent", b"bytes_sent", "dropped_freebie", b"dropped_freebie", "dropped_global", b"dropped_global", "dropped_no_channel", b"dropped_no_channel", "dropped_peer", b"dropped_peer"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OnionMessageStats: _TypeAlias = OnionMessageStats  # noqa: Y015
+
+@_typing.final
+class TimestampedError(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TIMESTAMP_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    timestamp: _builtins.int
     """The unix timestamp in seconds when the error occurred."""
-    error: builtins.str
+    error: _builtins.str
     """The string representation of the error sent by our peer."""
     def __init__(
         self,
         *,
-        timestamp: builtins.int = ...,
-        error: builtins.str = ...,
+        timestamp: _builtins.int = ...,
+        error: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["error", b"error", "timestamp", b"timestamp"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["error", b"error", "timestamp", b"timestamp"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___TimestampedError = TimestampedError
+Global___TimestampedError: _TypeAlias = TimestampedError  # noqa: Y015
 
-@typing.final
-class ListPeersRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListPeersRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    LATEST_ERROR_FIELD_NUMBER: builtins.int
-    latest_error: builtins.bool
+    LATEST_ERROR_FIELD_NUMBER: _builtins.int
+    latest_error: _builtins.bool
     """
     If true, only the last error that our peer sent us will be returned with
     the peer's information, rather than the full set of historic errors we have
@@ -2607,50 +3122,63 @@ class ListPeersRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        latest_error: builtins.bool = ...,
+        latest_error: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["latest_error", b"latest_error"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["latest_error", b"latest_error"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListPeersRequest = ListPeersRequest
+Global___ListPeersRequest: _TypeAlias = ListPeersRequest  # noqa: Y015
 
-@typing.final
-class ListPeersResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListPeersResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PEERS_FIELD_NUMBER: builtins.int
-    @property
-    def peers(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Peer]:
+    PEERS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def peers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Peer]:
         """The list of currently connected peers"""
 
     def __init__(
         self,
         *,
-        peers: collections.abc.Iterable[global___Peer] | None = ...,
+        peers: _abc.Iterable[Global___Peer] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["peers", b"peers"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["peers", b"peers"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListPeersResponse = ListPeersResponse
+Global___ListPeersResponse: _TypeAlias = ListPeersResponse  # noqa: Y015
 
-@typing.final
-class PeerEventSubscription(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PeerEventSubscription(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PeerEventSubscription = PeerEventSubscription
+Global___PeerEventSubscription: _TypeAlias = PeerEventSubscription  # noqa: Y015
 
-@typing.final
-class PeerEvent(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PeerEvent(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _EventType:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _EventTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[PeerEvent._EventType.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    class _EventTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[PeerEvent._EventType.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
         PEER_ONLINE: PeerEvent._EventType.ValueType  # 0
         PEER_OFFLINE: PeerEvent._EventType.ValueType  # 1
 
@@ -2658,126 +3186,157 @@ class PeerEvent(google.protobuf.message.Message):
     PEER_ONLINE: PeerEvent.EventType.ValueType  # 0
     PEER_OFFLINE: PeerEvent.EventType.ValueType  # 1
 
-    PUB_KEY_FIELD_NUMBER: builtins.int
-    TYPE_FIELD_NUMBER: builtins.int
-    pub_key: builtins.str
+    PUB_KEY_FIELD_NUMBER: _builtins.int
+    TYPE_FIELD_NUMBER: _builtins.int
+    pub_key: _builtins.str
     """The identity pubkey of the peer."""
-    type: global___PeerEvent.EventType.ValueType
+    type: Global___PeerEvent.EventType.ValueType
     def __init__(
         self,
         *,
-        pub_key: builtins.str = ...,
-        type: global___PeerEvent.EventType.ValueType = ...,
+        pub_key: _builtins.str = ...,
+        type: Global___PeerEvent.EventType.ValueType = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["pub_key", b"pub_key", "type", b"type"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["pub_key", b"pub_key", "type", b"type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PeerEvent = PeerEvent
+Global___PeerEvent: _TypeAlias = PeerEvent  # noqa: Y015
 
-@typing.final
-class GetInfoRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class GetInfoRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___GetInfoRequest = GetInfoRequest
+Global___GetInfoRequest: _TypeAlias = GetInfoRequest  # noqa: Y015
 
-@typing.final
-class GetInfoResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class GetInfoResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class FeaturesEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class FeaturesEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        @property
-        def value(self) -> global___Feature: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        @_builtins.property
+        def value(self) -> Global___Feature: ...
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: global___Feature | None = ...,
+            key: _builtins.int = ...,
+            value: Global___Feature | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    VERSION_FIELD_NUMBER: builtins.int
-    COMMIT_HASH_FIELD_NUMBER: builtins.int
-    IDENTITY_PUBKEY_FIELD_NUMBER: builtins.int
-    ALIAS_FIELD_NUMBER: builtins.int
-    COLOR_FIELD_NUMBER: builtins.int
-    NUM_PENDING_CHANNELS_FIELD_NUMBER: builtins.int
-    NUM_ACTIVE_CHANNELS_FIELD_NUMBER: builtins.int
-    NUM_INACTIVE_CHANNELS_FIELD_NUMBER: builtins.int
-    NUM_PEERS_FIELD_NUMBER: builtins.int
-    BLOCK_HEIGHT_FIELD_NUMBER: builtins.int
-    BLOCK_HASH_FIELD_NUMBER: builtins.int
-    BEST_HEADER_TIMESTAMP_FIELD_NUMBER: builtins.int
-    SYNCED_TO_CHAIN_FIELD_NUMBER: builtins.int
-    SYNCED_TO_GRAPH_FIELD_NUMBER: builtins.int
-    TESTNET_FIELD_NUMBER: builtins.int
-    CHAINS_FIELD_NUMBER: builtins.int
-    URIS_FIELD_NUMBER: builtins.int
-    FEATURES_FIELD_NUMBER: builtins.int
-    REQUIRE_HTLC_INTERCEPTOR_FIELD_NUMBER: builtins.int
-    STORE_FINAL_HTLC_RESOLUTIONS_FIELD_NUMBER: builtins.int
-    version: builtins.str
+    VERSION_FIELD_NUMBER: _builtins.int
+    COMMIT_HASH_FIELD_NUMBER: _builtins.int
+    IDENTITY_PUBKEY_FIELD_NUMBER: _builtins.int
+    ALIAS_FIELD_NUMBER: _builtins.int
+    COLOR_FIELD_NUMBER: _builtins.int
+    NUM_PENDING_CHANNELS_FIELD_NUMBER: _builtins.int
+    NUM_ACTIVE_CHANNELS_FIELD_NUMBER: _builtins.int
+    NUM_INACTIVE_CHANNELS_FIELD_NUMBER: _builtins.int
+    NUM_PEERS_FIELD_NUMBER: _builtins.int
+    BLOCK_HEIGHT_FIELD_NUMBER: _builtins.int
+    BLOCK_HASH_FIELD_NUMBER: _builtins.int
+    BEST_HEADER_TIMESTAMP_FIELD_NUMBER: _builtins.int
+    SYNCED_TO_CHAIN_FIELD_NUMBER: _builtins.int
+    SYNCED_TO_GRAPH_FIELD_NUMBER: _builtins.int
+    TESTNET_FIELD_NUMBER: _builtins.int
+    CHAINS_FIELD_NUMBER: _builtins.int
+    URIS_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    REQUIRE_HTLC_INTERCEPTOR_FIELD_NUMBER: _builtins.int
+    STORE_FINAL_HTLC_RESOLUTIONS_FIELD_NUMBER: _builtins.int
+    WALLET_SYNCED_FIELD_NUMBER: _builtins.int
+    GRAPH_CACHE_STATUS_FIELD_NUMBER: _builtins.int
+    version: _builtins.str
     """The version of the LND software that the node is running."""
-    commit_hash: builtins.str
+    commit_hash: _builtins.str
     """The SHA1 commit hash that the daemon is compiled with."""
-    identity_pubkey: builtins.str
+    identity_pubkey: _builtins.str
     """The identity pubkey of the current node."""
-    alias: builtins.str
+    alias: _builtins.str
     """If applicable, the alias of the current node, e.g. "bob" """
-    color: builtins.str
+    color: _builtins.str
     """The color of the current node in hex code format"""
-    num_pending_channels: builtins.int
+    num_pending_channels: _builtins.int
     """Number of pending channels"""
-    num_active_channels: builtins.int
+    num_active_channels: _builtins.int
     """Number of active channels"""
-    num_inactive_channels: builtins.int
+    num_inactive_channels: _builtins.int
     """Number of inactive channels"""
-    num_peers: builtins.int
+    num_peers: _builtins.int
     """Number of peers"""
-    block_height: builtins.int
+    block_height: _builtins.int
     """The node's current view of the height of the best block"""
-    block_hash: builtins.str
+    block_hash: _builtins.str
     """The node's current view of the hash of the best block"""
-    best_header_timestamp: builtins.int
+    best_header_timestamp: _builtins.int
     """Timestamp of the block best known to the wallet"""
-    synced_to_chain: builtins.bool
+    synced_to_chain: _builtins.bool
     """Whether the wallet's view is synced to the main chain"""
-    synced_to_graph: builtins.bool
+    synced_to_graph: _builtins.bool
     """Whether we consider ourselves synced with the public channel graph."""
-    testnet: builtins.bool
-    """
-    Whether the current node is connected to testnet. This field is
-    deprecated and the network field should be used instead
-    """
-    require_htlc_interceptor: builtins.bool
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def testnet(self) -> _builtins.bool:
+        """
+        Whether the current node is connected to testnet or testnet4. This field is
+        deprecated and the network field should be used instead.
+        """
+
+    @testnet.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def testnet(self, value: _builtins.bool) -> None:
+        """
+        Whether the current node is connected to testnet or testnet4. This field is
+        deprecated and the network field should be used instead.
+        """
+
+    require_htlc_interceptor: _builtins.bool
     """
     Indicates whether the HTLC interceptor API is in always-on mode.
     """
-    store_final_htlc_resolutions: builtins.bool
+    store_final_htlc_resolutions: _builtins.bool
     """Indicates whether final htlc resolutions are stored on disk."""
-    @property
-    def chains(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Chain]:
+    wallet_synced: _builtins.bool
+    """Whether the wallet is fully synced to the best chain. This indicates the
+    wallet's internal sync state with the backing chain source.
+    """
+    graph_cache_status: Global___GraphCacheStatus.ValueType
+    """The current status of the in-memory graph cache."""
+    @_builtins.property
+    def chains(self) -> _containers.RepeatedCompositeFieldContainer[Global___Chain]:
         """
         A list of active chains the node is connected to. This will only
         ever contain a single entry since LND will only ever have a single
         chain backend during its lifetime.
         """
 
-    @property
-    def uris(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]:
+    @_builtins.property
+    def uris(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """The URIs of the current node."""
 
-    @property
-    def features(self) -> google.protobuf.internal.containers.MessageMap[builtins.int, global___Feature]:
+    @_builtins.property
+    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]:
         """
         Features that our node has advertised in our init message, node
         announcements and invoices.
@@ -2786,237 +3345,342 @@ class GetInfoResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        version: builtins.str = ...,
-        commit_hash: builtins.str = ...,
-        identity_pubkey: builtins.str = ...,
-        alias: builtins.str = ...,
-        color: builtins.str = ...,
-        num_pending_channels: builtins.int = ...,
-        num_active_channels: builtins.int = ...,
-        num_inactive_channels: builtins.int = ...,
-        num_peers: builtins.int = ...,
-        block_height: builtins.int = ...,
-        block_hash: builtins.str = ...,
-        best_header_timestamp: builtins.int = ...,
-        synced_to_chain: builtins.bool = ...,
-        synced_to_graph: builtins.bool = ...,
-        testnet: builtins.bool = ...,
-        chains: collections.abc.Iterable[global___Chain] | None = ...,
-        uris: collections.abc.Iterable[builtins.str] | None = ...,
-        features: collections.abc.Mapping[builtins.int, global___Feature] | None = ...,
-        require_htlc_interceptor: builtins.bool = ...,
-        store_final_htlc_resolutions: builtins.bool = ...,
+        version: _builtins.str = ...,
+        commit_hash: _builtins.str = ...,
+        identity_pubkey: _builtins.str = ...,
+        alias: _builtins.str = ...,
+        color: _builtins.str = ...,
+        num_pending_channels: _builtins.int = ...,
+        num_active_channels: _builtins.int = ...,
+        num_inactive_channels: _builtins.int = ...,
+        num_peers: _builtins.int = ...,
+        block_height: _builtins.int = ...,
+        block_hash: _builtins.str = ...,
+        best_header_timestamp: _builtins.int = ...,
+        synced_to_chain: _builtins.bool = ...,
+        synced_to_graph: _builtins.bool = ...,
+        testnet: _builtins.bool = ...,
+        chains: _abc.Iterable[Global___Chain] | None = ...,
+        uris: _abc.Iterable[_builtins.str] | None = ...,
+        features: _abc.Mapping[_builtins.int, Global___Feature] | None = ...,
+        require_htlc_interceptor: _builtins.bool = ...,
+        store_final_htlc_resolutions: _builtins.bool = ...,
+        wallet_synced: _builtins.bool = ...,
+        graph_cache_status: Global___GraphCacheStatus.ValueType = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["alias", b"alias", "best_header_timestamp", b"best_header_timestamp", "block_hash", b"block_hash", "block_height", b"block_height", "chains", b"chains", "color", b"color", "commit_hash", b"commit_hash", "features", b"features", "identity_pubkey", b"identity_pubkey", "num_active_channels", b"num_active_channels", "num_inactive_channels", b"num_inactive_channels", "num_peers", b"num_peers", "num_pending_channels", b"num_pending_channels", "require_htlc_interceptor", b"require_htlc_interceptor", "store_final_htlc_resolutions", b"store_final_htlc_resolutions", "synced_to_chain", b"synced_to_chain", "synced_to_graph", b"synced_to_graph", "testnet", b"testnet", "uris", b"uris", "version", b"version"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["alias", b"alias", "best_header_timestamp", b"best_header_timestamp", "block_hash", b"block_hash", "block_height", b"block_height", "chains", b"chains", "color", b"color", "commit_hash", b"commit_hash", "features", b"features", "graph_cache_status", b"graph_cache_status", "identity_pubkey", b"identity_pubkey", "num_active_channels", b"num_active_channels", "num_inactive_channels", b"num_inactive_channels", "num_peers", b"num_peers", "num_pending_channels", b"num_pending_channels", "require_htlc_interceptor", b"require_htlc_interceptor", "store_final_htlc_resolutions", b"store_final_htlc_resolutions", "synced_to_chain", b"synced_to_chain", "synced_to_graph", b"synced_to_graph", "testnet", b"testnet", "uris", b"uris", "version", b"version", "wallet_synced", b"wallet_synced"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___GetInfoResponse = GetInfoResponse
+Global___GetInfoResponse: _TypeAlias = GetInfoResponse  # noqa: Y015
 
-@typing.final
-class GetDebugInfoRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class GetDebugInfoRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    def __init__(
-        self,
-    ) -> None: ...
-
-global___GetDebugInfoRequest = GetDebugInfoRequest
-
-@typing.final
-class GetDebugInfoResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    @typing.final
-    class ConfigEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        value: builtins.str
-        def __init__(
-            self,
-            *,
-            key: builtins.str = ...,
-            value: builtins.str = ...,
-        ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
-
-    CONFIG_FIELD_NUMBER: builtins.int
-    LOG_FIELD_NUMBER: builtins.int
-    @property
-    def config(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.str]: ...
-    @property
-    def log(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
+    INCLUDE_LOG_FIELD_NUMBER: _builtins.int
+    include_log: _builtins.bool
+    """If set to true, the log file content will be included in the response.
+    By default, only the config information is returned.
+    """
     def __init__(
         self,
         *,
-        config: collections.abc.Mapping[builtins.str, builtins.str] | None = ...,
-        log: collections.abc.Iterable[builtins.str] | None = ...,
+        include_log: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["config", b"config", "log", b"log"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["include_log", b"include_log"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___GetDebugInfoResponse = GetDebugInfoResponse
+Global___GetDebugInfoRequest: _TypeAlias = GetDebugInfoRequest  # noqa: Y015
 
-@typing.final
-class GetRecoveryInfoRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class GetDebugInfoResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    @_typing.final
+    class ConfigEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.str
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: _builtins.str = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    CONFIG_FIELD_NUMBER: _builtins.int
+    LOG_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def config(self) -> _containers.ScalarMap[_builtins.str, _builtins.str]: ...
+    @_builtins.property
+    def log(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        config: _abc.Mapping[_builtins.str, _builtins.str] | None = ...,
+        log: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["config", b"config", "log", b"log"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetDebugInfoResponse: _TypeAlias = GetDebugInfoResponse  # noqa: Y015
+
+@_typing.final
+class GetRecoveryInfoRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___GetRecoveryInfoRequest = GetRecoveryInfoRequest
+Global___GetRecoveryInfoRequest: _TypeAlias = GetRecoveryInfoRequest  # noqa: Y015
 
-@typing.final
-class GetRecoveryInfoResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class GetRecoveryInfoResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    RECOVERY_MODE_FIELD_NUMBER: builtins.int
-    RECOVERY_FINISHED_FIELD_NUMBER: builtins.int
-    PROGRESS_FIELD_NUMBER: builtins.int
-    recovery_mode: builtins.bool
+    RECOVERY_MODE_FIELD_NUMBER: _builtins.int
+    RECOVERY_FINISHED_FIELD_NUMBER: _builtins.int
+    PROGRESS_FIELD_NUMBER: _builtins.int
+    recovery_mode: _builtins.bool
     """Whether the wallet is in recovery mode"""
-    recovery_finished: builtins.bool
+    recovery_finished: _builtins.bool
     """Whether the wallet recovery progress is finished"""
-    progress: builtins.float
+    progress: _builtins.float
     """The recovery progress, ranging from 0 to 1."""
     def __init__(
         self,
         *,
-        recovery_mode: builtins.bool = ...,
-        recovery_finished: builtins.bool = ...,
-        progress: builtins.float = ...,
+        recovery_mode: _builtins.bool = ...,
+        recovery_finished: _builtins.bool = ...,
+        progress: _builtins.float = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["progress", b"progress", "recovery_finished", b"recovery_finished", "recovery_mode", b"recovery_mode"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["progress", b"progress", "recovery_finished", b"recovery_finished", "recovery_mode", b"recovery_mode"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___GetRecoveryInfoResponse = GetRecoveryInfoResponse
+Global___GetRecoveryInfoResponse: _TypeAlias = GetRecoveryInfoResponse  # noqa: Y015
 
-@typing.final
-class Chain(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Chain(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAIN_FIELD_NUMBER: builtins.int
-    NETWORK_FIELD_NUMBER: builtins.int
-    chain: builtins.str
-    """Deprecated. The chain is now always assumed to be bitcoin.
-    The blockchain the node is on (must be bitcoin)
-    """
-    network: builtins.str
+    CHAIN_FIELD_NUMBER: _builtins.int
+    NETWORK_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def chain(self) -> _builtins.str:
+        """Deprecated. The chain is now always assumed to be bitcoin.
+        The blockchain the node is on (must be bitcoin)
+        """
+
+    @chain.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def chain(self, value: _builtins.str) -> None:
+        """Deprecated. The chain is now always assumed to be bitcoin.
+        The blockchain the node is on (must be bitcoin)
+        """
+
+    network: _builtins.str
     """The network the node is on (eg regtest, testnet, mainnet)"""
     def __init__(
         self,
         *,
-        chain: builtins.str = ...,
-        network: builtins.str = ...,
+        chain: _builtins.str = ...,
+        network: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chain", b"chain", "network", b"network"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chain", b"chain", "network", b"network"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Chain = Chain
+Global___Chain: _TypeAlias = Chain  # noqa: Y015
 
-@typing.final
-class ConfirmationUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelOpenUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    BLOCK_SHA_FIELD_NUMBER: builtins.int
-    BLOCK_HEIGHT_FIELD_NUMBER: builtins.int
-    NUM_CONFS_LEFT_FIELD_NUMBER: builtins.int
-    block_sha: builtins.bytes
-    block_height: builtins.int
-    num_confs_left: builtins.int
+    CHANNEL_POINT_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def channel_point(self) -> Global___ChannelPoint: ...
     def __init__(
         self,
         *,
-        block_sha: builtins.bytes = ...,
-        block_height: builtins.int = ...,
-        num_confs_left: builtins.int = ...,
+        channel_point: Global___ChannelPoint | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["block_height", b"block_height", "block_sha", b"block_sha", "num_confs_left", b"num_confs_left"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["channel_point", b"channel_point"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_point", b"channel_point"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ConfirmationUpdate = ConfirmationUpdate
+Global___ChannelOpenUpdate: _TypeAlias = ChannelOpenUpdate  # noqa: Y015
 
-@typing.final
-class ChannelOpenUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class CloseOutput(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNEL_POINT_FIELD_NUMBER: builtins.int
-    @property
-    def channel_point(self) -> global___ChannelPoint: ...
+    AMOUNT_SAT_FIELD_NUMBER: _builtins.int
+    PK_SCRIPT_FIELD_NUMBER: _builtins.int
+    IS_LOCAL_FIELD_NUMBER: _builtins.int
+    CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+    amount_sat: _builtins.int
+    """The amount in satoshi of this close output. This amount is the final
+    commitment balance of the channel and the actual amount paid out on chain
+    might be smaller due to subtracted fees.
+    """
+    pk_script: _builtins.bytes
+    """The pkScript of the close output."""
+    is_local: _builtins.bool
+    """Whether this output is for the local or remote node."""
+    custom_channel_data: _builtins.bytes
+    """The TLV encoded custom channel data records for this output, which might
+    be set for custom channels.
+    """
     def __init__(
         self,
         *,
-        channel_point: global___ChannelPoint | None = ...,
+        amount_sat: _builtins.int = ...,
+        pk_script: _builtins.bytes = ...,
+        is_local: _builtins.bool = ...,
+        custom_channel_data: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["channel_point", b"channel_point"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["channel_point", b"channel_point"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amount_sat", b"amount_sat", "custom_channel_data", b"custom_channel_data", "is_local", b"is_local", "pk_script", b"pk_script"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelOpenUpdate = ChannelOpenUpdate
+Global___CloseOutput: _TypeAlias = CloseOutput  # noqa: Y015
 
-@typing.final
-class ChannelCloseUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelCloseUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CLOSING_TXID_FIELD_NUMBER: builtins.int
-    SUCCESS_FIELD_NUMBER: builtins.int
-    closing_txid: builtins.bytes
-    success: builtins.bool
+    CLOSING_TXID_FIELD_NUMBER: _builtins.int
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    LOCAL_CLOSE_OUTPUT_FIELD_NUMBER: _builtins.int
+    REMOTE_CLOSE_OUTPUT_FIELD_NUMBER: _builtins.int
+    ADDITIONAL_OUTPUTS_FIELD_NUMBER: _builtins.int
+    closing_txid: _builtins.bytes
+    success: _builtins.bool
+    @_builtins.property
+    def local_close_output(self) -> Global___CloseOutput:
+        """The local channel close output. For RBF closes on plain channels,
+        a dust balance is omitted. Auxiliary closes may retain the descriptor
+        to preserve custom channel data.
+        """
+
+    @_builtins.property
+    def remote_close_output(self) -> Global___CloseOutput:
+        """The remote channel close output. For RBF closes on plain channels,
+        a dust balance is omitted. Auxiliary closes may retain the descriptor
+        to preserve custom channel data.
+        """
+
+    @_builtins.property
+    def additional_outputs(self) -> _containers.RepeatedCompositeFieldContainer[Global___CloseOutput]:
+        """Any additional outputs that might be added for custom channel types."""
+
     def __init__(
         self,
         *,
-        closing_txid: builtins.bytes = ...,
-        success: builtins.bool = ...,
+        closing_txid: _builtins.bytes = ...,
+        success: _builtins.bool = ...,
+        local_close_output: Global___CloseOutput | None = ...,
+        remote_close_output: Global___CloseOutput | None = ...,
+        additional_outputs: _abc.Iterable[Global___CloseOutput] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["closing_txid", b"closing_txid", "success", b"success"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["local_close_output", b"local_close_output", "remote_close_output", b"remote_close_output"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["additional_outputs", b"additional_outputs", "closing_txid", b"closing_txid", "local_close_output", b"local_close_output", "remote_close_output", b"remote_close_output", "success", b"success"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelCloseUpdate = ChannelCloseUpdate
+Global___ChannelCloseUpdate: _TypeAlias = ChannelCloseUpdate  # noqa: Y015
 
-@typing.final
-class CloseChannelRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class CloseChannelRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNEL_POINT_FIELD_NUMBER: builtins.int
-    FORCE_FIELD_NUMBER: builtins.int
-    TARGET_CONF_FIELD_NUMBER: builtins.int
-    SAT_PER_BYTE_FIELD_NUMBER: builtins.int
-    DELIVERY_ADDRESS_FIELD_NUMBER: builtins.int
-    SAT_PER_VBYTE_FIELD_NUMBER: builtins.int
-    MAX_FEE_PER_VBYTE_FIELD_NUMBER: builtins.int
-    NO_WAIT_FIELD_NUMBER: builtins.int
-    force: builtins.bool
+    CHANNEL_POINT_FIELD_NUMBER: _builtins.int
+    FORCE_FIELD_NUMBER: _builtins.int
+    TARGET_CONF_FIELD_NUMBER: _builtins.int
+    SAT_PER_BYTE_FIELD_NUMBER: _builtins.int
+    DELIVERY_ADDRESS_FIELD_NUMBER: _builtins.int
+    SAT_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    MAX_FEE_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    NO_WAIT_FIELD_NUMBER: _builtins.int
+    force: _builtins.bool
     """If true, then the channel will be closed forcibly. This means the
     current commitment transaction will be signed and broadcast.
     """
-    target_conf: builtins.int
+    target_conf: _builtins.int
     """The target number of blocks that the closure transaction should be
     confirmed by.
     """
-    sat_per_byte: builtins.int
-    """Deprecated, use sat_per_vbyte.
-    A manual fee rate set in sat/vbyte that should be used when crafting the
-    closure transaction.
-    """
-    delivery_address: builtins.str
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self) -> _builtins.int:
+        """Removed, use sat_per_vbyte."""
+
+    @sat_per_byte.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self, value: _builtins.int) -> None:
+        """Removed, use sat_per_vbyte."""
+
+    delivery_address: _builtins.str
     """
     An optional address to send funds to in the case of a cooperative close.
     If the channel was opened with an upfront shutdown script and this field
     is set, the request to close will fail because the channel must pay out
     to the upfront shutdown addresss.
     """
-    sat_per_vbyte: builtins.int
+    sat_per_vbyte: _builtins.int
     """A manual fee rate set in sat/vbyte that should be used when crafting the
     closure transaction.
     """
-    max_fee_per_vbyte: builtins.int
+    max_fee_per_vbyte: _builtins.int
     """The maximum fee rate the closer is willing to pay.
 
     NOTE: This field is only respected if we're the initiator of the channel.
     """
-    no_wait: builtins.bool
-    """If true, then the rpc call will not block while it awaits a closing txid.
-    Consequently this RPC call will not return a closing txid if this value
-    is set.
+    no_wait: _builtins.bool
+    """If true, then the rpc call will not block while it awaits a closing txid
+    to be broadcasted to the mempool. To obtain the closing tx one has to
+    listen to the stream for the particular updates. Moreover if a coop close
+    is specified and this flag is set to true the coop closing flow will be
+    initiated even if HTLCs are active on the channel. The channel will wait
+    until all HTLCs are resolved and then start the coop closing process. The
+    channel will be disabled in the meantime and will disallow any new HTLCs.
     """
-    @property
-    def channel_point(self) -> global___ChannelPoint:
+    @_builtins.property
+    def channel_point(self) -> Global___ChannelPoint:
         """
         The outpoint (txid:index) of the funding transaction. With this value, Bob
         will be able to generate a signature for Alice's version of the commitment
@@ -3026,92 +3690,122 @@ class CloseChannelRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        channel_point: global___ChannelPoint | None = ...,
-        force: builtins.bool = ...,
-        target_conf: builtins.int = ...,
-        sat_per_byte: builtins.int = ...,
-        delivery_address: builtins.str = ...,
-        sat_per_vbyte: builtins.int = ...,
-        max_fee_per_vbyte: builtins.int = ...,
-        no_wait: builtins.bool = ...,
+        channel_point: Global___ChannelPoint | None = ...,
+        force: _builtins.bool = ...,
+        target_conf: _builtins.int = ...,
+        sat_per_byte: _builtins.int = ...,
+        delivery_address: _builtins.str = ...,
+        sat_per_vbyte: _builtins.int = ...,
+        max_fee_per_vbyte: _builtins.int = ...,
+        no_wait: _builtins.bool = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["channel_point", b"channel_point"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["channel_point", b"channel_point", "delivery_address", b"delivery_address", "force", b"force", "max_fee_per_vbyte", b"max_fee_per_vbyte", "no_wait", b"no_wait", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "target_conf", b"target_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["channel_point", b"channel_point"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_point", b"channel_point", "delivery_address", b"delivery_address", "force", b"force", "max_fee_per_vbyte", b"max_fee_per_vbyte", "no_wait", b"no_wait", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "target_conf", b"target_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___CloseChannelRequest = CloseChannelRequest
+Global___CloseChannelRequest: _TypeAlias = CloseChannelRequest  # noqa: Y015
 
-@typing.final
-class CloseStatusUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class CloseStatusUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CLOSE_PENDING_FIELD_NUMBER: builtins.int
-    CHAN_CLOSE_FIELD_NUMBER: builtins.int
-    CLOSE_INSTANT_FIELD_NUMBER: builtins.int
-    @property
-    def close_pending(self) -> global___PendingUpdate: ...
-    @property
-    def chan_close(self) -> global___ChannelCloseUpdate: ...
-    @property
-    def close_instant(self) -> global___InstantUpdate: ...
+    CLOSE_PENDING_FIELD_NUMBER: _builtins.int
+    CHAN_CLOSE_FIELD_NUMBER: _builtins.int
+    CLOSE_INSTANT_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def close_pending(self) -> Global___PendingUpdate: ...
+    @_builtins.property
+    def chan_close(self) -> Global___ChannelCloseUpdate: ...
+    @_builtins.property
+    def close_instant(self) -> Global___InstantUpdate: ...
     def __init__(
         self,
         *,
-        close_pending: global___PendingUpdate | None = ...,
-        chan_close: global___ChannelCloseUpdate | None = ...,
-        close_instant: global___InstantUpdate | None = ...,
+        close_pending: Global___PendingUpdate | None = ...,
+        chan_close: Global___ChannelCloseUpdate | None = ...,
+        close_instant: Global___InstantUpdate | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_close", b"chan_close", "close_instant", b"close_instant", "close_pending", b"close_pending", "update", b"update"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["chan_close", b"chan_close", "close_instant", b"close_instant", "close_pending", b"close_pending", "update", b"update"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["update", b"update"]) -> typing.Literal["close_pending", "chan_close", "close_instant"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_close", b"chan_close", "close_instant", b"close_instant", "close_pending", b"close_pending", "update", b"update"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_close", b"chan_close", "close_instant", b"close_instant", "close_pending", b"close_pending", "update", b"update"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_update: _TypeAlias = _typing.Literal["close_pending", "chan_close", "close_instant"]  # noqa: Y015
+    _WhichOneofArgType_update: _TypeAlias = _typing.Literal["update", b"update"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_update) -> _WhichOneofReturnType_update | None: ...
 
-global___CloseStatusUpdate = CloseStatusUpdate
+Global___CloseStatusUpdate: _TypeAlias = CloseStatusUpdate  # noqa: Y015
 
-@typing.final
-class PendingUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PendingUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TXID_FIELD_NUMBER: builtins.int
-    OUTPUT_INDEX_FIELD_NUMBER: builtins.int
-    txid: builtins.bytes
-    output_index: builtins.int
+    TXID_FIELD_NUMBER: _builtins.int
+    OUTPUT_INDEX_FIELD_NUMBER: _builtins.int
+    FEE_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    LOCAL_CLOSE_TX_FIELD_NUMBER: _builtins.int
+    txid: _builtins.bytes
+    output_index: _builtins.int
+    fee_per_vbyte: _builtins.int
+    local_close_tx: _builtins.bool
     def __init__(
         self,
         *,
-        txid: builtins.bytes = ...,
-        output_index: builtins.int = ...,
+        txid: _builtins.bytes = ...,
+        output_index: _builtins.int = ...,
+        fee_per_vbyte: _builtins.int = ...,
+        local_close_tx: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["output_index", b"output_index", "txid", b"txid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["fee_per_vbyte", b"fee_per_vbyte", "local_close_tx", b"local_close_tx", "output_index", b"output_index", "txid", b"txid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PendingUpdate = PendingUpdate
+Global___PendingUpdate: _TypeAlias = PendingUpdate  # noqa: Y015
 
-@typing.final
-class InstantUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class InstantUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
+    NUM_PENDING_HTLCS_FIELD_NUMBER: _builtins.int
+    num_pending_htlcs: _builtins.int
+    """The number of pending HTLCs that are currently active on the channel.
+    These HTLCs need to be resolved before the channel can be closed
+    cooperatively.
+    """
     def __init__(
         self,
+        *,
+        num_pending_htlcs: _builtins.int = ...,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["num_pending_htlcs", b"num_pending_htlcs"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___InstantUpdate = InstantUpdate
+Global___InstantUpdate: _TypeAlias = InstantUpdate  # noqa: Y015
 
-@typing.final
-class ReadyForPsbtFunding(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ReadyForPsbtFunding(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FUNDING_ADDRESS_FIELD_NUMBER: builtins.int
-    FUNDING_AMOUNT_FIELD_NUMBER: builtins.int
-    PSBT_FIELD_NUMBER: builtins.int
-    funding_address: builtins.str
+    FUNDING_ADDRESS_FIELD_NUMBER: _builtins.int
+    FUNDING_AMOUNT_FIELD_NUMBER: _builtins.int
+    PSBT_FIELD_NUMBER: _builtins.int
+    funding_address: _builtins.str
     """
     The P2WSH address of the channel funding multisig address that the below
     specified amount in satoshis needs to be sent to.
     """
-    funding_amount: builtins.int
+    funding_amount: _builtins.int
     """
     The exact amount in satoshis that needs to be sent to the above address to
     fund the pending channel.
     """
-    psbt: builtins.bytes
+    psbt: _builtins.bytes
     """
     A raw PSBT that contains the pending channel output. If a base PSBT was
     provided in the PsbtShim, this is the base PSBT with one additional output.
@@ -3121,111 +3815,119 @@ class ReadyForPsbtFunding(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        funding_address: builtins.str = ...,
-        funding_amount: builtins.int = ...,
-        psbt: builtins.bytes = ...,
+        funding_address: _builtins.str = ...,
+        funding_amount: _builtins.int = ...,
+        psbt: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["funding_address", b"funding_address", "funding_amount", b"funding_amount", "psbt", b"psbt"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["funding_address", b"funding_address", "funding_amount", b"funding_amount", "psbt", b"psbt"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ReadyForPsbtFunding = ReadyForPsbtFunding
+Global___ReadyForPsbtFunding: _TypeAlias = ReadyForPsbtFunding  # noqa: Y015
 
-@typing.final
-class BatchOpenChannelRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BatchOpenChannelRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNELS_FIELD_NUMBER: builtins.int
-    TARGET_CONF_FIELD_NUMBER: builtins.int
-    SAT_PER_VBYTE_FIELD_NUMBER: builtins.int
-    MIN_CONFS_FIELD_NUMBER: builtins.int
-    SPEND_UNCONFIRMED_FIELD_NUMBER: builtins.int
-    LABEL_FIELD_NUMBER: builtins.int
-    COIN_SELECTION_STRATEGY_FIELD_NUMBER: builtins.int
-    target_conf: builtins.int
+    CHANNELS_FIELD_NUMBER: _builtins.int
+    TARGET_CONF_FIELD_NUMBER: _builtins.int
+    SAT_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    MIN_CONFS_FIELD_NUMBER: _builtins.int
+    SPEND_UNCONFIRMED_FIELD_NUMBER: _builtins.int
+    LABEL_FIELD_NUMBER: _builtins.int
+    COIN_SELECTION_STRATEGY_FIELD_NUMBER: _builtins.int
+    target_conf: _builtins.int
     """The target number of blocks that the funding transaction should be
     confirmed by.
     """
-    sat_per_vbyte: builtins.int
+    sat_per_vbyte: _builtins.int
     """A manual fee rate set in sat/vByte that should be used when crafting the
     funding transaction.
     """
-    min_confs: builtins.int
+    min_confs: _builtins.int
     """The minimum number of confirmations each one of your outputs used for
     the funding transaction must satisfy.
     """
-    spend_unconfirmed: builtins.bool
+    spend_unconfirmed: _builtins.bool
     """Whether unconfirmed outputs should be used as inputs for the funding
     transaction.
     """
-    label: builtins.str
+    label: _builtins.str
     """An optional label for the batch transaction, limited to 500 characters."""
-    coin_selection_strategy: global___CoinSelectionStrategy.ValueType
+    coin_selection_strategy: Global___CoinSelectionStrategy.ValueType
     """The strategy to use for selecting coins during batch opening channels."""
-    @property
-    def channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___BatchOpenChannel]:
+    @_builtins.property
+    def channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___BatchOpenChannel]:
         """The list of channels to open."""
 
     def __init__(
         self,
         *,
-        channels: collections.abc.Iterable[global___BatchOpenChannel] | None = ...,
-        target_conf: builtins.int = ...,
-        sat_per_vbyte: builtins.int = ...,
-        min_confs: builtins.int = ...,
-        spend_unconfirmed: builtins.bool = ...,
-        label: builtins.str = ...,
-        coin_selection_strategy: global___CoinSelectionStrategy.ValueType = ...,
+        channels: _abc.Iterable[Global___BatchOpenChannel] | None = ...,
+        target_conf: _builtins.int = ...,
+        sat_per_vbyte: _builtins.int = ...,
+        min_confs: _builtins.int = ...,
+        spend_unconfirmed: _builtins.bool = ...,
+        label: _builtins.str = ...,
+        coin_selection_strategy: Global___CoinSelectionStrategy.ValueType = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["channels", b"channels", "coin_selection_strategy", b"coin_selection_strategy", "label", b"label", "min_confs", b"min_confs", "sat_per_vbyte", b"sat_per_vbyte", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channels", b"channels", "coin_selection_strategy", b"coin_selection_strategy", "label", b"label", "min_confs", b"min_confs", "sat_per_vbyte", b"sat_per_vbyte", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BatchOpenChannelRequest = BatchOpenChannelRequest
+Global___BatchOpenChannelRequest: _TypeAlias = BatchOpenChannelRequest  # noqa: Y015
 
-@typing.final
-class BatchOpenChannel(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BatchOpenChannel(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    NODE_PUBKEY_FIELD_NUMBER: builtins.int
-    LOCAL_FUNDING_AMOUNT_FIELD_NUMBER: builtins.int
-    PUSH_SAT_FIELD_NUMBER: builtins.int
-    PRIVATE_FIELD_NUMBER: builtins.int
-    MIN_HTLC_MSAT_FIELD_NUMBER: builtins.int
-    REMOTE_CSV_DELAY_FIELD_NUMBER: builtins.int
-    CLOSE_ADDRESS_FIELD_NUMBER: builtins.int
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    COMMITMENT_TYPE_FIELD_NUMBER: builtins.int
-    REMOTE_MAX_VALUE_IN_FLIGHT_MSAT_FIELD_NUMBER: builtins.int
-    REMOTE_MAX_HTLCS_FIELD_NUMBER: builtins.int
-    MAX_LOCAL_CSV_FIELD_NUMBER: builtins.int
-    ZERO_CONF_FIELD_NUMBER: builtins.int
-    SCID_ALIAS_FIELD_NUMBER: builtins.int
-    BASE_FEE_FIELD_NUMBER: builtins.int
-    FEE_RATE_FIELD_NUMBER: builtins.int
-    USE_BASE_FEE_FIELD_NUMBER: builtins.int
-    USE_FEE_RATE_FIELD_NUMBER: builtins.int
-    REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: builtins.int
-    MEMO_FIELD_NUMBER: builtins.int
-    node_pubkey: builtins.bytes
+    NODE_PUBKEY_FIELD_NUMBER: _builtins.int
+    LOCAL_FUNDING_AMOUNT_FIELD_NUMBER: _builtins.int
+    PUSH_SAT_FIELD_NUMBER: _builtins.int
+    PRIVATE_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_MSAT_FIELD_NUMBER: _builtins.int
+    REMOTE_CSV_DELAY_FIELD_NUMBER: _builtins.int
+    CLOSE_ADDRESS_FIELD_NUMBER: _builtins.int
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    COMMITMENT_TYPE_FIELD_NUMBER: _builtins.int
+    REMOTE_MAX_VALUE_IN_FLIGHT_MSAT_FIELD_NUMBER: _builtins.int
+    REMOTE_MAX_HTLCS_FIELD_NUMBER: _builtins.int
+    MAX_LOCAL_CSV_FIELD_NUMBER: _builtins.int
+    ZERO_CONF_FIELD_NUMBER: _builtins.int
+    SCID_ALIAS_FIELD_NUMBER: _builtins.int
+    BASE_FEE_FIELD_NUMBER: _builtins.int
+    FEE_RATE_FIELD_NUMBER: _builtins.int
+    USE_BASE_FEE_FIELD_NUMBER: _builtins.int
+    USE_FEE_RATE_FIELD_NUMBER: _builtins.int
+    REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: _builtins.int
+    MEMO_FIELD_NUMBER: _builtins.int
+    node_pubkey: _builtins.bytes
     """The pubkey of the node to open a channel with. When using REST, this
     field must be encoded as base64.
     """
-    local_funding_amount: builtins.int
+    local_funding_amount: _builtins.int
     """The number of satoshis the wallet should commit to the channel."""
-    push_sat: builtins.int
+    push_sat: _builtins.int
     """The number of satoshis to push to the remote side as part of the initial
     commitment state.
     """
-    private: builtins.bool
+    private: _builtins.bool
     """Whether this channel should be private, not announced to the greater
     network.
     """
-    min_htlc_msat: builtins.int
+    min_htlc_msat: _builtins.int
     """The minimum value in millisatoshi we will require for incoming HTLCs on
     the channel.
     """
-    remote_csv_delay: builtins.int
+    remote_csv_delay: _builtins.int
     """The delay we require on the remote's commitment transaction. If this is
     not set, it will be scaled automatically with the channel size.
     """
-    close_address: builtins.str
+    close_address: _builtins.str
     """
     Close address is an optional address which specifies the address to which
     funds should be paid out to upon cooperative close. This field may only be
@@ -3236,71 +3938,76 @@ class BatchOpenChannel(google.protobuf.message.Message):
     Note: If this value is set on channel creation, you will *not* be able to
     cooperatively close out to a different address.
     """
-    pending_chan_id: builtins.bytes
+    pending_chan_id: _builtins.bytes
     """
     An optional, unique identifier of 32 random bytes that will be used as the
     pending channel ID to identify the channel while it is in the pre-pending
     state.
     """
-    commitment_type: global___CommitmentType.ValueType
+    commitment_type: Global___CommitmentType.ValueType
     """
-    The explicit commitment type to use. Note this field will only be used if
-    the remote peer supports explicit channel negotiation.
+    The commitment type to request. If UNKNOWN, lnd selects a default from
+    both peers' supported features; the selected type is always sent
+    explicitly.
+
+    LEGACY and STATIC_REMOTE_KEY are rejected: lnd no longer opens or accepts
+    channels of those types. An empty channel type on the wire requests LEGACY,
+    so there is no way to ask for either type.
     """
-    remote_max_value_in_flight_msat: builtins.int
+    remote_max_value_in_flight_msat: _builtins.int
     """
     The maximum amount of coins in millisatoshi that can be pending within
     the channel. It only applies to the remote party.
     """
-    remote_max_htlcs: builtins.int
+    remote_max_htlcs: _builtins.int
     """
     The maximum number of concurrent HTLCs we will allow the remote party to add
     to the commitment transaction.
     """
-    max_local_csv: builtins.int
+    max_local_csv: _builtins.int
     """
     Max local csv is the maximum csv delay we will allow for our own commitment
     transaction.
     """
-    zero_conf: builtins.bool
+    zero_conf: _builtins.bool
     """
     If this is true, then a zero-conf channel open will be attempted.
     """
-    scid_alias: builtins.bool
+    scid_alias: _builtins.bool
     """
     If this is true, then an option-scid-alias channel-type open will be
     attempted.
     """
-    base_fee: builtins.int
+    base_fee: _builtins.int
     """
     The base fee charged regardless of the number of milli-satoshis sent.
     """
-    fee_rate: builtins.int
+    fee_rate: _builtins.int
     """
     The fee rate in ppm (parts per million) that will be charged in
     proportion of the value of each forwarded HTLC.
     """
-    use_base_fee: builtins.bool
+    use_base_fee: _builtins.bool
     """
     If use_base_fee is true the open channel announcement will update the
     channel base fee with the value specified in base_fee. In the case of
     a base_fee of 0 use_base_fee is needed downstream to distinguish whether
     to use the default base fee value specified in the config or 0.
     """
-    use_fee_rate: builtins.bool
+    use_fee_rate: _builtins.bool
     """
     If use_fee_rate is true the open channel announcement will update the
     channel fee rate with the value specified in fee_rate. In the case of
     a fee_rate of 0 use_fee_rate is needed downstream to distinguish whether
     to use the default fee rate value specified in the config or 0.
     """
-    remote_chan_reserve_sat: builtins.int
+    remote_chan_reserve_sat: _builtins.int
     """
     The number of satoshis we require the remote peer to reserve. This value,
     if specified, must be above the dust limit and below 20% of the channel
     capacity.
     """
-    memo: builtins.str
+    memo: _builtins.str
     """
     An optional note-to-self to go along with the channel containing some
     useful information. This is only ever stored locally and in no way impacts
@@ -3309,129 +4016,153 @@ class BatchOpenChannel(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        node_pubkey: builtins.bytes = ...,
-        local_funding_amount: builtins.int = ...,
-        push_sat: builtins.int = ...,
-        private: builtins.bool = ...,
-        min_htlc_msat: builtins.int = ...,
-        remote_csv_delay: builtins.int = ...,
-        close_address: builtins.str = ...,
-        pending_chan_id: builtins.bytes = ...,
-        commitment_type: global___CommitmentType.ValueType = ...,
-        remote_max_value_in_flight_msat: builtins.int = ...,
-        remote_max_htlcs: builtins.int = ...,
-        max_local_csv: builtins.int = ...,
-        zero_conf: builtins.bool = ...,
-        scid_alias: builtins.bool = ...,
-        base_fee: builtins.int = ...,
-        fee_rate: builtins.int = ...,
-        use_base_fee: builtins.bool = ...,
-        use_fee_rate: builtins.bool = ...,
-        remote_chan_reserve_sat: builtins.int = ...,
-        memo: builtins.str = ...,
+        node_pubkey: _builtins.bytes = ...,
+        local_funding_amount: _builtins.int = ...,
+        push_sat: _builtins.int = ...,
+        private: _builtins.bool = ...,
+        min_htlc_msat: _builtins.int = ...,
+        remote_csv_delay: _builtins.int = ...,
+        close_address: _builtins.str = ...,
+        pending_chan_id: _builtins.bytes = ...,
+        commitment_type: Global___CommitmentType.ValueType = ...,
+        remote_max_value_in_flight_msat: _builtins.int = ...,
+        remote_max_htlcs: _builtins.int = ...,
+        max_local_csv: _builtins.int = ...,
+        zero_conf: _builtins.bool = ...,
+        scid_alias: _builtins.bool = ...,
+        base_fee: _builtins.int = ...,
+        fee_rate: _builtins.int = ...,
+        use_base_fee: _builtins.bool = ...,
+        use_fee_rate: _builtins.bool = ...,
+        remote_chan_reserve_sat: _builtins.int = ...,
+        memo: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["base_fee", b"base_fee", "close_address", b"close_address", "commitment_type", b"commitment_type", "fee_rate", b"fee_rate", "local_funding_amount", b"local_funding_amount", "max_local_csv", b"max_local_csv", "memo", b"memo", "min_htlc_msat", b"min_htlc_msat", "node_pubkey", b"node_pubkey", "pending_chan_id", b"pending_chan_id", "private", b"private", "push_sat", b"push_sat", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_csv_delay", b"remote_csv_delay", "remote_max_htlcs", b"remote_max_htlcs", "remote_max_value_in_flight_msat", b"remote_max_value_in_flight_msat", "scid_alias", b"scid_alias", "use_base_fee", b"use_base_fee", "use_fee_rate", b"use_fee_rate", "zero_conf", b"zero_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee", b"base_fee", "close_address", b"close_address", "commitment_type", b"commitment_type", "fee_rate", b"fee_rate", "local_funding_amount", b"local_funding_amount", "max_local_csv", b"max_local_csv", "memo", b"memo", "min_htlc_msat", b"min_htlc_msat", "node_pubkey", b"node_pubkey", "pending_chan_id", b"pending_chan_id", "private", b"private", "push_sat", b"push_sat", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_csv_delay", b"remote_csv_delay", "remote_max_htlcs", b"remote_max_htlcs", "remote_max_value_in_flight_msat", b"remote_max_value_in_flight_msat", "scid_alias", b"scid_alias", "use_base_fee", b"use_base_fee", "use_fee_rate", b"use_fee_rate", "zero_conf", b"zero_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BatchOpenChannel = BatchOpenChannel
+Global___BatchOpenChannel: _TypeAlias = BatchOpenChannel  # noqa: Y015
 
-@typing.final
-class BatchOpenChannelResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BatchOpenChannelResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PENDING_CHANNELS_FIELD_NUMBER: builtins.int
-    @property
-    def pending_channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___PendingUpdate]: ...
+    PENDING_CHANNELS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def pending_channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___PendingUpdate]: ...
     def __init__(
         self,
         *,
-        pending_channels: collections.abc.Iterable[global___PendingUpdate] | None = ...,
+        pending_channels: _abc.Iterable[Global___PendingUpdate] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["pending_channels", b"pending_channels"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["pending_channels", b"pending_channels"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BatchOpenChannelResponse = BatchOpenChannelResponse
+Global___BatchOpenChannelResponse: _TypeAlias = BatchOpenChannelResponse  # noqa: Y015
 
-@typing.final
-class OpenChannelRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class OpenChannelRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SAT_PER_VBYTE_FIELD_NUMBER: builtins.int
-    NODE_PUBKEY_FIELD_NUMBER: builtins.int
-    NODE_PUBKEY_STRING_FIELD_NUMBER: builtins.int
-    LOCAL_FUNDING_AMOUNT_FIELD_NUMBER: builtins.int
-    PUSH_SAT_FIELD_NUMBER: builtins.int
-    TARGET_CONF_FIELD_NUMBER: builtins.int
-    SAT_PER_BYTE_FIELD_NUMBER: builtins.int
-    PRIVATE_FIELD_NUMBER: builtins.int
-    MIN_HTLC_MSAT_FIELD_NUMBER: builtins.int
-    REMOTE_CSV_DELAY_FIELD_NUMBER: builtins.int
-    MIN_CONFS_FIELD_NUMBER: builtins.int
-    SPEND_UNCONFIRMED_FIELD_NUMBER: builtins.int
-    CLOSE_ADDRESS_FIELD_NUMBER: builtins.int
-    FUNDING_SHIM_FIELD_NUMBER: builtins.int
-    REMOTE_MAX_VALUE_IN_FLIGHT_MSAT_FIELD_NUMBER: builtins.int
-    REMOTE_MAX_HTLCS_FIELD_NUMBER: builtins.int
-    MAX_LOCAL_CSV_FIELD_NUMBER: builtins.int
-    COMMITMENT_TYPE_FIELD_NUMBER: builtins.int
-    ZERO_CONF_FIELD_NUMBER: builtins.int
-    SCID_ALIAS_FIELD_NUMBER: builtins.int
-    BASE_FEE_FIELD_NUMBER: builtins.int
-    FEE_RATE_FIELD_NUMBER: builtins.int
-    USE_BASE_FEE_FIELD_NUMBER: builtins.int
-    USE_FEE_RATE_FIELD_NUMBER: builtins.int
-    REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: builtins.int
-    FUND_MAX_FIELD_NUMBER: builtins.int
-    MEMO_FIELD_NUMBER: builtins.int
-    OUTPOINTS_FIELD_NUMBER: builtins.int
-    sat_per_vbyte: builtins.int
+    SAT_PER_VBYTE_FIELD_NUMBER: _builtins.int
+    NODE_PUBKEY_FIELD_NUMBER: _builtins.int
+    NODE_PUBKEY_STRING_FIELD_NUMBER: _builtins.int
+    LOCAL_FUNDING_AMOUNT_FIELD_NUMBER: _builtins.int
+    PUSH_SAT_FIELD_NUMBER: _builtins.int
+    TARGET_CONF_FIELD_NUMBER: _builtins.int
+    SAT_PER_BYTE_FIELD_NUMBER: _builtins.int
+    PRIVATE_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_MSAT_FIELD_NUMBER: _builtins.int
+    REMOTE_CSV_DELAY_FIELD_NUMBER: _builtins.int
+    MIN_CONFS_FIELD_NUMBER: _builtins.int
+    SPEND_UNCONFIRMED_FIELD_NUMBER: _builtins.int
+    CLOSE_ADDRESS_FIELD_NUMBER: _builtins.int
+    FUNDING_SHIM_FIELD_NUMBER: _builtins.int
+    REMOTE_MAX_VALUE_IN_FLIGHT_MSAT_FIELD_NUMBER: _builtins.int
+    REMOTE_MAX_HTLCS_FIELD_NUMBER: _builtins.int
+    MAX_LOCAL_CSV_FIELD_NUMBER: _builtins.int
+    COMMITMENT_TYPE_FIELD_NUMBER: _builtins.int
+    ZERO_CONF_FIELD_NUMBER: _builtins.int
+    SCID_ALIAS_FIELD_NUMBER: _builtins.int
+    BASE_FEE_FIELD_NUMBER: _builtins.int
+    FEE_RATE_FIELD_NUMBER: _builtins.int
+    USE_BASE_FEE_FIELD_NUMBER: _builtins.int
+    USE_FEE_RATE_FIELD_NUMBER: _builtins.int
+    REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: _builtins.int
+    FUND_MAX_FIELD_NUMBER: _builtins.int
+    MEMO_FIELD_NUMBER: _builtins.int
+    OUTPOINTS_FIELD_NUMBER: _builtins.int
+    sat_per_vbyte: _builtins.int
     """A manual fee rate set in sat/vbyte that should be used when crafting the
     funding transaction.
     """
-    node_pubkey: builtins.bytes
+    node_pubkey: _builtins.bytes
     """
     The pubkey of the node to open a channel with. When using REST, this field
     must be encoded as base64.
     """
-    node_pubkey_string: builtins.str
-    """
-    The hex encoded pubkey of the node to open a channel with. Deprecated now
-    that the REST gateway supports base64 encoding of bytes fields.
-    """
-    local_funding_amount: builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def node_pubkey_string(self) -> _builtins.str:
+        """
+        The hex encoded pubkey of the node to open a channel with. Deprecated now
+        that the REST gateway supports base64 encoding of bytes fields.
+        """
+
+    @node_pubkey_string.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def node_pubkey_string(self, value: _builtins.str) -> None:
+        """
+        The hex encoded pubkey of the node to open a channel with. Deprecated now
+        that the REST gateway supports base64 encoding of bytes fields.
+        """
+
+    local_funding_amount: _builtins.int
     """The number of satoshis the wallet should commit to the channel"""
-    push_sat: builtins.int
+    push_sat: _builtins.int
     """The number of satoshis to push to the remote side as part of the initial
     commitment state
     """
-    target_conf: builtins.int
+    target_conf: _builtins.int
     """The target number of blocks that the funding transaction should be
     confirmed by.
     """
-    sat_per_byte: builtins.int
-    """Deprecated, use sat_per_vbyte.
-    A manual fee rate set in sat/vbyte that should be used when crafting the
-    funding transaction.
-    """
-    private: builtins.bool
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self) -> _builtins.int:
+        """Removed, use sat_per_vbyte."""
+
+    @sat_per_byte.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def sat_per_byte(self, value: _builtins.int) -> None:
+        """Removed, use sat_per_vbyte."""
+
+    private: _builtins.bool
     """Whether this channel should be private, not announced to the greater
     network.
     """
-    min_htlc_msat: builtins.int
+    min_htlc_msat: _builtins.int
     """The minimum value in millisatoshi we will require for incoming HTLCs on
     the channel.
     """
-    remote_csv_delay: builtins.int
+    remote_csv_delay: _builtins.int
     """The delay we require on the remote's commitment transaction. If this is
     not set, it will be scaled automatically with the channel size.
     """
-    min_confs: builtins.int
+    min_confs: _builtins.int
     """The minimum number of confirmations each one of your outputs used for
     the funding transaction must satisfy.
     """
-    spend_unconfirmed: builtins.bool
+    spend_unconfirmed: _builtins.bool
     """Whether unconfirmed outputs should be used as inputs for the funding
     transaction.
     """
-    close_address: builtins.str
+    close_address: _builtins.str
     """
     Close address is an optional address which specifies the address to which
     funds should be paid out to upon cooperative close. This field may only be
@@ -3442,78 +4173,83 @@ class OpenChannelRequest(google.protobuf.message.Message):
     Note: If this value is set on channel creation, you will *not* be able to
     cooperatively close out to a different address.
     """
-    remote_max_value_in_flight_msat: builtins.int
+    remote_max_value_in_flight_msat: _builtins.int
     """
     The maximum amount of coins in millisatoshi that can be pending within
     the channel. It only applies to the remote party.
     """
-    remote_max_htlcs: builtins.int
+    remote_max_htlcs: _builtins.int
     """
     The maximum number of concurrent HTLCs we will allow the remote party to add
     to the commitment transaction.
     """
-    max_local_csv: builtins.int
+    max_local_csv: _builtins.int
     """
     Max local csv is the maximum csv delay we will allow for our own commitment
     transaction.
     """
-    commitment_type: global___CommitmentType.ValueType
+    commitment_type: Global___CommitmentType.ValueType
     """
-    The explicit commitment type to use. Note this field will only be used if
-    the remote peer supports explicit channel negotiation.
+    The commitment type to request. If UNKNOWN, lnd selects a default from
+    both peers' supported features; the selected type is always sent
+    explicitly.
+
+    LEGACY and STATIC_REMOTE_KEY are rejected: lnd no longer opens or accepts
+    channels of those types. An empty channel type on the wire requests LEGACY,
+    so there is no way to ask for either type.
     """
-    zero_conf: builtins.bool
+    zero_conf: _builtins.bool
     """
     If this is true, then a zero-conf channel open will be attempted.
     """
-    scid_alias: builtins.bool
+    scid_alias: _builtins.bool
     """
     If this is true, then an option-scid-alias channel-type open will be
     attempted.
     """
-    base_fee: builtins.int
+    base_fee: _builtins.int
     """
     The base fee charged regardless of the number of milli-satoshis sent.
     """
-    fee_rate: builtins.int
+    fee_rate: _builtins.int
     """
     The fee rate in ppm (parts per million) that will be charged in
     proportion of the value of each forwarded HTLC.
     """
-    use_base_fee: builtins.bool
+    use_base_fee: _builtins.bool
     """
     If use_base_fee is true the open channel announcement will update the
     channel base fee with the value specified in base_fee. In the case of
     a base_fee of 0 use_base_fee is needed downstream to distinguish whether
     to use the default base fee value specified in the config or 0.
     """
-    use_fee_rate: builtins.bool
+    use_fee_rate: _builtins.bool
     """
     If use_fee_rate is true the open channel announcement will update the
     channel fee rate with the value specified in fee_rate. In the case of
     a fee_rate of 0 use_fee_rate is needed downstream to distinguish whether
     to use the default fee rate value specified in the config or 0.
     """
-    remote_chan_reserve_sat: builtins.int
+    remote_chan_reserve_sat: _builtins.int
     """
     The number of satoshis we require the remote peer to reserve. This value,
     if specified, must be above the dust limit and below 20% of the channel
     capacity.
     """
-    fund_max: builtins.bool
+    fund_max: _builtins.bool
     """
     If set, then lnd will attempt to commit all the coins under control of the
     internal wallet to open the channel, and the LocalFundingAmount field must
     be zero and is ignored.
     """
-    memo: builtins.str
+    memo: _builtins.str
     """
     An optional note-to-self to go along with the channel containing some
     useful information. This is only ever stored locally and in no way impacts
     the channel's operation.
     """
-    @property
-    def funding_shim(self) -> global___FundingShim:
+    @_builtins.property
+    def funding_shim(self) -> Global___FundingShim:
         """
         Funding shims are an optional argument that allow the caller to intercept
         certain funding functionality. For example, a shim can be provided to use a
@@ -3522,8 +4258,8 @@ class OpenChannelRequest(google.protobuf.message.Message):
         carried out in an interactive manner (PSBT based).
         """
 
-    @property
-    def outpoints(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___OutPoint]:
+    @_builtins.property
+    def outpoints(self) -> _containers.RepeatedCompositeFieldContainer[Global___OutPoint]:
         """
         A list of selected outpoints that are allocated for channel funding.
         """
@@ -3531,69 +4267,72 @@ class OpenChannelRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        sat_per_vbyte: builtins.int = ...,
-        node_pubkey: builtins.bytes = ...,
-        node_pubkey_string: builtins.str = ...,
-        local_funding_amount: builtins.int = ...,
-        push_sat: builtins.int = ...,
-        target_conf: builtins.int = ...,
-        sat_per_byte: builtins.int = ...,
-        private: builtins.bool = ...,
-        min_htlc_msat: builtins.int = ...,
-        remote_csv_delay: builtins.int = ...,
-        min_confs: builtins.int = ...,
-        spend_unconfirmed: builtins.bool = ...,
-        close_address: builtins.str = ...,
-        funding_shim: global___FundingShim | None = ...,
-        remote_max_value_in_flight_msat: builtins.int = ...,
-        remote_max_htlcs: builtins.int = ...,
-        max_local_csv: builtins.int = ...,
-        commitment_type: global___CommitmentType.ValueType = ...,
-        zero_conf: builtins.bool = ...,
-        scid_alias: builtins.bool = ...,
-        base_fee: builtins.int = ...,
-        fee_rate: builtins.int = ...,
-        use_base_fee: builtins.bool = ...,
-        use_fee_rate: builtins.bool = ...,
-        remote_chan_reserve_sat: builtins.int = ...,
-        fund_max: builtins.bool = ...,
-        memo: builtins.str = ...,
-        outpoints: collections.abc.Iterable[global___OutPoint] | None = ...,
+        sat_per_vbyte: _builtins.int = ...,
+        node_pubkey: _builtins.bytes = ...,
+        node_pubkey_string: _builtins.str = ...,
+        local_funding_amount: _builtins.int = ...,
+        push_sat: _builtins.int = ...,
+        target_conf: _builtins.int = ...,
+        sat_per_byte: _builtins.int = ...,
+        private: _builtins.bool = ...,
+        min_htlc_msat: _builtins.int = ...,
+        remote_csv_delay: _builtins.int = ...,
+        min_confs: _builtins.int = ...,
+        spend_unconfirmed: _builtins.bool = ...,
+        close_address: _builtins.str = ...,
+        funding_shim: Global___FundingShim | None = ...,
+        remote_max_value_in_flight_msat: _builtins.int = ...,
+        remote_max_htlcs: _builtins.int = ...,
+        max_local_csv: _builtins.int = ...,
+        commitment_type: Global___CommitmentType.ValueType = ...,
+        zero_conf: _builtins.bool = ...,
+        scid_alias: _builtins.bool = ...,
+        base_fee: _builtins.int = ...,
+        fee_rate: _builtins.int = ...,
+        use_base_fee: _builtins.bool = ...,
+        use_fee_rate: _builtins.bool = ...,
+        remote_chan_reserve_sat: _builtins.int = ...,
+        fund_max: _builtins.bool = ...,
+        memo: _builtins.str = ...,
+        outpoints: _abc.Iterable[Global___OutPoint] | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["funding_shim", b"funding_shim"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["base_fee", b"base_fee", "close_address", b"close_address", "commitment_type", b"commitment_type", "fee_rate", b"fee_rate", "fund_max", b"fund_max", "funding_shim", b"funding_shim", "local_funding_amount", b"local_funding_amount", "max_local_csv", b"max_local_csv", "memo", b"memo", "min_confs", b"min_confs", "min_htlc_msat", b"min_htlc_msat", "node_pubkey", b"node_pubkey", "node_pubkey_string", b"node_pubkey_string", "outpoints", b"outpoints", "private", b"private", "push_sat", b"push_sat", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_csv_delay", b"remote_csv_delay", "remote_max_htlcs", b"remote_max_htlcs", "remote_max_value_in_flight_msat", b"remote_max_value_in_flight_msat", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "scid_alias", b"scid_alias", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf", "use_base_fee", b"use_base_fee", "use_fee_rate", b"use_fee_rate", "zero_conf", b"zero_conf"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["funding_shim", b"funding_shim"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee", b"base_fee", "close_address", b"close_address", "commitment_type", b"commitment_type", "fee_rate", b"fee_rate", "fund_max", b"fund_max", "funding_shim", b"funding_shim", "local_funding_amount", b"local_funding_amount", "max_local_csv", b"max_local_csv", "memo", b"memo", "min_confs", b"min_confs", "min_htlc_msat", b"min_htlc_msat", "node_pubkey", b"node_pubkey", "node_pubkey_string", b"node_pubkey_string", "outpoints", b"outpoints", "private", b"private", "push_sat", b"push_sat", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_csv_delay", b"remote_csv_delay", "remote_max_htlcs", b"remote_max_htlcs", "remote_max_value_in_flight_msat", b"remote_max_value_in_flight_msat", "sat_per_byte", b"sat_per_byte", "sat_per_vbyte", b"sat_per_vbyte", "scid_alias", b"scid_alias", "spend_unconfirmed", b"spend_unconfirmed", "target_conf", b"target_conf", "use_base_fee", b"use_base_fee", "use_fee_rate", b"use_fee_rate", "zero_conf", b"zero_conf"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___OpenChannelRequest = OpenChannelRequest
+Global___OpenChannelRequest: _TypeAlias = OpenChannelRequest  # noqa: Y015
 
-@typing.final
-class OpenStatusUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class OpenStatusUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_PENDING_FIELD_NUMBER: builtins.int
-    CHAN_OPEN_FIELD_NUMBER: builtins.int
-    PSBT_FUND_FIELD_NUMBER: builtins.int
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    pending_chan_id: builtins.bytes
+    CHAN_PENDING_FIELD_NUMBER: _builtins.int
+    CHAN_OPEN_FIELD_NUMBER: _builtins.int
+    PSBT_FUND_FIELD_NUMBER: _builtins.int
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    pending_chan_id: _builtins.bytes
     """
     The pending channel ID of the created channel. This value may be used to
     further the funding flow manually via the FundingStateStep method.
     """
-    @property
-    def chan_pending(self) -> global___PendingUpdate:
+    @_builtins.property
+    def chan_pending(self) -> Global___PendingUpdate:
         """
         Signals that the channel is now fully negotiated and the funding
         transaction published.
         """
 
-    @property
-    def chan_open(self) -> global___ChannelOpenUpdate:
+    @_builtins.property
+    def chan_open(self) -> Global___ChannelOpenUpdate:
         """
         Signals that the channel's funding transaction has now reached the
         required number of confirmations on chain and can be used.
         """
 
-    @property
-    def psbt_fund(self) -> global___ReadyForPsbtFunding:
+    @_builtins.property
+    def psbt_fund(self) -> Global___ReadyForPsbtFunding:
         """
         Signals that the funding process has been suspended and the construction
         of a PSBT that funds the channel PK script is now required.
@@ -3602,49 +4341,57 @@ class OpenStatusUpdate(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        chan_pending: global___PendingUpdate | None = ...,
-        chan_open: global___ChannelOpenUpdate | None = ...,
-        psbt_fund: global___ReadyForPsbtFunding | None = ...,
-        pending_chan_id: builtins.bytes = ...,
+        chan_pending: Global___PendingUpdate | None = ...,
+        chan_open: Global___ChannelOpenUpdate | None = ...,
+        psbt_fund: Global___ReadyForPsbtFunding | None = ...,
+        pending_chan_id: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_open", b"chan_open", "chan_pending", b"chan_pending", "psbt_fund", b"psbt_fund", "update", b"update"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["chan_open", b"chan_open", "chan_pending", b"chan_pending", "pending_chan_id", b"pending_chan_id", "psbt_fund", b"psbt_fund", "update", b"update"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["update", b"update"]) -> typing.Literal["chan_pending", "chan_open", "psbt_fund"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_open", b"chan_open", "chan_pending", b"chan_pending", "psbt_fund", b"psbt_fund", "update", b"update"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_open", b"chan_open", "chan_pending", b"chan_pending", "pending_chan_id", b"pending_chan_id", "psbt_fund", b"psbt_fund", "update", b"update"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_update: _TypeAlias = _typing.Literal["chan_pending", "chan_open", "psbt_fund"]  # noqa: Y015
+    _WhichOneofArgType_update: _TypeAlias = _typing.Literal["update", b"update"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_update) -> _WhichOneofReturnType_update | None: ...
 
-global___OpenStatusUpdate = OpenStatusUpdate
+Global___OpenStatusUpdate: _TypeAlias = OpenStatusUpdate  # noqa: Y015
 
-@typing.final
-class KeyLocator(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class KeyLocator(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    KEY_FAMILY_FIELD_NUMBER: builtins.int
-    KEY_INDEX_FIELD_NUMBER: builtins.int
-    key_family: builtins.int
+    KEY_FAMILY_FIELD_NUMBER: _builtins.int
+    KEY_INDEX_FIELD_NUMBER: _builtins.int
+    key_family: _builtins.int
     """The family of key being identified."""
-    key_index: builtins.int
+    key_index: _builtins.int
     """The precise index of the key being identified."""
     def __init__(
         self,
         *,
-        key_family: builtins.int = ...,
-        key_index: builtins.int = ...,
+        key_family: _builtins.int = ...,
+        key_index: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["key_family", b"key_family", "key_index", b"key_index"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["key_family", b"key_family", "key_index", b"key_index"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___KeyLocator = KeyLocator
+Global___KeyLocator: _TypeAlias = KeyLocator  # noqa: Y015
 
-@typing.final
-class KeyDescriptor(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class KeyDescriptor(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    RAW_KEY_BYTES_FIELD_NUMBER: builtins.int
-    KEY_LOC_FIELD_NUMBER: builtins.int
-    raw_key_bytes: builtins.bytes
+    RAW_KEY_BYTES_FIELD_NUMBER: _builtins.int
+    KEY_LOC_FIELD_NUMBER: _builtins.int
+    raw_key_bytes: _builtins.bytes
     """
     The raw bytes of the key being identified.
     """
-    @property
-    def key_loc(self) -> global___KeyLocator:
+    @_builtins.property
+    def key_loc(self) -> Global___KeyLocator:
         """
         The key locator that identifies which key to use for signing.
         """
@@ -3652,40 +4399,43 @@ class KeyDescriptor(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        raw_key_bytes: builtins.bytes = ...,
-        key_loc: global___KeyLocator | None = ...,
+        raw_key_bytes: _builtins.bytes = ...,
+        key_loc: Global___KeyLocator | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["key_loc", b"key_loc"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["key_loc", b"key_loc", "raw_key_bytes", b"raw_key_bytes"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["key_loc", b"key_loc"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["key_loc", b"key_loc", "raw_key_bytes", b"raw_key_bytes"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___KeyDescriptor = KeyDescriptor
+Global___KeyDescriptor: _TypeAlias = KeyDescriptor  # noqa: Y015
 
-@typing.final
-class ChanPointShim(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChanPointShim(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    AMT_FIELD_NUMBER: builtins.int
-    CHAN_POINT_FIELD_NUMBER: builtins.int
-    LOCAL_KEY_FIELD_NUMBER: builtins.int
-    REMOTE_KEY_FIELD_NUMBER: builtins.int
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    THAW_HEIGHT_FIELD_NUMBER: builtins.int
-    MUSIG2_FIELD_NUMBER: builtins.int
-    amt: builtins.int
+    AMT_FIELD_NUMBER: _builtins.int
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    LOCAL_KEY_FIELD_NUMBER: _builtins.int
+    REMOTE_KEY_FIELD_NUMBER: _builtins.int
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    THAW_HEIGHT_FIELD_NUMBER: _builtins.int
+    MUSIG2_FIELD_NUMBER: _builtins.int
+    amt: _builtins.int
     """
     The size of the pre-crafted output to be used as the channel point for this
     channel funding.
     """
-    remote_key: builtins.bytes
+    remote_key: _builtins.bytes
     """The key of the remote party to use when creating the multi-sig output."""
-    pending_chan_id: builtins.bytes
+    pending_chan_id: _builtins.bytes
     """
     If non-zero, then this will be used as the pending channel ID on the wire
     protocol to initate the funding request. This is an optional field, and
     should only be set if the responder is already expecting a specific pending
     channel ID.
     """
-    thaw_height: builtins.int
+    thaw_height: _builtins.int
     """
     This uint32 indicates if this channel is to be considered 'frozen'. A frozen
     channel does not allow a cooperative channel close by the initiator. The
@@ -3693,53 +4443,56 @@ class ChanPointShim(google.protobuf.message.Message):
     channel. The height can be interpreted in two ways: as a relative height if
     the value is less than 500,000, or as an absolute height otherwise.
     """
-    musig2: builtins.bool
+    musig2: _builtins.bool
     """
     Indicates that the funding output is using a MuSig2 multi-sig output.
     """
-    @property
-    def chan_point(self) -> global___ChannelPoint:
+    @_builtins.property
+    def chan_point(self) -> Global___ChannelPoint:
         """The target channel point to refrence in created commitment transactions."""
 
-    @property
-    def local_key(self) -> global___KeyDescriptor:
+    @_builtins.property
+    def local_key(self) -> Global___KeyDescriptor:
         """Our local key to use when creating the multi-sig output."""
 
     def __init__(
         self,
         *,
-        amt: builtins.int = ...,
-        chan_point: global___ChannelPoint | None = ...,
-        local_key: global___KeyDescriptor | None = ...,
-        remote_key: builtins.bytes = ...,
-        pending_chan_id: builtins.bytes = ...,
-        thaw_height: builtins.int = ...,
-        musig2: builtins.bool = ...,
+        amt: _builtins.int = ...,
+        chan_point: Global___ChannelPoint | None = ...,
+        local_key: Global___KeyDescriptor | None = ...,
+        remote_key: _builtins.bytes = ...,
+        pending_chan_id: _builtins.bytes = ...,
+        thaw_height: _builtins.int = ...,
+        musig2: _builtins.bool = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_point", b"chan_point", "local_key", b"local_key"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["amt", b"amt", "chan_point", b"chan_point", "local_key", b"local_key", "musig2", b"musig2", "pending_chan_id", b"pending_chan_id", "remote_key", b"remote_key", "thaw_height", b"thaw_height"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point", "local_key", b"local_key"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amt", b"amt", "chan_point", b"chan_point", "local_key", b"local_key", "musig2", b"musig2", "pending_chan_id", b"pending_chan_id", "remote_key", b"remote_key", "thaw_height", b"thaw_height"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChanPointShim = ChanPointShim
+Global___ChanPointShim: _TypeAlias = ChanPointShim  # noqa: Y015
 
-@typing.final
-class PsbtShim(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PsbtShim(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    BASE_PSBT_FIELD_NUMBER: builtins.int
-    NO_PUBLISH_FIELD_NUMBER: builtins.int
-    pending_chan_id: builtins.bytes
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    BASE_PSBT_FIELD_NUMBER: _builtins.int
+    NO_PUBLISH_FIELD_NUMBER: _builtins.int
+    pending_chan_id: _builtins.bytes
     """
     A unique identifier of 32 random bytes that will be used as the pending
     channel ID to identify the PSBT state machine when interacting with it and
     on the wire protocol to initiate the funding request.
     """
-    base_psbt: builtins.bytes
+    base_psbt: _builtins.bytes
     """
     An optional base PSBT the new channel output will be added to. If this is
     non-empty, it must be a binary serialized PSBT.
     """
-    no_publish: builtins.bool
+    no_publish: _builtins.bool
     """
     If a channel should be part of a batch (multiple channel openings in one
     transaction), it can be dangerous if the whole batch transaction is
@@ -3751,29 +4504,33 @@ class PsbtShim(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        pending_chan_id: builtins.bytes = ...,
-        base_psbt: builtins.bytes = ...,
-        no_publish: builtins.bool = ...,
+        pending_chan_id: _builtins.bytes = ...,
+        base_psbt: _builtins.bytes = ...,
+        no_publish: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["base_psbt", b"base_psbt", "no_publish", b"no_publish", "pending_chan_id", b"pending_chan_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_psbt", b"base_psbt", "no_publish", b"no_publish", "pending_chan_id", b"pending_chan_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PsbtShim = PsbtShim
+Global___PsbtShim: _TypeAlias = PsbtShim  # noqa: Y015
 
-@typing.final
-class FundingShim(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FundingShim(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_POINT_SHIM_FIELD_NUMBER: builtins.int
-    PSBT_SHIM_FIELD_NUMBER: builtins.int
-    @property
-    def chan_point_shim(self) -> global___ChanPointShim:
+    CHAN_POINT_SHIM_FIELD_NUMBER: _builtins.int
+    PSBT_SHIM_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def chan_point_shim(self) -> Global___ChanPointShim:
         """
         A channel shim where the channel point was fully constructed outside
         of lnd's wallet and the transaction might already be published.
         """
 
-    @property
-    def psbt_shim(self) -> global___PsbtShim:
+    @_builtins.property
+    def psbt_shim(self) -> Global___PsbtShim:
         """
         A channel shim that uses a PSBT to fund and sign the channel funding
         transaction.
@@ -3782,47 +4539,55 @@ class FundingShim(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        chan_point_shim: global___ChanPointShim | None = ...,
-        psbt_shim: global___PsbtShim | None = ...,
+        chan_point_shim: Global___ChanPointShim | None = ...,
+        psbt_shim: Global___PsbtShim | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_point_shim", b"chan_point_shim", "psbt_shim", b"psbt_shim", "shim", b"shim"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["chan_point_shim", b"chan_point_shim", "psbt_shim", b"psbt_shim", "shim", b"shim"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["shim", b"shim"]) -> typing.Literal["chan_point_shim", "psbt_shim"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point_shim", b"chan_point_shim", "psbt_shim", b"psbt_shim", "shim", b"shim"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_point_shim", b"chan_point_shim", "psbt_shim", b"psbt_shim", "shim", b"shim"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_shim: _TypeAlias = _typing.Literal["chan_point_shim", "psbt_shim"]  # noqa: Y015
+    _WhichOneofArgType_shim: _TypeAlias = _typing.Literal["shim", b"shim"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_shim) -> _WhichOneofReturnType_shim | None: ...
 
-global___FundingShim = FundingShim
+Global___FundingShim: _TypeAlias = FundingShim  # noqa: Y015
 
-@typing.final
-class FundingShimCancel(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FundingShimCancel(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    pending_chan_id: builtins.bytes
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    pending_chan_id: _builtins.bytes
     """The pending channel ID of the channel to cancel the funding shim for."""
     def __init__(
         self,
         *,
-        pending_chan_id: builtins.bytes = ...,
+        pending_chan_id: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["pending_chan_id", b"pending_chan_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["pending_chan_id", b"pending_chan_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FundingShimCancel = FundingShimCancel
+Global___FundingShimCancel: _TypeAlias = FundingShimCancel  # noqa: Y015
 
-@typing.final
-class FundingPsbtVerify(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FundingPsbtVerify(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FUNDED_PSBT_FIELD_NUMBER: builtins.int
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    SKIP_FINALIZE_FIELD_NUMBER: builtins.int
-    funded_psbt: builtins.bytes
+    FUNDED_PSBT_FIELD_NUMBER: _builtins.int
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    SKIP_FINALIZE_FIELD_NUMBER: _builtins.int
+    funded_psbt: _builtins.bytes
     """
     The funded but not yet signed PSBT that sends the exact channel capacity
     amount to the PK script returned in the open channel message in a previous
     step.
     """
-    pending_chan_id: builtins.bytes
+    pending_chan_id: _builtins.bytes
     """The pending channel ID of the channel to get the PSBT for."""
-    skip_finalize: builtins.bool
+    skip_finalize: _builtins.bool
     """
     Can only be used if the no_publish flag was set to true in the OpenChannel
     call meaning that the caller is solely responsible for publishing the final
@@ -3838,30 +4603,34 @@ class FundingPsbtVerify(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        funded_psbt: builtins.bytes = ...,
-        pending_chan_id: builtins.bytes = ...,
-        skip_finalize: builtins.bool = ...,
+        funded_psbt: _builtins.bytes = ...,
+        pending_chan_id: _builtins.bytes = ...,
+        skip_finalize: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["funded_psbt", b"funded_psbt", "pending_chan_id", b"pending_chan_id", "skip_finalize", b"skip_finalize"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["funded_psbt", b"funded_psbt", "pending_chan_id", b"pending_chan_id", "skip_finalize", b"skip_finalize"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FundingPsbtVerify = FundingPsbtVerify
+Global___FundingPsbtVerify: _TypeAlias = FundingPsbtVerify  # noqa: Y015
 
-@typing.final
-class FundingPsbtFinalize(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FundingPsbtFinalize(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SIGNED_PSBT_FIELD_NUMBER: builtins.int
-    PENDING_CHAN_ID_FIELD_NUMBER: builtins.int
-    FINAL_RAW_TX_FIELD_NUMBER: builtins.int
-    signed_psbt: builtins.bytes
+    SIGNED_PSBT_FIELD_NUMBER: _builtins.int
+    PENDING_CHAN_ID_FIELD_NUMBER: _builtins.int
+    FINAL_RAW_TX_FIELD_NUMBER: _builtins.int
+    signed_psbt: _builtins.bytes
     """
     The funded PSBT that contains all witness data to send the exact channel
     capacity amount to the PK script returned in the open channel message in a
     previous step. Cannot be set at the same time as final_raw_tx.
     """
-    pending_chan_id: builtins.bytes
+    pending_chan_id: _builtins.bytes
     """The pending channel ID of the channel to get the PSBT for."""
-    final_raw_tx: builtins.bytes
+    final_raw_tx: _builtins.bytes
     """
     As an alternative to the signed PSBT with all witness data, the final raw
     wire format transaction can also be specified directly. Cannot be set at the
@@ -3870,44 +4639,48 @@ class FundingPsbtFinalize(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        signed_psbt: builtins.bytes = ...,
-        pending_chan_id: builtins.bytes = ...,
-        final_raw_tx: builtins.bytes = ...,
+        signed_psbt: _builtins.bytes = ...,
+        pending_chan_id: _builtins.bytes = ...,
+        final_raw_tx: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["final_raw_tx", b"final_raw_tx", "pending_chan_id", b"pending_chan_id", "signed_psbt", b"signed_psbt"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["final_raw_tx", b"final_raw_tx", "pending_chan_id", b"pending_chan_id", "signed_psbt", b"signed_psbt"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FundingPsbtFinalize = FundingPsbtFinalize
+Global___FundingPsbtFinalize: _TypeAlias = FundingPsbtFinalize  # noqa: Y015
 
-@typing.final
-class FundingTransitionMsg(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FundingTransitionMsg(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SHIM_REGISTER_FIELD_NUMBER: builtins.int
-    SHIM_CANCEL_FIELD_NUMBER: builtins.int
-    PSBT_VERIFY_FIELD_NUMBER: builtins.int
-    PSBT_FINALIZE_FIELD_NUMBER: builtins.int
-    @property
-    def shim_register(self) -> global___FundingShim:
+    SHIM_REGISTER_FIELD_NUMBER: _builtins.int
+    SHIM_CANCEL_FIELD_NUMBER: _builtins.int
+    PSBT_VERIFY_FIELD_NUMBER: _builtins.int
+    PSBT_FINALIZE_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def shim_register(self) -> Global___FundingShim:
         """
         The funding shim to register. This should be used before any
         channel funding has began by the remote party, as it is intended as a
         preparatory step for the full channel funding.
         """
 
-    @property
-    def shim_cancel(self) -> global___FundingShimCancel:
+    @_builtins.property
+    def shim_cancel(self) -> Global___FundingShimCancel:
         """Used to cancel an existing registered funding shim."""
 
-    @property
-    def psbt_verify(self) -> global___FundingPsbtVerify:
+    @_builtins.property
+    def psbt_verify(self) -> Global___FundingPsbtVerify:
         """
         Used to continue a funding flow that was initiated to be executed
         through a PSBT. This step verifies that the PSBT contains the correct
         outputs to fund the channel.
         """
 
-    @property
-    def psbt_finalize(self) -> global___FundingPsbtFinalize:
+    @_builtins.property
+    def psbt_finalize(self) -> Global___FundingPsbtFinalize:
         """
         Used to continue a funding flow that was initiated to be executed
         through a PSBT. This step finalizes the funded and signed PSBT, finishes
@@ -3918,165 +4691,194 @@ class FundingTransitionMsg(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        shim_register: global___FundingShim | None = ...,
-        shim_cancel: global___FundingShimCancel | None = ...,
-        psbt_verify: global___FundingPsbtVerify | None = ...,
-        psbt_finalize: global___FundingPsbtFinalize | None = ...,
+        shim_register: Global___FundingShim | None = ...,
+        shim_cancel: Global___FundingShimCancel | None = ...,
+        psbt_verify: Global___FundingPsbtVerify | None = ...,
+        psbt_finalize: Global___FundingPsbtFinalize | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["psbt_finalize", b"psbt_finalize", "psbt_verify", b"psbt_verify", "shim_cancel", b"shim_cancel", "shim_register", b"shim_register", "trigger", b"trigger"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["psbt_finalize", b"psbt_finalize", "psbt_verify", b"psbt_verify", "shim_cancel", b"shim_cancel", "shim_register", b"shim_register", "trigger", b"trigger"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["trigger", b"trigger"]) -> typing.Literal["shim_register", "shim_cancel", "psbt_verify", "psbt_finalize"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["psbt_finalize", b"psbt_finalize", "psbt_verify", b"psbt_verify", "shim_cancel", b"shim_cancel", "shim_register", b"shim_register", "trigger", b"trigger"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["psbt_finalize", b"psbt_finalize", "psbt_verify", b"psbt_verify", "shim_cancel", b"shim_cancel", "shim_register", b"shim_register", "trigger", b"trigger"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_trigger: _TypeAlias = _typing.Literal["shim_register", "shim_cancel", "psbt_verify", "psbt_finalize"]  # noqa: Y015
+    _WhichOneofArgType_trigger: _TypeAlias = _typing.Literal["trigger", b"trigger"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_trigger) -> _WhichOneofReturnType_trigger | None: ...
 
-global___FundingTransitionMsg = FundingTransitionMsg
+Global___FundingTransitionMsg: _TypeAlias = FundingTransitionMsg  # noqa: Y015
 
-@typing.final
-class FundingStateStepResp(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FundingStateStepResp(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FundingStateStepResp = FundingStateStepResp
+Global___FundingStateStepResp: _TypeAlias = FundingStateStepResp  # noqa: Y015
 
-@typing.final
-class PendingHTLC(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PendingHTLC(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    INCOMING_FIELD_NUMBER: builtins.int
-    AMOUNT_FIELD_NUMBER: builtins.int
-    OUTPOINT_FIELD_NUMBER: builtins.int
-    MATURITY_HEIGHT_FIELD_NUMBER: builtins.int
-    BLOCKS_TIL_MATURITY_FIELD_NUMBER: builtins.int
-    STAGE_FIELD_NUMBER: builtins.int
-    incoming: builtins.bool
+    INCOMING_FIELD_NUMBER: _builtins.int
+    AMOUNT_FIELD_NUMBER: _builtins.int
+    OUTPOINT_FIELD_NUMBER: _builtins.int
+    MATURITY_HEIGHT_FIELD_NUMBER: _builtins.int
+    BLOCKS_TIL_MATURITY_FIELD_NUMBER: _builtins.int
+    STAGE_FIELD_NUMBER: _builtins.int
+    incoming: _builtins.bool
     """The direction within the channel that the htlc was sent"""
-    amount: builtins.int
+    amount: _builtins.int
     """The total value of the htlc"""
-    outpoint: builtins.str
+    outpoint: _builtins.str
     """The final output to be swept back to the user's wallet"""
-    maturity_height: builtins.int
+    maturity_height: _builtins.int
     """The next block height at which we can spend the current stage"""
-    blocks_til_maturity: builtins.int
+    blocks_til_maturity: _builtins.int
     """
     The number of blocks remaining until the current stage can be swept.
     Negative values indicate how many blocks have passed since becoming
     mature.
     """
-    stage: builtins.int
+    stage: _builtins.int
     """Indicates whether the htlc is in its first or second stage of recovery"""
     def __init__(
         self,
         *,
-        incoming: builtins.bool = ...,
-        amount: builtins.int = ...,
-        outpoint: builtins.str = ...,
-        maturity_height: builtins.int = ...,
-        blocks_til_maturity: builtins.int = ...,
-        stage: builtins.int = ...,
+        incoming: _builtins.bool = ...,
+        amount: _builtins.int = ...,
+        outpoint: _builtins.str = ...,
+        maturity_height: _builtins.int = ...,
+        blocks_til_maturity: _builtins.int = ...,
+        stage: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["amount", b"amount", "blocks_til_maturity", b"blocks_til_maturity", "incoming", b"incoming", "maturity_height", b"maturity_height", "outpoint", b"outpoint", "stage", b"stage"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amount", b"amount", "blocks_til_maturity", b"blocks_til_maturity", "incoming", b"incoming", "maturity_height", b"maturity_height", "outpoint", b"outpoint", "stage", b"stage"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PendingHTLC = PendingHTLC
+Global___PendingHTLC: _TypeAlias = PendingHTLC  # noqa: Y015
 
-@typing.final
-class PendingChannelsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PendingChannelsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    INCLUDE_RAW_TX_FIELD_NUMBER: builtins.int
-    include_raw_tx: builtins.bool
+    INCLUDE_RAW_TX_FIELD_NUMBER: _builtins.int
+    include_raw_tx: _builtins.bool
     """Indicates whether to include the raw transaction hex for
     waiting_close_channels.
     """
     def __init__(
         self,
         *,
-        include_raw_tx: builtins.bool = ...,
+        include_raw_tx: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["include_raw_tx", b"include_raw_tx"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["include_raw_tx", b"include_raw_tx"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PendingChannelsRequest = PendingChannelsRequest
+Global___PendingChannelsRequest: _TypeAlias = PendingChannelsRequest  # noqa: Y015
 
-@typing.final
-class PendingChannelsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PendingChannelsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class PendingChannel(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class PendingChannel(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        REMOTE_NODE_PUB_FIELD_NUMBER: builtins.int
-        CHANNEL_POINT_FIELD_NUMBER: builtins.int
-        CAPACITY_FIELD_NUMBER: builtins.int
-        LOCAL_BALANCE_FIELD_NUMBER: builtins.int
-        REMOTE_BALANCE_FIELD_NUMBER: builtins.int
-        LOCAL_CHAN_RESERVE_SAT_FIELD_NUMBER: builtins.int
-        REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: builtins.int
-        INITIATOR_FIELD_NUMBER: builtins.int
-        COMMITMENT_TYPE_FIELD_NUMBER: builtins.int
-        NUM_FORWARDING_PACKAGES_FIELD_NUMBER: builtins.int
-        CHAN_STATUS_FLAGS_FIELD_NUMBER: builtins.int
-        PRIVATE_FIELD_NUMBER: builtins.int
-        MEMO_FIELD_NUMBER: builtins.int
-        remote_node_pub: builtins.str
-        channel_point: builtins.str
-        capacity: builtins.int
-        local_balance: builtins.int
-        remote_balance: builtins.int
-        local_chan_reserve_sat: builtins.int
+        REMOTE_NODE_PUB_FIELD_NUMBER: _builtins.int
+        CHANNEL_POINT_FIELD_NUMBER: _builtins.int
+        CAPACITY_FIELD_NUMBER: _builtins.int
+        LOCAL_BALANCE_FIELD_NUMBER: _builtins.int
+        REMOTE_BALANCE_FIELD_NUMBER: _builtins.int
+        LOCAL_CHAN_RESERVE_SAT_FIELD_NUMBER: _builtins.int
+        REMOTE_CHAN_RESERVE_SAT_FIELD_NUMBER: _builtins.int
+        INITIATOR_FIELD_NUMBER: _builtins.int
+        COMMITMENT_TYPE_FIELD_NUMBER: _builtins.int
+        NUM_FORWARDING_PACKAGES_FIELD_NUMBER: _builtins.int
+        CHAN_STATUS_FLAGS_FIELD_NUMBER: _builtins.int
+        PRIVATE_FIELD_NUMBER: _builtins.int
+        MEMO_FIELD_NUMBER: _builtins.int
+        CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+        remote_node_pub: _builtins.str
+        channel_point: _builtins.str
+        capacity: _builtins.int
+        local_balance: _builtins.int
+        remote_balance: _builtins.int
+        local_chan_reserve_sat: _builtins.int
         """The minimum satoshis this node is required to reserve in its
         balance.
         """
-        remote_chan_reserve_sat: builtins.int
+        remote_chan_reserve_sat: _builtins.int
         """
         The minimum satoshis the other node is required to reserve in its
         balance.
         """
-        initiator: global___Initiator.ValueType
+        initiator: Global___Initiator.ValueType
         """The party that initiated opening the channel."""
-        commitment_type: global___CommitmentType.ValueType
+        commitment_type: Global___CommitmentType.ValueType
         """The commitment type used by this channel."""
-        num_forwarding_packages: builtins.int
+        num_forwarding_packages: _builtins.int
         """Total number of forwarding packages created in this channel."""
-        chan_status_flags: builtins.str
+        chan_status_flags: _builtins.str
         """A set of flags showing the current state of the channel."""
-        private: builtins.bool
+        private: _builtins.bool
         """Whether this channel is advertised to the network or not."""
-        memo: builtins.str
+        memo: _builtins.str
         """
         An optional note-to-self to go along with the channel containing some
         useful information. This is only ever stored locally and in no way
         impacts the channel's operation.
         """
+        custom_channel_data: _builtins.bytes
+        """
+        Custom channel data that might be populated in custom channels.
+        """
         def __init__(
             self,
             *,
-            remote_node_pub: builtins.str = ...,
-            channel_point: builtins.str = ...,
-            capacity: builtins.int = ...,
-            local_balance: builtins.int = ...,
-            remote_balance: builtins.int = ...,
-            local_chan_reserve_sat: builtins.int = ...,
-            remote_chan_reserve_sat: builtins.int = ...,
-            initiator: global___Initiator.ValueType = ...,
-            commitment_type: global___CommitmentType.ValueType = ...,
-            num_forwarding_packages: builtins.int = ...,
-            chan_status_flags: builtins.str = ...,
-            private: builtins.bool = ...,
-            memo: builtins.str = ...,
+            remote_node_pub: _builtins.str = ...,
+            channel_point: _builtins.str = ...,
+            capacity: _builtins.int = ...,
+            local_balance: _builtins.int = ...,
+            remote_balance: _builtins.int = ...,
+            local_chan_reserve_sat: _builtins.int = ...,
+            remote_chan_reserve_sat: _builtins.int = ...,
+            initiator: Global___Initiator.ValueType = ...,
+            commitment_type: Global___CommitmentType.ValueType = ...,
+            num_forwarding_packages: _builtins.int = ...,
+            chan_status_flags: _builtins.str = ...,
+            private: _builtins.bool = ...,
+            memo: _builtins.str = ...,
+            custom_channel_data: _builtins.bytes = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["capacity", b"capacity", "chan_status_flags", b"chan_status_flags", "channel_point", b"channel_point", "commitment_type", b"commitment_type", "initiator", b"initiator", "local_balance", b"local_balance", "local_chan_reserve_sat", b"local_chan_reserve_sat", "memo", b"memo", "num_forwarding_packages", b"num_forwarding_packages", "private", b"private", "remote_balance", b"remote_balance", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_node_pub", b"remote_node_pub"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["capacity", b"capacity", "chan_status_flags", b"chan_status_flags", "channel_point", b"channel_point", "commitment_type", b"commitment_type", "custom_channel_data", b"custom_channel_data", "initiator", b"initiator", "local_balance", b"local_balance", "local_chan_reserve_sat", b"local_chan_reserve_sat", "memo", b"memo", "num_forwarding_packages", b"num_forwarding_packages", "private", b"private", "remote_balance", b"remote_balance", "remote_chan_reserve_sat", b"remote_chan_reserve_sat", "remote_node_pub", b"remote_node_pub"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    @typing.final
-    class PendingOpenChannel(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class PendingOpenChannel(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        CHANNEL_FIELD_NUMBER: builtins.int
-        COMMIT_FEE_FIELD_NUMBER: builtins.int
-        COMMIT_WEIGHT_FIELD_NUMBER: builtins.int
-        FEE_PER_KW_FIELD_NUMBER: builtins.int
-        FUNDING_EXPIRY_BLOCKS_FIELD_NUMBER: builtins.int
-        commit_fee: builtins.int
+        CHANNEL_FIELD_NUMBER: _builtins.int
+        COMMIT_FEE_FIELD_NUMBER: _builtins.int
+        COMMIT_WEIGHT_FIELD_NUMBER: _builtins.int
+        FEE_PER_KW_FIELD_NUMBER: _builtins.int
+        FUNDING_EXPIRY_BLOCKS_FIELD_NUMBER: _builtins.int
+        CONFIRMATIONS_UNTIL_ACTIVE_FIELD_NUMBER: _builtins.int
+        CONFIRMATION_HEIGHT_FIELD_NUMBER: _builtins.int
+        commit_fee: _builtins.int
         """
         The amount calculated to be paid in fees for the current set of
         commitment transactions. The fee amount is persisted with the channel
@@ -4084,15 +4886,15 @@ class PendingChannelsResponse(google.protobuf.message.Message):
         each channel state update, including updates that happen after a system
         restart.
         """
-        commit_weight: builtins.int
+        commit_weight: _builtins.int
         """The weight of the commitment transaction"""
-        fee_per_kw: builtins.int
+        fee_per_kw: _builtins.int
         """
         The required number of satoshis per kilo-weight that the requester will
         pay at all times, for both the funding transaction and commitment
         transaction. This value can later be updated once the channel is open.
         """
-        funding_expiry_blocks: builtins.int
+        funding_expiry_blocks: _builtins.int
         """The number of blocks until the funding transaction is considered
         expired. If this value gets close to zero, there is a risk that the
         channel funding will be canceled by the channel responder. The
@@ -4103,45 +4905,87 @@ class PendingChannelsResponse(google.protobuf.message.Message):
         very likely canceled the funding and the channel will never become
         fully operational.
         """
-        @property
-        def channel(self) -> global___PendingChannelsResponse.PendingChannel:
+        confirmations_until_active: _builtins.int
+        """The number of blocks remaining until the channel status changes from
+        pending to active. A value of 0 indicates that the channel is now
+        active.
+
+        "Active" here means both channel peers have the channel marked OPEN
+        and can immediately start using it. For public channels, this does
+        not imply a channel_announcement has been gossiped. It only becomes
+        public on the network after 6 on‐chain confirmations.
+        See BOLT07 "Routing Gossip":
+        https://github.com/lightning/bolts/blob/master/07-routing-gossip.md
+
+        ZeroConf channels bypass the pending state entirely: they are marked
+        active immediately upon creation, so they never show up as "pending".
+        """
+        confirmation_height: _builtins.int
+        """The confirmation height records the block height at which the funding
+        transaction was first confirmed.
+        """
+        @_builtins.property
+        def channel(self) -> Global___PendingChannelsResponse.PendingChannel:
             """The pending channel"""
 
         def __init__(
             self,
             *,
-            channel: global___PendingChannelsResponse.PendingChannel | None = ...,
-            commit_fee: builtins.int = ...,
-            commit_weight: builtins.int = ...,
-            fee_per_kw: builtins.int = ...,
-            funding_expiry_blocks: builtins.int = ...,
+            channel: Global___PendingChannelsResponse.PendingChannel | None = ...,
+            commit_fee: _builtins.int = ...,
+            commit_weight: _builtins.int = ...,
+            fee_per_kw: _builtins.int = ...,
+            funding_expiry_blocks: _builtins.int = ...,
+            confirmations_until_active: _builtins.int = ...,
+            confirmation_height: _builtins.int = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["channel", b"channel"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["channel", b"channel", "commit_fee", b"commit_fee", "commit_weight", b"commit_weight", "fee_per_kw", b"fee_per_kw", "funding_expiry_blocks", b"funding_expiry_blocks"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel", "commit_fee", b"commit_fee", "commit_weight", b"commit_weight", "confirmation_height", b"confirmation_height", "confirmations_until_active", b"confirmations_until_active", "fee_per_kw", b"fee_per_kw", "funding_expiry_blocks", b"funding_expiry_blocks"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    @typing.final
-    class WaitingCloseChannel(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class WaitingCloseChannel(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        CHANNEL_FIELD_NUMBER: builtins.int
-        LIMBO_BALANCE_FIELD_NUMBER: builtins.int
-        COMMITMENTS_FIELD_NUMBER: builtins.int
-        CLOSING_TXID_FIELD_NUMBER: builtins.int
-        CLOSING_TX_HEX_FIELD_NUMBER: builtins.int
-        limbo_balance: builtins.int
+        CHANNEL_FIELD_NUMBER: _builtins.int
+        LIMBO_BALANCE_FIELD_NUMBER: _builtins.int
+        COMMITMENTS_FIELD_NUMBER: _builtins.int
+        CLOSING_TXID_FIELD_NUMBER: _builtins.int
+        CLOSING_TX_HEX_FIELD_NUMBER: _builtins.int
+        BLOCKS_TIL_CLOSE_CONFIRMED_FIELD_NUMBER: _builtins.int
+        CLOSE_HEIGHT_FIELD_NUMBER: _builtins.int
+        limbo_balance: _builtins.int
         """The balance in satoshis encumbered in this channel"""
-        closing_txid: builtins.str
+        closing_txid: _builtins.str
         """The transaction id of the closing transaction"""
-        closing_tx_hex: builtins.str
+        closing_tx_hex: _builtins.str
         """The raw hex encoded bytes of the closing transaction. Included if
         include_raw_tx in the request is true.
         """
-        @property
-        def channel(self) -> global___PendingChannelsResponse.PendingChannel:
+        blocks_til_close_confirmed: _builtins.int
+        """
+        Remaining number of confirmations until the channel closure is
+        considered final and removed from waiting close. Channel closes
+        require multiple confirmations for reorg protection — the exact
+        number scales with channel capacity. A closing transaction that
+        gets reorganized out of the chain resets this counter. When the
+        closing transaction is not yet confirmed, this value equals the
+        total number of confirmations required.
+        """
+        close_height: _builtins.int
+        """
+        The block height at which the closing transaction was first confirmed.
+        This will be zero if the closing transaction has not yet confirmed, or
+        if this information is not available for older channels.
+        """
+        @_builtins.property
+        def channel(self) -> Global___PendingChannelsResponse.PendingChannel:
             """The pending channel waiting for closing tx to confirm"""
 
-        @property
-        def commitments(self) -> global___PendingChannelsResponse.Commitments:
+        @_builtins.property
+        def commitments(self) -> Global___PendingChannelsResponse.Commitments:
             """
             A list of valid commitment transactions. Any of these can confirm at
             this point.
@@ -4150,42 +4994,47 @@ class PendingChannelsResponse(google.protobuf.message.Message):
         def __init__(
             self,
             *,
-            channel: global___PendingChannelsResponse.PendingChannel | None = ...,
-            limbo_balance: builtins.int = ...,
-            commitments: global___PendingChannelsResponse.Commitments | None = ...,
-            closing_txid: builtins.str = ...,
-            closing_tx_hex: builtins.str = ...,
+            channel: Global___PendingChannelsResponse.PendingChannel | None = ...,
+            limbo_balance: _builtins.int = ...,
+            commitments: Global___PendingChannelsResponse.Commitments | None = ...,
+            closing_txid: _builtins.str = ...,
+            closing_tx_hex: _builtins.str = ...,
+            blocks_til_close_confirmed: _builtins.int = ...,
+            close_height: _builtins.int = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["channel", b"channel", "commitments", b"commitments"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["channel", b"channel", "closing_tx_hex", b"closing_tx_hex", "closing_txid", b"closing_txid", "commitments", b"commitments", "limbo_balance", b"limbo_balance"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel", "commitments", b"commitments"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["blocks_til_close_confirmed", b"blocks_til_close_confirmed", "channel", b"channel", "close_height", b"close_height", "closing_tx_hex", b"closing_tx_hex", "closing_txid", b"closing_txid", "commitments", b"commitments", "limbo_balance", b"limbo_balance"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    @typing.final
-    class Commitments(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class Commitments(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        LOCAL_TXID_FIELD_NUMBER: builtins.int
-        REMOTE_TXID_FIELD_NUMBER: builtins.int
-        REMOTE_PENDING_TXID_FIELD_NUMBER: builtins.int
-        LOCAL_COMMIT_FEE_SAT_FIELD_NUMBER: builtins.int
-        REMOTE_COMMIT_FEE_SAT_FIELD_NUMBER: builtins.int
-        REMOTE_PENDING_COMMIT_FEE_SAT_FIELD_NUMBER: builtins.int
-        local_txid: builtins.str
+        LOCAL_TXID_FIELD_NUMBER: _builtins.int
+        REMOTE_TXID_FIELD_NUMBER: _builtins.int
+        REMOTE_PENDING_TXID_FIELD_NUMBER: _builtins.int
+        LOCAL_COMMIT_FEE_SAT_FIELD_NUMBER: _builtins.int
+        REMOTE_COMMIT_FEE_SAT_FIELD_NUMBER: _builtins.int
+        REMOTE_PENDING_COMMIT_FEE_SAT_FIELD_NUMBER: _builtins.int
+        local_txid: _builtins.str
         """Hash of the local version of the commitment tx."""
-        remote_txid: builtins.str
+        remote_txid: _builtins.str
         """Hash of the remote version of the commitment tx."""
-        remote_pending_txid: builtins.str
+        remote_pending_txid: _builtins.str
         """Hash of the remote pending version of the commitment tx."""
-        local_commit_fee_sat: builtins.int
+        local_commit_fee_sat: _builtins.int
         """
         The amount in satoshis calculated to be paid in fees for the local
         commitment.
         """
-        remote_commit_fee_sat: builtins.int
+        remote_commit_fee_sat: _builtins.int
         """
         The amount in satoshis calculated to be paid in fees for the remote
         commitment.
         """
-        remote_pending_commit_fee_sat: builtins.int
+        remote_pending_commit_fee_sat: _builtins.int
         """
         The amount in satoshis calculated to be paid in fees for the remote
         pending commitment.
@@ -4193,46 +5042,53 @@ class PendingChannelsResponse(google.protobuf.message.Message):
         def __init__(
             self,
             *,
-            local_txid: builtins.str = ...,
-            remote_txid: builtins.str = ...,
-            remote_pending_txid: builtins.str = ...,
-            local_commit_fee_sat: builtins.int = ...,
-            remote_commit_fee_sat: builtins.int = ...,
-            remote_pending_commit_fee_sat: builtins.int = ...,
+            local_txid: _builtins.str = ...,
+            remote_txid: _builtins.str = ...,
+            remote_pending_txid: _builtins.str = ...,
+            local_commit_fee_sat: _builtins.int = ...,
+            remote_commit_fee_sat: _builtins.int = ...,
+            remote_pending_commit_fee_sat: _builtins.int = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["local_commit_fee_sat", b"local_commit_fee_sat", "local_txid", b"local_txid", "remote_commit_fee_sat", b"remote_commit_fee_sat", "remote_pending_commit_fee_sat", b"remote_pending_commit_fee_sat", "remote_pending_txid", b"remote_pending_txid", "remote_txid", b"remote_txid"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["local_commit_fee_sat", b"local_commit_fee_sat", "local_txid", b"local_txid", "remote_commit_fee_sat", b"remote_commit_fee_sat", "remote_pending_commit_fee_sat", b"remote_pending_commit_fee_sat", "remote_pending_txid", b"remote_pending_txid", "remote_txid", b"remote_txid"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    @typing.final
-    class ClosedChannel(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class ClosedChannel(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        CHANNEL_FIELD_NUMBER: builtins.int
-        CLOSING_TXID_FIELD_NUMBER: builtins.int
-        closing_txid: builtins.str
+        CHANNEL_FIELD_NUMBER: _builtins.int
+        CLOSING_TXID_FIELD_NUMBER: _builtins.int
+        closing_txid: _builtins.str
         """The transaction id of the closing transaction"""
-        @property
-        def channel(self) -> global___PendingChannelsResponse.PendingChannel:
+        @_builtins.property
+        def channel(self) -> Global___PendingChannelsResponse.PendingChannel:
             """The pending channel to be closed"""
 
         def __init__(
             self,
             *,
-            channel: global___PendingChannelsResponse.PendingChannel | None = ...,
-            closing_txid: builtins.str = ...,
+            channel: Global___PendingChannelsResponse.PendingChannel | None = ...,
+            closing_txid: _builtins.str = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["channel", b"channel"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["channel", b"channel", "closing_txid", b"closing_txid"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel", "closing_txid", b"closing_txid"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    @typing.final
-    class ForceClosedChannel(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class ForceClosedChannel(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
         class _AnchorState:
-            ValueType = typing.NewType("ValueType", builtins.int)
-            V: typing_extensions.TypeAlias = ValueType
+            ValueType = _typing.NewType("ValueType", _builtins.int)
+            V: _TypeAlias = ValueType  # noqa: Y015
 
-        class _AnchorStateEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[PendingChannelsResponse.ForceClosedChannel._AnchorState.ValueType], builtins.type):
-            DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+        class _AnchorStateEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[PendingChannelsResponse.ForceClosedChannel._AnchorState.ValueType], _builtins.type):
+            DESCRIPTOR: _descriptor.EnumDescriptor
             LIMBO: PendingChannelsResponse.ForceClosedChannel._AnchorState.ValueType  # 0
             """The recovered_balance is zero and limbo_balance is non-zero."""
             RECOVERED: PendingChannelsResponse.ForceClosedChannel._AnchorState.ValueType  # 1
@@ -4254,116 +5110,156 @@ class PendingChannelsResponse(google.protobuf.message.Message):
         LOST: PendingChannelsResponse.ForceClosedChannel.AnchorState.ValueType  # 2
         """A state that is neither LIMBO nor RECOVERED."""
 
-        CHANNEL_FIELD_NUMBER: builtins.int
-        CLOSING_TXID_FIELD_NUMBER: builtins.int
-        LIMBO_BALANCE_FIELD_NUMBER: builtins.int
-        MATURITY_HEIGHT_FIELD_NUMBER: builtins.int
-        BLOCKS_TIL_MATURITY_FIELD_NUMBER: builtins.int
-        RECOVERED_BALANCE_FIELD_NUMBER: builtins.int
-        PENDING_HTLCS_FIELD_NUMBER: builtins.int
-        ANCHOR_FIELD_NUMBER: builtins.int
-        closing_txid: builtins.str
+        CHANNEL_FIELD_NUMBER: _builtins.int
+        CLOSING_TXID_FIELD_NUMBER: _builtins.int
+        LIMBO_BALANCE_FIELD_NUMBER: _builtins.int
+        MATURITY_HEIGHT_FIELD_NUMBER: _builtins.int
+        BLOCKS_TIL_MATURITY_FIELD_NUMBER: _builtins.int
+        RECOVERED_BALANCE_FIELD_NUMBER: _builtins.int
+        PENDING_HTLCS_FIELD_NUMBER: _builtins.int
+        ANCHOR_FIELD_NUMBER: _builtins.int
+        closing_txid: _builtins.str
         """The transaction id of the closing transaction"""
-        limbo_balance: builtins.int
+        limbo_balance: _builtins.int
         """The balance in satoshis encumbered in this pending channel"""
-        maturity_height: builtins.int
+        maturity_height: _builtins.int
         """The height at which funds can be swept into the wallet"""
-        blocks_til_maturity: builtins.int
+        blocks_til_maturity: _builtins.int
         """
         Remaining # of blocks until the commitment output can be swept.
         Negative values indicate how many blocks have passed since becoming
         mature.
         """
-        recovered_balance: builtins.int
+        recovered_balance: _builtins.int
         """The total value of funds successfully recovered from this channel"""
-        anchor: global___PendingChannelsResponse.ForceClosedChannel.AnchorState.ValueType
-        @property
-        def channel(self) -> global___PendingChannelsResponse.PendingChannel:
+        anchor: Global___PendingChannelsResponse.ForceClosedChannel.AnchorState.ValueType
+        @_builtins.property
+        def channel(self) -> Global___PendingChannelsResponse.PendingChannel:
             """The pending channel to be force closed"""
 
-        @property
-        def pending_htlcs(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___PendingHTLC]: ...
+        @_builtins.property
+        def pending_htlcs(self) -> _containers.RepeatedCompositeFieldContainer[Global___PendingHTLC]: ...
         def __init__(
             self,
             *,
-            channel: global___PendingChannelsResponse.PendingChannel | None = ...,
-            closing_txid: builtins.str = ...,
-            limbo_balance: builtins.int = ...,
-            maturity_height: builtins.int = ...,
-            blocks_til_maturity: builtins.int = ...,
-            recovered_balance: builtins.int = ...,
-            pending_htlcs: collections.abc.Iterable[global___PendingHTLC] | None = ...,
-            anchor: global___PendingChannelsResponse.ForceClosedChannel.AnchorState.ValueType = ...,
+            channel: Global___PendingChannelsResponse.PendingChannel | None = ...,
+            closing_txid: _builtins.str = ...,
+            limbo_balance: _builtins.int = ...,
+            maturity_height: _builtins.int = ...,
+            blocks_til_maturity: _builtins.int = ...,
+            recovered_balance: _builtins.int = ...,
+            pending_htlcs: _abc.Iterable[Global___PendingHTLC] | None = ...,
+            anchor: Global___PendingChannelsResponse.ForceClosedChannel.AnchorState.ValueType = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["channel", b"channel"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["anchor", b"anchor", "blocks_til_maturity", b"blocks_til_maturity", "channel", b"channel", "closing_txid", b"closing_txid", "limbo_balance", b"limbo_balance", "maturity_height", b"maturity_height", "pending_htlcs", b"pending_htlcs", "recovered_balance", b"recovered_balance"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["anchor", b"anchor", "blocks_til_maturity", b"blocks_til_maturity", "channel", b"channel", "closing_txid", b"closing_txid", "limbo_balance", b"limbo_balance", "maturity_height", b"maturity_height", "pending_htlcs", b"pending_htlcs", "recovered_balance", b"recovered_balance"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    TOTAL_LIMBO_BALANCE_FIELD_NUMBER: builtins.int
-    PENDING_OPEN_CHANNELS_FIELD_NUMBER: builtins.int
-    PENDING_CLOSING_CHANNELS_FIELD_NUMBER: builtins.int
-    PENDING_FORCE_CLOSING_CHANNELS_FIELD_NUMBER: builtins.int
-    WAITING_CLOSE_CHANNELS_FIELD_NUMBER: builtins.int
-    total_limbo_balance: builtins.int
+    TOTAL_LIMBO_BALANCE_FIELD_NUMBER: _builtins.int
+    PENDING_OPEN_CHANNELS_FIELD_NUMBER: _builtins.int
+    PENDING_CLOSING_CHANNELS_FIELD_NUMBER: _builtins.int
+    PENDING_FORCE_CLOSING_CHANNELS_FIELD_NUMBER: _builtins.int
+    WAITING_CLOSE_CHANNELS_FIELD_NUMBER: _builtins.int
+    total_limbo_balance: _builtins.int
     """The balance in satoshis encumbered in pending channels"""
-    @property
-    def pending_open_channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___PendingChannelsResponse.PendingOpenChannel]:
+    @_builtins.property
+    def pending_open_channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___PendingChannelsResponse.PendingOpenChannel]:
         """Channels pending opening"""
 
-    @property
-    def pending_closing_channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___PendingChannelsResponse.ClosedChannel]:
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def pending_closing_channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___PendingChannelsResponse.ClosedChannel]:
         """
         Deprecated: Channels pending closing previously contained cooperatively
         closed channels with a single confirmation. These channels are now
         considered closed from the time we see them on chain.
         """
 
-    @property
-    def pending_force_closing_channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___PendingChannelsResponse.ForceClosedChannel]:
+    @_builtins.property
+    def pending_force_closing_channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___PendingChannelsResponse.ForceClosedChannel]:
         """Channels pending force closing"""
 
-    @property
-    def waiting_close_channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___PendingChannelsResponse.WaitingCloseChannel]:
+    @_builtins.property
+    def waiting_close_channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___PendingChannelsResponse.WaitingCloseChannel]:
         """Channels waiting for closing tx to confirm"""
 
     def __init__(
         self,
         *,
-        total_limbo_balance: builtins.int = ...,
-        pending_open_channels: collections.abc.Iterable[global___PendingChannelsResponse.PendingOpenChannel] | None = ...,
-        pending_closing_channels: collections.abc.Iterable[global___PendingChannelsResponse.ClosedChannel] | None = ...,
-        pending_force_closing_channels: collections.abc.Iterable[global___PendingChannelsResponse.ForceClosedChannel] | None = ...,
-        waiting_close_channels: collections.abc.Iterable[global___PendingChannelsResponse.WaitingCloseChannel] | None = ...,
+        total_limbo_balance: _builtins.int = ...,
+        pending_open_channels: _abc.Iterable[Global___PendingChannelsResponse.PendingOpenChannel] | None = ...,
+        pending_closing_channels: _abc.Iterable[Global___PendingChannelsResponse.ClosedChannel] | None = ...,
+        pending_force_closing_channels: _abc.Iterable[Global___PendingChannelsResponse.ForceClosedChannel] | None = ...,
+        waiting_close_channels: _abc.Iterable[Global___PendingChannelsResponse.WaitingCloseChannel] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["pending_closing_channels", b"pending_closing_channels", "pending_force_closing_channels", b"pending_force_closing_channels", "pending_open_channels", b"pending_open_channels", "total_limbo_balance", b"total_limbo_balance", "waiting_close_channels", b"waiting_close_channels"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["pending_closing_channels", b"pending_closing_channels", "pending_force_closing_channels", b"pending_force_closing_channels", "pending_open_channels", b"pending_open_channels", "total_limbo_balance", b"total_limbo_balance", "waiting_close_channels", b"waiting_close_channels"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PendingChannelsResponse = PendingChannelsResponse
+Global___PendingChannelsResponse: _TypeAlias = PendingChannelsResponse  # noqa: Y015
 
-@typing.final
-class ChannelEventSubscription(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelEventSubscription(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelEventSubscription = ChannelEventSubscription
+Global___ChannelEventSubscription: _TypeAlias = ChannelEventSubscription  # noqa: Y015
 
-@typing.final
-class ChannelEventUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelCommitUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    CHANNEL_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def channel(self) -> Global___Channel: ...
+    def __init__(
+        self,
+        *,
+        channel: Global___Channel | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ChannelCommitUpdate: _TypeAlias = ChannelCommitUpdate  # noqa: Y015
+
+@_typing.final
+class ChannelEventUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _UpdateType:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _UpdateTypeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[ChannelEventUpdate._UpdateType.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    class _UpdateTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[ChannelEventUpdate._UpdateType.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
         OPEN_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 0
         CLOSED_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 1
         ACTIVE_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 2
         INACTIVE_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 3
         PENDING_OPEN_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 4
         FULLY_RESOLVED_CHANNEL: ChannelEventUpdate._UpdateType.ValueType  # 5
+        CHANNEL_FUNDING_TIMEOUT: ChannelEventUpdate._UpdateType.ValueType  # 6
+        """
+        Emitted when a pending responder channel is canceled before opening,
+        either because its funding transaction did not confirm in time or
+        because the confirmed funding transaction failed validation.
+        """
+        CHANNEL_UPDATE: ChannelEventUpdate._UpdateType.ValueType  # 7
 
     class UpdateType(_UpdateType, metaclass=_UpdateTypeEnumTypeWrapper): ...
     OPEN_CHANNEL: ChannelEventUpdate.UpdateType.ValueType  # 0
@@ -4372,75 +5268,104 @@ class ChannelEventUpdate(google.protobuf.message.Message):
     INACTIVE_CHANNEL: ChannelEventUpdate.UpdateType.ValueType  # 3
     PENDING_OPEN_CHANNEL: ChannelEventUpdate.UpdateType.ValueType  # 4
     FULLY_RESOLVED_CHANNEL: ChannelEventUpdate.UpdateType.ValueType  # 5
+    CHANNEL_FUNDING_TIMEOUT: ChannelEventUpdate.UpdateType.ValueType  # 6
+    """
+    Emitted when a pending responder channel is canceled before opening,
+    either because its funding transaction did not confirm in time or
+    because the confirmed funding transaction failed validation.
+    """
+    CHANNEL_UPDATE: ChannelEventUpdate.UpdateType.ValueType  # 7
 
-    OPEN_CHANNEL_FIELD_NUMBER: builtins.int
-    CLOSED_CHANNEL_FIELD_NUMBER: builtins.int
-    ACTIVE_CHANNEL_FIELD_NUMBER: builtins.int
-    INACTIVE_CHANNEL_FIELD_NUMBER: builtins.int
-    PENDING_OPEN_CHANNEL_FIELD_NUMBER: builtins.int
-    FULLY_RESOLVED_CHANNEL_FIELD_NUMBER: builtins.int
-    TYPE_FIELD_NUMBER: builtins.int
-    type: global___ChannelEventUpdate.UpdateType.ValueType
-    @property
-    def open_channel(self) -> global___Channel: ...
-    @property
-    def closed_channel(self) -> global___ChannelCloseSummary: ...
-    @property
-    def active_channel(self) -> global___ChannelPoint: ...
-    @property
-    def inactive_channel(self) -> global___ChannelPoint: ...
-    @property
-    def pending_open_channel(self) -> global___PendingUpdate: ...
-    @property
-    def fully_resolved_channel(self) -> global___ChannelPoint: ...
+    OPEN_CHANNEL_FIELD_NUMBER: _builtins.int
+    CLOSED_CHANNEL_FIELD_NUMBER: _builtins.int
+    ACTIVE_CHANNEL_FIELD_NUMBER: _builtins.int
+    INACTIVE_CHANNEL_FIELD_NUMBER: _builtins.int
+    PENDING_OPEN_CHANNEL_FIELD_NUMBER: _builtins.int
+    FULLY_RESOLVED_CHANNEL_FIELD_NUMBER: _builtins.int
+    CHANNEL_FUNDING_TIMEOUT_FIELD_NUMBER: _builtins.int
+    UPDATED_CHANNEL_FIELD_NUMBER: _builtins.int
+    TYPE_FIELD_NUMBER: _builtins.int
+    type: Global___ChannelEventUpdate.UpdateType.ValueType
+    @_builtins.property
+    def open_channel(self) -> Global___Channel: ...
+    @_builtins.property
+    def closed_channel(self) -> Global___ChannelCloseSummary: ...
+    @_builtins.property
+    def active_channel(self) -> Global___ChannelPoint: ...
+    @_builtins.property
+    def inactive_channel(self) -> Global___ChannelPoint: ...
+    @_builtins.property
+    def pending_open_channel(self) -> Global___PendingUpdate: ...
+    @_builtins.property
+    def fully_resolved_channel(self) -> Global___ChannelPoint: ...
+    @_builtins.property
+    def channel_funding_timeout(self) -> Global___ChannelPoint:
+        """
+        Emitted when a pending responder channel is canceled before opening,
+        either because its funding transaction did not confirm in time or
+        because the confirmed funding transaction failed validation.
+        """
+
+    @_builtins.property
+    def updated_channel(self) -> Global___ChannelCommitUpdate: ...
     def __init__(
         self,
         *,
-        open_channel: global___Channel | None = ...,
-        closed_channel: global___ChannelCloseSummary | None = ...,
-        active_channel: global___ChannelPoint | None = ...,
-        inactive_channel: global___ChannelPoint | None = ...,
-        pending_open_channel: global___PendingUpdate | None = ...,
-        fully_resolved_channel: global___ChannelPoint | None = ...,
-        type: global___ChannelEventUpdate.UpdateType.ValueType = ...,
+        open_channel: Global___Channel | None = ...,
+        closed_channel: Global___ChannelCloseSummary | None = ...,
+        active_channel: Global___ChannelPoint | None = ...,
+        inactive_channel: Global___ChannelPoint | None = ...,
+        pending_open_channel: Global___PendingUpdate | None = ...,
+        fully_resolved_channel: Global___ChannelPoint | None = ...,
+        channel_funding_timeout: Global___ChannelPoint | None = ...,
+        updated_channel: Global___ChannelCommitUpdate | None = ...,
+        type: Global___ChannelEventUpdate.UpdateType.ValueType = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["active_channel", b"active_channel", "channel", b"channel", "closed_channel", b"closed_channel", "fully_resolved_channel", b"fully_resolved_channel", "inactive_channel", b"inactive_channel", "open_channel", b"open_channel", "pending_open_channel", b"pending_open_channel"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["active_channel", b"active_channel", "channel", b"channel", "closed_channel", b"closed_channel", "fully_resolved_channel", b"fully_resolved_channel", "inactive_channel", b"inactive_channel", "open_channel", b"open_channel", "pending_open_channel", b"pending_open_channel", "type", b"type"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["channel", b"channel"]) -> typing.Literal["open_channel", "closed_channel", "active_channel", "inactive_channel", "pending_open_channel", "fully_resolved_channel"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["active_channel", b"active_channel", "channel", b"channel", "channel_funding_timeout", b"channel_funding_timeout", "closed_channel", b"closed_channel", "fully_resolved_channel", b"fully_resolved_channel", "inactive_channel", b"inactive_channel", "open_channel", b"open_channel", "pending_open_channel", b"pending_open_channel", "updated_channel", b"updated_channel"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["active_channel", b"active_channel", "channel", b"channel", "channel_funding_timeout", b"channel_funding_timeout", "closed_channel", b"closed_channel", "fully_resolved_channel", b"fully_resolved_channel", "inactive_channel", b"inactive_channel", "open_channel", b"open_channel", "pending_open_channel", b"pending_open_channel", "type", b"type", "updated_channel", b"updated_channel"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_channel: _TypeAlias = _typing.Literal["open_channel", "closed_channel", "active_channel", "inactive_channel", "pending_open_channel", "fully_resolved_channel", "channel_funding_timeout", "updated_channel"]  # noqa: Y015
+    _WhichOneofArgType_channel: _TypeAlias = _typing.Literal["channel", b"channel"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_channel) -> _WhichOneofReturnType_channel | None: ...
 
-global___ChannelEventUpdate = ChannelEventUpdate
+Global___ChannelEventUpdate: _TypeAlias = ChannelEventUpdate  # noqa: Y015
 
-@typing.final
-class WalletAccountBalance(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class WalletAccountBalance(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CONFIRMED_BALANCE_FIELD_NUMBER: builtins.int
-    UNCONFIRMED_BALANCE_FIELD_NUMBER: builtins.int
-    confirmed_balance: builtins.int
+    CONFIRMED_BALANCE_FIELD_NUMBER: _builtins.int
+    UNCONFIRMED_BALANCE_FIELD_NUMBER: _builtins.int
+    confirmed_balance: _builtins.int
     """The confirmed balance of the account (with >= 1 confirmations)."""
-    unconfirmed_balance: builtins.int
+    unconfirmed_balance: _builtins.int
     """The unconfirmed balance of the account (with 0 confirmations)."""
     def __init__(
         self,
         *,
-        confirmed_balance: builtins.int = ...,
-        unconfirmed_balance: builtins.int = ...,
+        confirmed_balance: _builtins.int = ...,
+        unconfirmed_balance: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["confirmed_balance", b"confirmed_balance", "unconfirmed_balance", b"unconfirmed_balance"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["confirmed_balance", b"confirmed_balance", "unconfirmed_balance", b"unconfirmed_balance"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___WalletAccountBalance = WalletAccountBalance
+Global___WalletAccountBalance: _TypeAlias = WalletAccountBalance  # noqa: Y015
 
-@typing.final
-class WalletBalanceRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class WalletBalanceRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ACCOUNT_FIELD_NUMBER: builtins.int
-    MIN_CONFS_FIELD_NUMBER: builtins.int
-    account: builtins.str
+    ACCOUNT_FIELD_NUMBER: _builtins.int
+    MIN_CONFS_FIELD_NUMBER: _builtins.int
+    account: _builtins.str
     """The wallet account the balance is shown for.
     If this is not specified, the balance of the "default" account is shown.
     """
-    min_confs: builtins.int
+    min_confs: _builtins.int
     """The minimum number of confirmations each one of your outputs used for the
     funding transaction must satisfy. If this is not specified, the default
     value of 1 is used.
@@ -4448,211 +5373,261 @@ class WalletBalanceRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        account: builtins.str = ...,
-        min_confs: builtins.int = ...,
+        account: _builtins.str = ...,
+        min_confs: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["account", b"account", "min_confs", b"min_confs"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["account", b"account", "min_confs", b"min_confs"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___WalletBalanceRequest = WalletBalanceRequest
+Global___WalletBalanceRequest: _TypeAlias = WalletBalanceRequest  # noqa: Y015
 
-@typing.final
-class WalletBalanceResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class WalletBalanceResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class AccountBalanceEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class AccountBalanceEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        @property
-        def value(self) -> global___WalletAccountBalance: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        @_builtins.property
+        def value(self) -> Global___WalletAccountBalance: ...
         def __init__(
             self,
             *,
-            key: builtins.str = ...,
-            value: global___WalletAccountBalance | None = ...,
+            key: _builtins.str = ...,
+            value: Global___WalletAccountBalance | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    TOTAL_BALANCE_FIELD_NUMBER: builtins.int
-    CONFIRMED_BALANCE_FIELD_NUMBER: builtins.int
-    UNCONFIRMED_BALANCE_FIELD_NUMBER: builtins.int
-    LOCKED_BALANCE_FIELD_NUMBER: builtins.int
-    RESERVED_BALANCE_ANCHOR_CHAN_FIELD_NUMBER: builtins.int
-    ACCOUNT_BALANCE_FIELD_NUMBER: builtins.int
-    total_balance: builtins.int
+    TOTAL_BALANCE_FIELD_NUMBER: _builtins.int
+    CONFIRMED_BALANCE_FIELD_NUMBER: _builtins.int
+    UNCONFIRMED_BALANCE_FIELD_NUMBER: _builtins.int
+    LOCKED_BALANCE_FIELD_NUMBER: _builtins.int
+    RESERVED_BALANCE_ANCHOR_CHAN_FIELD_NUMBER: _builtins.int
+    ACCOUNT_BALANCE_FIELD_NUMBER: _builtins.int
+    total_balance: _builtins.int
     """The balance of the wallet"""
-    confirmed_balance: builtins.int
+    confirmed_balance: _builtins.int
     """The confirmed balance of a wallet(with >= 1 confirmations)"""
-    unconfirmed_balance: builtins.int
+    unconfirmed_balance: _builtins.int
     """The unconfirmed balance of a wallet(with 0 confirmations)"""
-    locked_balance: builtins.int
+    locked_balance: _builtins.int
     """The total amount of wallet UTXOs held in outputs that are locked for
     other usage.
     """
-    reserved_balance_anchor_chan: builtins.int
+    reserved_balance_anchor_chan: _builtins.int
     """The amount of reserve required."""
-    @property
-    def account_balance(self) -> google.protobuf.internal.containers.MessageMap[builtins.str, global___WalletAccountBalance]:
+    @_builtins.property
+    def account_balance(self) -> _containers.MessageMap[_builtins.str, Global___WalletAccountBalance]:
         """A mapping of each wallet account's name to its balance."""
 
     def __init__(
         self,
         *,
-        total_balance: builtins.int = ...,
-        confirmed_balance: builtins.int = ...,
-        unconfirmed_balance: builtins.int = ...,
-        locked_balance: builtins.int = ...,
-        reserved_balance_anchor_chan: builtins.int = ...,
-        account_balance: collections.abc.Mapping[builtins.str, global___WalletAccountBalance] | None = ...,
+        total_balance: _builtins.int = ...,
+        confirmed_balance: _builtins.int = ...,
+        unconfirmed_balance: _builtins.int = ...,
+        locked_balance: _builtins.int = ...,
+        reserved_balance_anchor_chan: _builtins.int = ...,
+        account_balance: _abc.Mapping[_builtins.str, Global___WalletAccountBalance] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["account_balance", b"account_balance", "confirmed_balance", b"confirmed_balance", "locked_balance", b"locked_balance", "reserved_balance_anchor_chan", b"reserved_balance_anchor_chan", "total_balance", b"total_balance", "unconfirmed_balance", b"unconfirmed_balance"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["account_balance", b"account_balance", "confirmed_balance", b"confirmed_balance", "locked_balance", b"locked_balance", "reserved_balance_anchor_chan", b"reserved_balance_anchor_chan", "total_balance", b"total_balance", "unconfirmed_balance", b"unconfirmed_balance"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___WalletBalanceResponse = WalletBalanceResponse
+Global___WalletBalanceResponse: _TypeAlias = WalletBalanceResponse  # noqa: Y015
 
-@typing.final
-class Amount(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Amount(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SAT_FIELD_NUMBER: builtins.int
-    MSAT_FIELD_NUMBER: builtins.int
-    sat: builtins.int
+    SAT_FIELD_NUMBER: _builtins.int
+    MSAT_FIELD_NUMBER: _builtins.int
+    sat: _builtins.int
     """Value denominated in satoshis."""
-    msat: builtins.int
+    msat: _builtins.int
     """Value denominated in milli-satoshis."""
     def __init__(
         self,
         *,
-        sat: builtins.int = ...,
-        msat: builtins.int = ...,
+        sat: _builtins.int = ...,
+        msat: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["msat", b"msat", "sat", b"sat"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["msat", b"msat", "sat", b"sat"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Amount = Amount
+Global___Amount: _TypeAlias = Amount  # noqa: Y015
 
-@typing.final
-class ChannelBalanceRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelBalanceRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelBalanceRequest = ChannelBalanceRequest
+Global___ChannelBalanceRequest: _TypeAlias = ChannelBalanceRequest  # noqa: Y015
 
-@typing.final
-class ChannelBalanceResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelBalanceResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    BALANCE_FIELD_NUMBER: builtins.int
-    PENDING_OPEN_BALANCE_FIELD_NUMBER: builtins.int
-    LOCAL_BALANCE_FIELD_NUMBER: builtins.int
-    REMOTE_BALANCE_FIELD_NUMBER: builtins.int
-    UNSETTLED_LOCAL_BALANCE_FIELD_NUMBER: builtins.int
-    UNSETTLED_REMOTE_BALANCE_FIELD_NUMBER: builtins.int
-    PENDING_OPEN_LOCAL_BALANCE_FIELD_NUMBER: builtins.int
-    PENDING_OPEN_REMOTE_BALANCE_FIELD_NUMBER: builtins.int
-    balance: builtins.int
-    """Deprecated. Sum of channels balances denominated in satoshis"""
-    pending_open_balance: builtins.int
-    """Deprecated. Sum of channels pending balances denominated in satoshis"""
-    @property
-    def local_balance(self) -> global___Amount:
+    BALANCE_FIELD_NUMBER: _builtins.int
+    PENDING_OPEN_BALANCE_FIELD_NUMBER: _builtins.int
+    LOCAL_BALANCE_FIELD_NUMBER: _builtins.int
+    REMOTE_BALANCE_FIELD_NUMBER: _builtins.int
+    UNSETTLED_LOCAL_BALANCE_FIELD_NUMBER: _builtins.int
+    UNSETTLED_REMOTE_BALANCE_FIELD_NUMBER: _builtins.int
+    PENDING_OPEN_LOCAL_BALANCE_FIELD_NUMBER: _builtins.int
+    PENDING_OPEN_REMOTE_BALANCE_FIELD_NUMBER: _builtins.int
+    CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def balance(self) -> _builtins.int:
+        """Deprecated. Sum of channels balances denominated in satoshis"""
+
+    @balance.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def balance(self, value: _builtins.int) -> None:
+        """Deprecated. Sum of channels balances denominated in satoshis"""
+
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def pending_open_balance(self) -> _builtins.int:
+        """Deprecated. Sum of channels pending balances denominated in satoshis"""
+
+    @pending_open_balance.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def pending_open_balance(self, value: _builtins.int) -> None:
+        """Deprecated. Sum of channels pending balances denominated in satoshis"""
+
+    custom_channel_data: _builtins.bytes
+    """
+    Custom channel data that might be populated if there are custom channels
+    present.
+    """
+    @_builtins.property
+    def local_balance(self) -> Global___Amount:
         """Sum of channels local balances."""
 
-    @property
-    def remote_balance(self) -> global___Amount:
+    @_builtins.property
+    def remote_balance(self) -> Global___Amount:
         """Sum of channels remote balances."""
 
-    @property
-    def unsettled_local_balance(self) -> global___Amount:
+    @_builtins.property
+    def unsettled_local_balance(self) -> Global___Amount:
         """Sum of channels local unsettled balances."""
 
-    @property
-    def unsettled_remote_balance(self) -> global___Amount:
+    @_builtins.property
+    def unsettled_remote_balance(self) -> Global___Amount:
         """Sum of channels remote unsettled balances."""
 
-    @property
-    def pending_open_local_balance(self) -> global___Amount:
+    @_builtins.property
+    def pending_open_local_balance(self) -> Global___Amount:
         """Sum of channels pending local balances."""
 
-    @property
-    def pending_open_remote_balance(self) -> global___Amount:
+    @_builtins.property
+    def pending_open_remote_balance(self) -> Global___Amount:
         """Sum of channels pending remote balances."""
 
     def __init__(
         self,
         *,
-        balance: builtins.int = ...,
-        pending_open_balance: builtins.int = ...,
-        local_balance: global___Amount | None = ...,
-        remote_balance: global___Amount | None = ...,
-        unsettled_local_balance: global___Amount | None = ...,
-        unsettled_remote_balance: global___Amount | None = ...,
-        pending_open_local_balance: global___Amount | None = ...,
-        pending_open_remote_balance: global___Amount | None = ...,
+        balance: _builtins.int = ...,
+        pending_open_balance: _builtins.int = ...,
+        local_balance: Global___Amount | None = ...,
+        remote_balance: Global___Amount | None = ...,
+        unsettled_local_balance: Global___Amount | None = ...,
+        unsettled_remote_balance: Global___Amount | None = ...,
+        pending_open_local_balance: Global___Amount | None = ...,
+        pending_open_remote_balance: Global___Amount | None = ...,
+        custom_channel_data: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["local_balance", b"local_balance", "pending_open_local_balance", b"pending_open_local_balance", "pending_open_remote_balance", b"pending_open_remote_balance", "remote_balance", b"remote_balance", "unsettled_local_balance", b"unsettled_local_balance", "unsettled_remote_balance", b"unsettled_remote_balance"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["balance", b"balance", "local_balance", b"local_balance", "pending_open_balance", b"pending_open_balance", "pending_open_local_balance", b"pending_open_local_balance", "pending_open_remote_balance", b"pending_open_remote_balance", "remote_balance", b"remote_balance", "unsettled_local_balance", b"unsettled_local_balance", "unsettled_remote_balance", b"unsettled_remote_balance"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["local_balance", b"local_balance", "pending_open_local_balance", b"pending_open_local_balance", "pending_open_remote_balance", b"pending_open_remote_balance", "remote_balance", b"remote_balance", "unsettled_local_balance", b"unsettled_local_balance", "unsettled_remote_balance", b"unsettled_remote_balance"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["balance", b"balance", "custom_channel_data", b"custom_channel_data", "local_balance", b"local_balance", "pending_open_balance", b"pending_open_balance", "pending_open_local_balance", b"pending_open_local_balance", "pending_open_remote_balance", b"pending_open_remote_balance", "remote_balance", b"remote_balance", "unsettled_local_balance", b"unsettled_local_balance", "unsettled_remote_balance", b"unsettled_remote_balance"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelBalanceResponse = ChannelBalanceResponse
+Global___ChannelBalanceResponse: _TypeAlias = ChannelBalanceResponse  # noqa: Y015
 
-@typing.final
-class QueryRoutesRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class QueryRoutesRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class DestCustomRecordsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class DestCustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        value: builtins.bytes
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: builtins.bytes = ...,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    PUB_KEY_FIELD_NUMBER: builtins.int
-    AMT_FIELD_NUMBER: builtins.int
-    AMT_MSAT_FIELD_NUMBER: builtins.int
-    FINAL_CLTV_DELTA_FIELD_NUMBER: builtins.int
-    FEE_LIMIT_FIELD_NUMBER: builtins.int
-    IGNORED_NODES_FIELD_NUMBER: builtins.int
-    IGNORED_EDGES_FIELD_NUMBER: builtins.int
-    SOURCE_PUB_KEY_FIELD_NUMBER: builtins.int
-    USE_MISSION_CONTROL_FIELD_NUMBER: builtins.int
-    IGNORED_PAIRS_FIELD_NUMBER: builtins.int
-    CLTV_LIMIT_FIELD_NUMBER: builtins.int
-    DEST_CUSTOM_RECORDS_FIELD_NUMBER: builtins.int
-    OUTGOING_CHAN_ID_FIELD_NUMBER: builtins.int
-    LAST_HOP_PUBKEY_FIELD_NUMBER: builtins.int
-    ROUTE_HINTS_FIELD_NUMBER: builtins.int
-    BLINDED_PAYMENT_PATHS_FIELD_NUMBER: builtins.int
-    DEST_FEATURES_FIELD_NUMBER: builtins.int
-    TIME_PREF_FIELD_NUMBER: builtins.int
-    pub_key: builtins.str
+    PUB_KEY_FIELD_NUMBER: _builtins.int
+    AMT_FIELD_NUMBER: _builtins.int
+    AMT_MSAT_FIELD_NUMBER: _builtins.int
+    FINAL_CLTV_DELTA_FIELD_NUMBER: _builtins.int
+    FEE_LIMIT_FIELD_NUMBER: _builtins.int
+    IGNORED_NODES_FIELD_NUMBER: _builtins.int
+    IGNORED_EDGES_FIELD_NUMBER: _builtins.int
+    SOURCE_PUB_KEY_FIELD_NUMBER: _builtins.int
+    USE_MISSION_CONTROL_FIELD_NUMBER: _builtins.int
+    IGNORED_PAIRS_FIELD_NUMBER: _builtins.int
+    CLTV_LIMIT_FIELD_NUMBER: _builtins.int
+    DEST_CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    LAST_HOP_PUBKEY_FIELD_NUMBER: _builtins.int
+    ROUTE_HINTS_FIELD_NUMBER: _builtins.int
+    BLINDED_PAYMENT_PATHS_FIELD_NUMBER: _builtins.int
+    DEST_FEATURES_FIELD_NUMBER: _builtins.int
+    TIME_PREF_FIELD_NUMBER: _builtins.int
+    OUTGOING_CHAN_IDS_FIELD_NUMBER: _builtins.int
+    pub_key: _builtins.str
     """The 33-byte hex-encoded public key for the payment destination"""
-    amt: builtins.int
+    amt: _builtins.int
     """
     The amount to send expressed in satoshis.
 
     The fields amt and amt_msat are mutually exclusive.
     """
-    amt_msat: builtins.int
+    amt_msat: _builtins.int
     """
     The amount to send expressed in millisatoshis.
 
     The fields amt and amt_msat are mutually exclusive.
     """
-    final_cltv_delta: builtins.int
+    final_cltv_delta: _builtins.int
     """
     An optional CLTV delta from the current height that should be used for the
     timelock of the final hop. Note that unlike SendPayment, QueryRoutes does
@@ -4663,38 +5638,33 @@ class QueryRoutesRequest(google.protobuf.message.Message):
     Note: must not be set if making a payment to a blinded path (delta is
     set by the aggregate parameters provided by blinded_payment_paths)
     """
-    source_pub_key: builtins.str
+    source_pub_key: _builtins.str
     """
     The source node where the request route should originated from. If empty,
     self is assumed.
     """
-    use_mission_control: builtins.bool
+    use_mission_control: _builtins.bool
     """
     If set to true, edge probabilities from mission control will be used to get
     the optimal route.
     """
-    cltv_limit: builtins.int
+    cltv_limit: _builtins.int
     """
     An optional maximum total time lock for the route. If the source is empty or
     ourselves, this should not exceed lnd's `--max-cltv-expiry` setting. If
     zero, then the value of `--max-cltv-expiry` is used as the limit.
     """
-    outgoing_chan_id: builtins.int
-    """
-    The channel id of the channel that must be taken to the first hop. If zero,
-    any channel may be used.
-    """
-    last_hop_pubkey: builtins.bytes
+    last_hop_pubkey: _builtins.bytes
     """
     The pubkey of the last hop of the route. If empty, any hop may be used.
     """
-    time_pref: builtins.float
+    time_pref: _builtins.float
     """
     The time preference for this payment. Set to -1 to optimize for fees
     only, to 1 to optimize for reliability only or a value inbetween for a mix.
     """
-    @property
-    def fee_limit(self) -> global___FeeLimit:
+    @_builtins.property
+    def fee_limit(self) -> Global___FeeLimit:
         """
         The maximum number of satoshis that will be paid as a fee of the payment.
         This value can be represented either as a percentage of the amount being
@@ -4703,27 +5673,28 @@ class QueryRoutesRequest(google.protobuf.message.Message):
         fees for small amounts (<=1k sat) or 5% fees for larger amounts.
         """
 
-    @property
-    def ignored_nodes(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.bytes]:
+    @_builtins.property
+    def ignored_nodes(self) -> _containers.RepeatedScalarFieldContainer[_builtins.bytes]:
         """
         A list of nodes to ignore during path finding. When using REST, these fields
         must be encoded as base64.
         """
 
-    @property
-    def ignored_edges(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___EdgeLocator]:
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def ignored_edges(self) -> _containers.RepeatedCompositeFieldContainer[Global___EdgeLocator]:
         """
         Deprecated. A list of edges to ignore during path finding.
         """
 
-    @property
-    def ignored_pairs(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___NodePair]:
+    @_builtins.property
+    def ignored_pairs(self) -> _containers.RepeatedCompositeFieldContainer[Global___NodePair]:
         """
         A list of directed node pairs that will be ignored during path finding.
         """
 
-    @property
-    def dest_custom_records(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.bytes]:
+    @_builtins.property
+    def dest_custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
         """
         An optional field that can be used to pass an arbitrary set of TLV records
         to a peer which understands the new records. This can be used to pass
@@ -4733,21 +5704,21 @@ class QueryRoutesRequest(google.protobuf.message.Message):
         REST, the values must be encoded as base64.
         """
 
-    @property
-    def route_hints(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___RouteHint]:
+    @_builtins.property
+    def route_hints(self) -> _containers.RepeatedCompositeFieldContainer[Global___RouteHint]:
         """
         Optional route hints to reach the destination through private channels.
         """
 
-    @property
-    def blinded_payment_paths(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___BlindedPaymentPath]:
+    @_builtins.property
+    def blinded_payment_paths(self) -> _containers.RepeatedCompositeFieldContainer[Global___BlindedPaymentPath]:
         """
         An optional blinded path(s) to reach the destination. Note that the
         introduction node must be provided as the first hop in the route.
         """
 
-    @property
-    def dest_features(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[global___FeatureBit.ValueType]:
+    @_builtins.property
+    def dest_features(self) -> _containers.RepeatedScalarFieldContainer[Global___FeatureBit.ValueType]:
         """
         Features assumed to be supported by the final node. All transitive feature
         dependencies must also be set properly. For a given feature bit pair, either
@@ -4759,40 +5730,50 @@ class QueryRoutesRequest(google.protobuf.message.Message):
         are provided in blinded_payment_paths).
         """
 
+    @_builtins.property
+    def outgoing_chan_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
+        """
+        The channel ids of the channels allowed for the first hop. If empty, any
+        channel may be used.
+        """
+
     def __init__(
         self,
         *,
-        pub_key: builtins.str = ...,
-        amt: builtins.int = ...,
-        amt_msat: builtins.int = ...,
-        final_cltv_delta: builtins.int = ...,
-        fee_limit: global___FeeLimit | None = ...,
-        ignored_nodes: collections.abc.Iterable[builtins.bytes] | None = ...,
-        ignored_edges: collections.abc.Iterable[global___EdgeLocator] | None = ...,
-        source_pub_key: builtins.str = ...,
-        use_mission_control: builtins.bool = ...,
-        ignored_pairs: collections.abc.Iterable[global___NodePair] | None = ...,
-        cltv_limit: builtins.int = ...,
-        dest_custom_records: collections.abc.Mapping[builtins.int, builtins.bytes] | None = ...,
-        outgoing_chan_id: builtins.int = ...,
-        last_hop_pubkey: builtins.bytes = ...,
-        route_hints: collections.abc.Iterable[global___RouteHint] | None = ...,
-        blinded_payment_paths: collections.abc.Iterable[global___BlindedPaymentPath] | None = ...,
-        dest_features: collections.abc.Iterable[global___FeatureBit.ValueType] | None = ...,
-        time_pref: builtins.float = ...,
+        pub_key: _builtins.str = ...,
+        amt: _builtins.int = ...,
+        amt_msat: _builtins.int = ...,
+        final_cltv_delta: _builtins.int = ...,
+        fee_limit: Global___FeeLimit | None = ...,
+        ignored_nodes: _abc.Iterable[_builtins.bytes] | None = ...,
+        ignored_edges: _abc.Iterable[Global___EdgeLocator] | None = ...,
+        source_pub_key: _builtins.str = ...,
+        use_mission_control: _builtins.bool = ...,
+        ignored_pairs: _abc.Iterable[Global___NodePair] | None = ...,
+        cltv_limit: _builtins.int = ...,
+        dest_custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
+        last_hop_pubkey: _builtins.bytes = ...,
+        route_hints: _abc.Iterable[Global___RouteHint] | None = ...,
+        blinded_payment_paths: _abc.Iterable[Global___BlindedPaymentPath] | None = ...,
+        dest_features: _abc.Iterable[Global___FeatureBit.ValueType] | None = ...,
+        time_pref: _builtins.float = ...,
+        outgoing_chan_ids: _abc.Iterable[_builtins.int] | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["fee_limit", b"fee_limit"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["amt", b"amt", "amt_msat", b"amt_msat", "blinded_payment_paths", b"blinded_payment_paths", "cltv_limit", b"cltv_limit", "dest_custom_records", b"dest_custom_records", "dest_features", b"dest_features", "fee_limit", b"fee_limit", "final_cltv_delta", b"final_cltv_delta", "ignored_edges", b"ignored_edges", "ignored_nodes", b"ignored_nodes", "ignored_pairs", b"ignored_pairs", "last_hop_pubkey", b"last_hop_pubkey", "outgoing_chan_id", b"outgoing_chan_id", "pub_key", b"pub_key", "route_hints", b"route_hints", "source_pub_key", b"source_pub_key", "time_pref", b"time_pref", "use_mission_control", b"use_mission_control"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["fee_limit", b"fee_limit"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amt", b"amt", "amt_msat", b"amt_msat", "blinded_payment_paths", b"blinded_payment_paths", "cltv_limit", b"cltv_limit", "dest_custom_records", b"dest_custom_records", "dest_features", b"dest_features", "fee_limit", b"fee_limit", "final_cltv_delta", b"final_cltv_delta", "ignored_edges", b"ignored_edges", "ignored_nodes", b"ignored_nodes", "ignored_pairs", b"ignored_pairs", "last_hop_pubkey", b"last_hop_pubkey", "outgoing_chan_ids", b"outgoing_chan_ids", "pub_key", b"pub_key", "route_hints", b"route_hints", "source_pub_key", b"source_pub_key", "time_pref", b"time_pref", "use_mission_control", b"use_mission_control"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___QueryRoutesRequest = QueryRoutesRequest
+Global___QueryRoutesRequest: _TypeAlias = QueryRoutesRequest  # noqa: Y015
 
-@typing.final
-class NodePair(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NodePair(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FROM_FIELD_NUMBER: builtins.int
-    TO_FIELD_NUMBER: builtins.int
-    to: builtins.bytes
+    FROM_FIELD_NUMBER: _builtins.int
+    TO_FIELD_NUMBER: _builtins.int
+    to: _builtins.bytes
     """
     The receiving node of the pair. When using REST, this field must be encoded
     as base64.
@@ -4800,21 +5781,25 @@ class NodePair(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        to: builtins.bytes = ...,
+        to: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["from", b"from", "to", b"to"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["from", b"from", "to", b"to"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NodePair = NodePair
+Global___NodePair: _TypeAlias = NodePair  # noqa: Y015
 
-@typing.final
-class EdgeLocator(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class EdgeLocator(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNEL_ID_FIELD_NUMBER: builtins.int
-    DIRECTION_REVERSE_FIELD_NUMBER: builtins.int
-    channel_id: builtins.int
+    CHANNEL_ID_FIELD_NUMBER: _builtins.int
+    DIRECTION_REVERSE_FIELD_NUMBER: _builtins.int
+    channel_id: _builtins.int
     """The short channel id of this edge."""
-    direction_reverse: builtins.bool
+    direction_reverse: _builtins.bool
     """
     The direction of this edge. If direction_reverse is false, the direction
     of this edge is from the channel endpoint with the lexicographically smaller
@@ -4824,26 +5809,30 @@ class EdgeLocator(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        channel_id: builtins.int = ...,
-        direction_reverse: builtins.bool = ...,
+        channel_id: _builtins.int = ...,
+        direction_reverse: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["channel_id", b"channel_id", "direction_reverse", b"direction_reverse"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_id", b"channel_id", "direction_reverse", b"direction_reverse"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___EdgeLocator = EdgeLocator
+Global___EdgeLocator: _TypeAlias = EdgeLocator  # noqa: Y015
 
-@typing.final
-class QueryRoutesResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class QueryRoutesResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ROUTES_FIELD_NUMBER: builtins.int
-    SUCCESS_PROB_FIELD_NUMBER: builtins.int
-    success_prob: builtins.float
+    ROUTES_FIELD_NUMBER: _builtins.int
+    SUCCESS_PROB_FIELD_NUMBER: _builtins.int
+    success_prob: _builtins.float
     """
     The success probability of the returned route based on the current mission
     control state. [EXPERIMENTAL]
     """
-    @property
-    def routes(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Route]:
+    @_builtins.property
+    def routes(self) -> _containers.RepeatedCompositeFieldContainer[Global___Route]:
         """
         The route that results from the path finding operation. This is still a
         repeated field to retain backwards compatibility.
@@ -4852,81 +5841,116 @@ class QueryRoutesResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        routes: collections.abc.Iterable[global___Route] | None = ...,
-        success_prob: builtins.float = ...,
+        routes: _abc.Iterable[Global___Route] | None = ...,
+        success_prob: _builtins.float = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["routes", b"routes", "success_prob", b"success_prob"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["routes", b"routes", "success_prob", b"success_prob"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___QueryRoutesResponse = QueryRoutesResponse
+Global___QueryRoutesResponse: _TypeAlias = QueryRoutesResponse  # noqa: Y015
 
-@typing.final
-class Hop(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Hop(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class CustomRecordsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class CustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        value: builtins.bytes
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: builtins.bytes = ...,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    CHAN_CAPACITY_FIELD_NUMBER: builtins.int
-    AMT_TO_FORWARD_FIELD_NUMBER: builtins.int
-    FEE_FIELD_NUMBER: builtins.int
-    EXPIRY_FIELD_NUMBER: builtins.int
-    AMT_TO_FORWARD_MSAT_FIELD_NUMBER: builtins.int
-    FEE_MSAT_FIELD_NUMBER: builtins.int
-    PUB_KEY_FIELD_NUMBER: builtins.int
-    TLV_PAYLOAD_FIELD_NUMBER: builtins.int
-    MPP_RECORD_FIELD_NUMBER: builtins.int
-    AMP_RECORD_FIELD_NUMBER: builtins.int
-    CUSTOM_RECORDS_FIELD_NUMBER: builtins.int
-    METADATA_FIELD_NUMBER: builtins.int
-    BLINDING_POINT_FIELD_NUMBER: builtins.int
-    ENCRYPTED_DATA_FIELD_NUMBER: builtins.int
-    TOTAL_AMT_MSAT_FIELD_NUMBER: builtins.int
-    chan_id: builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    CHAN_CAPACITY_FIELD_NUMBER: _builtins.int
+    AMT_TO_FORWARD_FIELD_NUMBER: _builtins.int
+    FEE_FIELD_NUMBER: _builtins.int
+    EXPIRY_FIELD_NUMBER: _builtins.int
+    AMT_TO_FORWARD_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_MSAT_FIELD_NUMBER: _builtins.int
+    PUB_KEY_FIELD_NUMBER: _builtins.int
+    TLV_PAYLOAD_FIELD_NUMBER: _builtins.int
+    MPP_RECORD_FIELD_NUMBER: _builtins.int
+    AMP_RECORD_FIELD_NUMBER: _builtins.int
+    CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    METADATA_FIELD_NUMBER: _builtins.int
+    BLINDING_POINT_FIELD_NUMBER: _builtins.int
+    ENCRYPTED_DATA_FIELD_NUMBER: _builtins.int
+    TOTAL_AMT_MSAT_FIELD_NUMBER: _builtins.int
+    chan_id: _builtins.int
     """
     The unique channel ID for the channel. The first 3 bytes are the block
     height, the next 3 the index within the block, and the last 2 bytes are the
     output index for the channel.
     """
-    chan_capacity: builtins.int
-    amt_to_forward: builtins.int
-    fee: builtins.int
-    expiry: builtins.int
-    amt_to_forward_msat: builtins.int
-    fee_msat: builtins.int
-    pub_key: builtins.str
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def chan_capacity(self) -> _builtins.int: ...
+    @chan_capacity.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def chan_capacity(self, value: _builtins.int) -> None: ...
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def amt_to_forward(self) -> _builtins.int: ...
+    @amt_to_forward.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def amt_to_forward(self, value: _builtins.int) -> None: ...
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def fee(self) -> _builtins.int: ...
+    @fee.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def fee(self, value: _builtins.int) -> None: ...
+    expiry: _builtins.int
+    amt_to_forward_msat: _builtins.int
+    fee_msat: _builtins.int
+    pub_key: _builtins.str
     """
     An optional public key of the hop. If the public key is given, the payment
     can be executed without relying on a copy of the channel graph.
     """
-    tlv_payload: builtins.bool
-    """
-    If set to true, then this hop will be encoded using the new variable length
-    TLV format. Note that if any custom tlv_records below are specified, then
-    this field MUST be set to true for them to be encoded properly.
-    """
-    metadata: builtins.bytes
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def tlv_payload(self) -> _builtins.bool:
+        """
+        If set to true, then this hop will be encoded using the new variable length
+        TLV format. Note that if any custom tlv_records below are specified, then
+        this field MUST be set to true for them to be encoded properly.
+        """
+
+    @tlv_payload.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def tlv_payload(self, value: _builtins.bool) -> None:
+        """
+        If set to true, then this hop will be encoded using the new variable length
+        TLV format. Note that if any custom tlv_records below are specified, then
+        this field MUST be set to true for them to be encoded properly.
+        """
+
+    metadata: _builtins.bytes
     """The payment metadata to send along with the payment to the payee."""
-    blinding_point: builtins.bytes
+    blinding_point: _builtins.bytes
     """
     Blinding point is an optional blinding point included for introduction
     nodes in blinded paths. This field is mandatory for hops that represents
     the introduction point in a blinded path.
     """
-    encrypted_data: builtins.bytes
+    encrypted_data: _builtins.bytes
     """
     Encrypted data is a receiver-produced blob of data that provides hops
     in a blinded route with forwarding data. As this data is encrypted by
@@ -4935,7 +5959,7 @@ class Hop(google.protobuf.message.Message):
     mandatory for all hops in a blinded path, including the introduction
     node.
     """
-    total_amt_msat: builtins.int
+    total_amt_msat: _builtins.int
     """
     The total amount that is sent to the recipient (possibly across multiple
     HTLCs), as specified by the sender when making a payment to a blinded path.
@@ -4943,8 +5967,8 @@ class Hop(google.protobuf.message.Message):
     value is analogous to the MPPRecord that is used for regular (non-blinded)
     MPP payments.
     """
-    @property
-    def mpp_record(self) -> global___MPPRecord:
+    @_builtins.property
+    def mpp_record(self) -> Global___MPPRecord:
         """
         An optional TLV record that signals the use of an MPP payment. If present,
         the receiver will enforce that the same mpp_record is included in the final
@@ -4952,8 +5976,8 @@ class Hop(google.protobuf.message.Message):
         single-shot payment is or was attempted.
         """
 
-    @property
-    def amp_record(self) -> global___AMPRecord:
+    @_builtins.property
+    def amp_record(self) -> Global___AMPRecord:
         """
         An optional TLV record that signals the use of an AMP payment. If present,
         the receiver will treat all received payments including the same
@@ -4963,8 +5987,8 @@ class Hop(google.protobuf.message.Message):
         with mpp_record.
         """
 
-    @property
-    def custom_records(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.bytes]:
+    @_builtins.property
+    def custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
         """
         An optional set of key-value TLV records. This is useful within the context
         of the SendToRoute call as it allows callers to specify arbitrary K-V pairs
@@ -4974,35 +5998,38 @@ class Hop(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        chan_id: builtins.int = ...,
-        chan_capacity: builtins.int = ...,
-        amt_to_forward: builtins.int = ...,
-        fee: builtins.int = ...,
-        expiry: builtins.int = ...,
-        amt_to_forward_msat: builtins.int = ...,
-        fee_msat: builtins.int = ...,
-        pub_key: builtins.str = ...,
-        tlv_payload: builtins.bool = ...,
-        mpp_record: global___MPPRecord | None = ...,
-        amp_record: global___AMPRecord | None = ...,
-        custom_records: collections.abc.Mapping[builtins.int, builtins.bytes] | None = ...,
-        metadata: builtins.bytes = ...,
-        blinding_point: builtins.bytes = ...,
-        encrypted_data: builtins.bytes = ...,
-        total_amt_msat: builtins.int = ...,
+        chan_id: _builtins.int = ...,
+        chan_capacity: _builtins.int = ...,
+        amt_to_forward: _builtins.int = ...,
+        fee: _builtins.int = ...,
+        expiry: _builtins.int = ...,
+        amt_to_forward_msat: _builtins.int = ...,
+        fee_msat: _builtins.int = ...,
+        pub_key: _builtins.str = ...,
+        tlv_payload: _builtins.bool = ...,
+        mpp_record: Global___MPPRecord | None = ...,
+        amp_record: Global___AMPRecord | None = ...,
+        custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
+        metadata: _builtins.bytes = ...,
+        blinding_point: _builtins.bytes = ...,
+        encrypted_data: _builtins.bytes = ...,
+        total_amt_msat: _builtins.int = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["amp_record", b"amp_record", "mpp_record", b"mpp_record"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["amp_record", b"amp_record", "amt_to_forward", b"amt_to_forward", "amt_to_forward_msat", b"amt_to_forward_msat", "blinding_point", b"blinding_point", "chan_capacity", b"chan_capacity", "chan_id", b"chan_id", "custom_records", b"custom_records", "encrypted_data", b"encrypted_data", "expiry", b"expiry", "fee", b"fee", "fee_msat", b"fee_msat", "metadata", b"metadata", "mpp_record", b"mpp_record", "pub_key", b"pub_key", "tlv_payload", b"tlv_payload", "total_amt_msat", b"total_amt_msat"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["amp_record", b"amp_record", "mpp_record", b"mpp_record"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amp_record", b"amp_record", "amt_to_forward", b"amt_to_forward", "amt_to_forward_msat", b"amt_to_forward_msat", "blinding_point", b"blinding_point", "chan_capacity", b"chan_capacity", "chan_id", b"chan_id", "custom_records", b"custom_records", "encrypted_data", b"encrypted_data", "expiry", b"expiry", "fee", b"fee", "fee_msat", b"fee_msat", "metadata", b"metadata", "mpp_record", b"mpp_record", "pub_key", b"pub_key", "tlv_payload", b"tlv_payload", "total_amt_msat", b"total_amt_msat"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Hop = Hop
+Global___Hop: _TypeAlias = Hop  # noqa: Y015
 
-@typing.final
-class MPPRecord(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class MPPRecord(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PAYMENT_ADDR_FIELD_NUMBER: builtins.int
-    TOTAL_AMT_MSAT_FIELD_NUMBER: builtins.int
-    payment_addr: builtins.bytes
+    PAYMENT_ADDR_FIELD_NUMBER: _builtins.int
+    TOTAL_AMT_MSAT_FIELD_NUMBER: _builtins.int
+    payment_addr: _builtins.bytes
     """
     A unique, random identifier used to authenticate the sender as the intended
     payer of a multi-path payment. The payment_addr must be the same for all
@@ -5010,7 +6037,7 @@ class MPPRecord(google.protobuf.message.Message):
     The same payment_addr must be used on all subpayments. This is also called
     payment secret in specifications (e.g. BOLT 11).
     """
-    total_amt_msat: builtins.int
+    total_amt_msat: _builtins.int
     """
     The total amount in milli-satoshis being sent as part of a larger multi-path
     payment. The caller is responsible for ensuring subpayments to the same node
@@ -5020,36 +6047,44 @@ class MPPRecord(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        payment_addr: builtins.bytes = ...,
-        total_amt_msat: builtins.int = ...,
+        payment_addr: _builtins.bytes = ...,
+        total_amt_msat: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["payment_addr", b"payment_addr", "total_amt_msat", b"total_amt_msat"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["payment_addr", b"payment_addr", "total_amt_msat", b"total_amt_msat"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___MPPRecord = MPPRecord
+Global___MPPRecord: _TypeAlias = MPPRecord  # noqa: Y015
 
-@typing.final
-class AMPRecord(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class AMPRecord(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ROOT_SHARE_FIELD_NUMBER: builtins.int
-    SET_ID_FIELD_NUMBER: builtins.int
-    CHILD_INDEX_FIELD_NUMBER: builtins.int
-    root_share: builtins.bytes
-    set_id: builtins.bytes
-    child_index: builtins.int
+    ROOT_SHARE_FIELD_NUMBER: _builtins.int
+    SET_ID_FIELD_NUMBER: _builtins.int
+    CHILD_INDEX_FIELD_NUMBER: _builtins.int
+    root_share: _builtins.bytes
+    set_id: _builtins.bytes
+    child_index: _builtins.int
     def __init__(
         self,
         *,
-        root_share: builtins.bytes = ...,
-        set_id: builtins.bytes = ...,
-        child_index: builtins.int = ...,
+        root_share: _builtins.bytes = ...,
+        set_id: _builtins.bytes = ...,
+        child_index: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["child_index", b"child_index", "root_share", b"root_share", "set_id", b"set_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["child_index", b"child_index", "root_share", b"root_share", "set_id", b"set_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___AMPRecord = AMPRecord
+Global___AMPRecord: _TypeAlias = AMPRecord  # noqa: Y015
 
-@typing.final
-class Route(google.protobuf.message.Message):
+@_typing.final
+class Route(_message.Message):
     """
     A path through the channel graph which runs over one or more channels in
     succession. This struct carries all the information required to craft the
@@ -5058,45 +6093,91 @@ class Route(google.protobuf.message.Message):
     carry the initial payment amount after fees are accounted for.
     """
 
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TOTAL_TIME_LOCK_FIELD_NUMBER: builtins.int
-    TOTAL_FEES_FIELD_NUMBER: builtins.int
-    TOTAL_AMT_FIELD_NUMBER: builtins.int
-    HOPS_FIELD_NUMBER: builtins.int
-    TOTAL_FEES_MSAT_FIELD_NUMBER: builtins.int
-    TOTAL_AMT_MSAT_FIELD_NUMBER: builtins.int
-    total_time_lock: builtins.int
+    TOTAL_TIME_LOCK_FIELD_NUMBER: _builtins.int
+    TOTAL_FEES_FIELD_NUMBER: _builtins.int
+    TOTAL_AMT_FIELD_NUMBER: _builtins.int
+    HOPS_FIELD_NUMBER: _builtins.int
+    TOTAL_FEES_MSAT_FIELD_NUMBER: _builtins.int
+    TOTAL_AMT_MSAT_FIELD_NUMBER: _builtins.int
+    FIRST_HOP_AMOUNT_MSAT_FIELD_NUMBER: _builtins.int
+    CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+    SOURCE_PUB_KEY_FIELD_NUMBER: _builtins.int
+    total_time_lock: _builtins.int
     """
     The cumulative (final) time lock across the entire route. This is the CLTV
     value that should be extended to the first hop in the route. All other hops
     will decrement the time-lock as advertised, leaving enough time for all
     hops to wait for or present the payment preimage to complete the payment.
     """
-    total_fees: builtins.int
-    """
-    The sum of the fees paid at each hop within the final route. In the case
-    of a one-hop payment, this value will be zero as we don't need to pay a fee
-    to ourselves.
-    """
-    total_amt: builtins.int
-    """
-    The total amount of funds required to complete a payment over this route.
-    This value includes the cumulative fees at each hop. As a result, the HTLC
-    extended to the first-hop in the route will need to have at least this many
-    satoshis, otherwise the route will fail at an intermediate node due to an
-    insufficient amount of fees.
-    """
-    total_fees_msat: builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def total_fees(self) -> _builtins.int:
+        """
+        The sum of the fees paid at each hop within the final route. In the case
+        of a one-hop payment, this value will be zero as we don't need to pay a fee
+        to ourselves.
+        """
+
+    @total_fees.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def total_fees(self, value: _builtins.int) -> None:
+        """
+        The sum of the fees paid at each hop within the final route. In the case
+        of a one-hop payment, this value will be zero as we don't need to pay a fee
+        to ourselves.
+        """
+
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def total_amt(self) -> _builtins.int:
+        """
+        The total amount of funds required to complete a payment over this route.
+        This value includes the cumulative fees at each hop. As a result, the HTLC
+        extended to the first-hop in the route will need to have at least this many
+        satoshis, otherwise the route will fail at an intermediate node due to an
+        insufficient amount of fees.
+        """
+
+    @total_amt.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def total_amt(self, value: _builtins.int) -> None:
+        """
+        The total amount of funds required to complete a payment over this route.
+        This value includes the cumulative fees at each hop. As a result, the HTLC
+        extended to the first-hop in the route will need to have at least this many
+        satoshis, otherwise the route will fail at an intermediate node due to an
+        insufficient amount of fees.
+        """
+
+    total_fees_msat: _builtins.int
     """
     The total fees in millisatoshis.
     """
-    total_amt_msat: builtins.int
+    total_amt_msat: _builtins.int
     """
     The total amount in millisatoshis.
     """
-    @property
-    def hops(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Hop]:
+    first_hop_amount_msat: _builtins.int
+    """
+    The actual on-chain amount that was sent out to the first hop. This value is
+    only different from the total_amt_msat field if this is a custom channel
+    payment and the value transported in the HTLC is different from the BTC
+    amount in the HTLC. If this value is zero, then this is an old payment that
+    didn't have this value yet and can be ignored.
+    """
+    custom_channel_data: _builtins.bytes
+    """
+    Custom channel data that might be populated in custom channels.
+    """
+    source_pub_key: _builtins.str
+    """
+    The source node from whose perspective the route was built. Defaults to
+    the node's own public key.
+    """
+    @_builtins.property
+    def hops(self) -> _containers.RepeatedCompositeFieldContainer[Global___Hop]:
         """
         Contains details concerning the specific forwarding details at each hop.
         """
@@ -5104,51 +6185,68 @@ class Route(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        total_time_lock: builtins.int = ...,
-        total_fees: builtins.int = ...,
-        total_amt: builtins.int = ...,
-        hops: collections.abc.Iterable[global___Hop] | None = ...,
-        total_fees_msat: builtins.int = ...,
-        total_amt_msat: builtins.int = ...,
+        total_time_lock: _builtins.int = ...,
+        total_fees: _builtins.int = ...,
+        total_amt: _builtins.int = ...,
+        hops: _abc.Iterable[Global___Hop] | None = ...,
+        total_fees_msat: _builtins.int = ...,
+        total_amt_msat: _builtins.int = ...,
+        first_hop_amount_msat: _builtins.int = ...,
+        custom_channel_data: _builtins.bytes = ...,
+        source_pub_key: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["hops", b"hops", "total_amt", b"total_amt", "total_amt_msat", b"total_amt_msat", "total_fees", b"total_fees", "total_fees_msat", b"total_fees_msat", "total_time_lock", b"total_time_lock"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["custom_channel_data", b"custom_channel_data", "first_hop_amount_msat", b"first_hop_amount_msat", "hops", b"hops", "source_pub_key", b"source_pub_key", "total_amt", b"total_amt", "total_amt_msat", b"total_amt_msat", "total_fees", b"total_fees", "total_fees_msat", b"total_fees_msat", "total_time_lock", b"total_time_lock"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Route = Route
+Global___Route: _TypeAlias = Route  # noqa: Y015
 
-@typing.final
-class NodeInfoRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NodeInfoRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PUB_KEY_FIELD_NUMBER: builtins.int
-    INCLUDE_CHANNELS_FIELD_NUMBER: builtins.int
-    pub_key: builtins.str
+    PUB_KEY_FIELD_NUMBER: _builtins.int
+    INCLUDE_CHANNELS_FIELD_NUMBER: _builtins.int
+    INCLUDE_AUTH_PROOF_FIELD_NUMBER: _builtins.int
+    pub_key: _builtins.str
     """The 33-byte hex-encoded compressed public of the target node"""
-    include_channels: builtins.bool
+    include_channels: _builtins.bool
     """If true, will include all known channels associated with the node."""
+    include_auth_proof: _builtins.bool
+    """If true, will include announcements' signatures into ChannelEdge.
+    Depends on include_channels.
+    """
     def __init__(
         self,
         *,
-        pub_key: builtins.str = ...,
-        include_channels: builtins.bool = ...,
+        pub_key: _builtins.str = ...,
+        include_channels: _builtins.bool = ...,
+        include_auth_proof: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["include_channels", b"include_channels", "pub_key", b"pub_key"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["include_auth_proof", b"include_auth_proof", "include_channels", b"include_channels", "pub_key", b"pub_key"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NodeInfoRequest = NodeInfoRequest
+Global___NodeInfoRequest: _TypeAlias = NodeInfoRequest  # noqa: Y015
 
-@typing.final
-class NodeInfo(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NodeInfo(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    NODE_FIELD_NUMBER: builtins.int
-    NUM_CHANNELS_FIELD_NUMBER: builtins.int
-    TOTAL_CAPACITY_FIELD_NUMBER: builtins.int
-    CHANNELS_FIELD_NUMBER: builtins.int
-    num_channels: builtins.int
+    NODE_FIELD_NUMBER: _builtins.int
+    NUM_CHANNELS_FIELD_NUMBER: _builtins.int
+    TOTAL_CAPACITY_FIELD_NUMBER: _builtins.int
+    CHANNELS_FIELD_NUMBER: _builtins.int
+    num_channels: _builtins.int
     """The total number of channels for the node."""
-    total_capacity: builtins.int
+    total_capacity: _builtins.int
     """The sum of all channels capacity for the node, denominated in satoshis."""
-    @property
-    def node(self) -> global___LightningNode:
+    @_builtins.property
+    def node(self) -> Global___LightningNode:
         """
         An individual vertex/node within the channel graph. A node is
         connected to other nodes by one or more channel edges emanating from it. As
@@ -5156,25 +6254,28 @@ class NodeInfo(google.protobuf.message.Message):
         it for each outgoing edge.
         """
 
-    @property
-    def channels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ChannelEdge]:
+    @_builtins.property
+    def channels(self) -> _containers.RepeatedCompositeFieldContainer[Global___ChannelEdge]:
         """A list of all public channels for the node."""
 
     def __init__(
         self,
         *,
-        node: global___LightningNode | None = ...,
-        num_channels: builtins.int = ...,
-        total_capacity: builtins.int = ...,
-        channels: collections.abc.Iterable[global___ChannelEdge] | None = ...,
+        node: Global___LightningNode | None = ...,
+        num_channels: _builtins.int = ...,
+        total_capacity: _builtins.int = ...,
+        channels: _abc.Iterable[Global___ChannelEdge] | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["node", b"node"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["channels", b"channels", "node", b"node", "num_channels", b"num_channels", "total_capacity", b"total_capacity"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["node", b"node"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channels", b"channels", "node", b"node", "num_channels", b"num_channels", "total_capacity", b"total_capacity"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NodeInfo = NodeInfo
+Global___NodeInfo: _TypeAlias = NodeInfo  # noqa: Y015
 
-@typing.final
-class LightningNode(google.protobuf.message.Message):
+@_typing.final
+class LightningNode(_message.Message):
     """
     An individual vertex/node within the channel graph. A node is
     connected to other nodes by one or more channel edges emanating from it. As the
@@ -5182,157 +6283,230 @@ class LightningNode(google.protobuf.message.Message):
     each outgoing edge.
     """
 
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class FeaturesEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class FeaturesEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        @property
-        def value(self) -> global___Feature: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        @_builtins.property
+        def value(self) -> Global___Feature: ...
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: global___Feature | None = ...,
+            key: _builtins.int = ...,
+            value: Global___Feature | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    @typing.final
-    class CustomRecordsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class CustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        value: builtins.bytes
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: builtins.bytes = ...,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    LAST_UPDATE_FIELD_NUMBER: builtins.int
-    PUB_KEY_FIELD_NUMBER: builtins.int
-    ALIAS_FIELD_NUMBER: builtins.int
-    ADDRESSES_FIELD_NUMBER: builtins.int
-    COLOR_FIELD_NUMBER: builtins.int
-    FEATURES_FIELD_NUMBER: builtins.int
-    CUSTOM_RECORDS_FIELD_NUMBER: builtins.int
-    last_update: builtins.int
-    pub_key: builtins.str
-    alias: builtins.str
-    color: builtins.str
-    @property
-    def addresses(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___NodeAddress]: ...
-    @property
-    def features(self) -> google.protobuf.internal.containers.MessageMap[builtins.int, global___Feature]: ...
-    @property
-    def custom_records(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.bytes]:
+    LAST_UPDATE_FIELD_NUMBER: _builtins.int
+    PUB_KEY_FIELD_NUMBER: _builtins.int
+    ALIAS_FIELD_NUMBER: _builtins.int
+    ADDRESSES_FIELD_NUMBER: _builtins.int
+    COLOR_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    last_update: _builtins.int
+    pub_key: _builtins.str
+    alias: _builtins.str
+    color: _builtins.str
+    @_builtins.property
+    def addresses(self) -> _containers.RepeatedCompositeFieldContainer[Global___NodeAddress]: ...
+    @_builtins.property
+    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]: ...
+    @_builtins.property
+    def custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
         """Custom node announcement tlv records."""
 
     def __init__(
         self,
         *,
-        last_update: builtins.int = ...,
-        pub_key: builtins.str = ...,
-        alias: builtins.str = ...,
-        addresses: collections.abc.Iterable[global___NodeAddress] | None = ...,
-        color: builtins.str = ...,
-        features: collections.abc.Mapping[builtins.int, global___Feature] | None = ...,
-        custom_records: collections.abc.Mapping[builtins.int, builtins.bytes] | None = ...,
+        last_update: _builtins.int = ...,
+        pub_key: _builtins.str = ...,
+        alias: _builtins.str = ...,
+        addresses: _abc.Iterable[Global___NodeAddress] | None = ...,
+        color: _builtins.str = ...,
+        features: _abc.Mapping[_builtins.int, Global___Feature] | None = ...,
+        custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["addresses", b"addresses", "alias", b"alias", "color", b"color", "custom_records", b"custom_records", "features", b"features", "last_update", b"last_update", "pub_key", b"pub_key"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["addresses", b"addresses", "alias", b"alias", "color", b"color", "custom_records", b"custom_records", "features", b"features", "last_update", b"last_update", "pub_key", b"pub_key"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___LightningNode = LightningNode
+Global___LightningNode: _TypeAlias = LightningNode  # noqa: Y015
 
-@typing.final
-class NodeAddress(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NodeAddress(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    NETWORK_FIELD_NUMBER: builtins.int
-    ADDR_FIELD_NUMBER: builtins.int
-    network: builtins.str
-    addr: builtins.str
+    NETWORK_FIELD_NUMBER: _builtins.int
+    ADDR_FIELD_NUMBER: _builtins.int
+    network: _builtins.str
+    addr: _builtins.str
     def __init__(
         self,
         *,
-        network: builtins.str = ...,
-        addr: builtins.str = ...,
+        network: _builtins.str = ...,
+        addr: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["addr", b"addr", "network", b"network"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["addr", b"addr", "network", b"network"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NodeAddress = NodeAddress
+Global___NodeAddress: _TypeAlias = NodeAddress  # noqa: Y015
 
-@typing.final
-class RoutingPolicy(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class RoutingPolicy(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class CustomRecordsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class CustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        value: builtins.bytes
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: builtins.bytes = ...,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    TIME_LOCK_DELTA_FIELD_NUMBER: builtins.int
-    MIN_HTLC_FIELD_NUMBER: builtins.int
-    FEE_BASE_MSAT_FIELD_NUMBER: builtins.int
-    FEE_RATE_MILLI_MSAT_FIELD_NUMBER: builtins.int
-    DISABLED_FIELD_NUMBER: builtins.int
-    MAX_HTLC_MSAT_FIELD_NUMBER: builtins.int
-    LAST_UPDATE_FIELD_NUMBER: builtins.int
-    CUSTOM_RECORDS_FIELD_NUMBER: builtins.int
-    INBOUND_FEE_BASE_MSAT_FIELD_NUMBER: builtins.int
-    INBOUND_FEE_RATE_MILLI_MSAT_FIELD_NUMBER: builtins.int
-    time_lock_delta: builtins.int
-    min_htlc: builtins.int
-    fee_base_msat: builtins.int
-    fee_rate_milli_msat: builtins.int
-    disabled: builtins.bool
-    max_htlc_msat: builtins.int
-    last_update: builtins.int
-    inbound_fee_base_msat: builtins.int
-    inbound_fee_rate_milli_msat: builtins.int
-    @property
-    def custom_records(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.bytes]:
-        """Custom channel update tlv records."""
+    TIME_LOCK_DELTA_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_FIELD_NUMBER: _builtins.int
+    FEE_BASE_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_RATE_MILLI_MSAT_FIELD_NUMBER: _builtins.int
+    DISABLED_FIELD_NUMBER: _builtins.int
+    MAX_HTLC_MSAT_FIELD_NUMBER: _builtins.int
+    LAST_UPDATE_FIELD_NUMBER: _builtins.int
+    CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    INBOUND_FEE_BASE_MSAT_FIELD_NUMBER: _builtins.int
+    INBOUND_FEE_RATE_MILLI_MSAT_FIELD_NUMBER: _builtins.int
+    time_lock_delta: _builtins.int
+    min_htlc: _builtins.int
+    fee_base_msat: _builtins.int
+    fee_rate_milli_msat: _builtins.int
+    disabled: _builtins.bool
+    max_htlc_msat: _builtins.int
+    last_update: _builtins.int
+    inbound_fee_base_msat: _builtins.int
+    inbound_fee_rate_milli_msat: _builtins.int
+    @_builtins.property
+    def custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
+        """Custom channel update tlv records. These are customized fields that are
+        not defined by LND and cannot be extracted.
+        """
 
     def __init__(
         self,
         *,
-        time_lock_delta: builtins.int = ...,
-        min_htlc: builtins.int = ...,
-        fee_base_msat: builtins.int = ...,
-        fee_rate_milli_msat: builtins.int = ...,
-        disabled: builtins.bool = ...,
-        max_htlc_msat: builtins.int = ...,
-        last_update: builtins.int = ...,
-        custom_records: collections.abc.Mapping[builtins.int, builtins.bytes] | None = ...,
-        inbound_fee_base_msat: builtins.int = ...,
-        inbound_fee_rate_milli_msat: builtins.int = ...,
+        time_lock_delta: _builtins.int = ...,
+        min_htlc: _builtins.int = ...,
+        fee_base_msat: _builtins.int = ...,
+        fee_rate_milli_msat: _builtins.int = ...,
+        disabled: _builtins.bool = ...,
+        max_htlc_msat: _builtins.int = ...,
+        last_update: _builtins.int = ...,
+        custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
+        inbound_fee_base_msat: _builtins.int = ...,
+        inbound_fee_rate_milli_msat: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["custom_records", b"custom_records", "disabled", b"disabled", "fee_base_msat", b"fee_base_msat", "fee_rate_milli_msat", b"fee_rate_milli_msat", "inbound_fee_base_msat", b"inbound_fee_base_msat", "inbound_fee_rate_milli_msat", b"inbound_fee_rate_milli_msat", "last_update", b"last_update", "max_htlc_msat", b"max_htlc_msat", "min_htlc", b"min_htlc", "time_lock_delta", b"time_lock_delta"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["custom_records", b"custom_records", "disabled", b"disabled", "fee_base_msat", b"fee_base_msat", "fee_rate_milli_msat", b"fee_rate_milli_msat", "inbound_fee_base_msat", b"inbound_fee_base_msat", "inbound_fee_rate_milli_msat", b"inbound_fee_rate_milli_msat", "last_update", b"last_update", "max_htlc_msat", b"max_htlc_msat", "min_htlc", b"min_htlc", "time_lock_delta", b"time_lock_delta"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___RoutingPolicy = RoutingPolicy
+Global___RoutingPolicy: _TypeAlias = RoutingPolicy  # noqa: Y015
 
-@typing.final
-class ChannelEdge(google.protobuf.message.Message):
+@_typing.final
+class ChannelAuthProof(_message.Message):
+    """
+    ChannelAuthProof is the authentication proof (the signature portion) for a
+    channel. Using the four signatures contained in the struct, and some
+    auxiliary knowledge (the funding script, node identities, and outpoint) nodes
+    on the network are able to validate the authenticity and existence of a
+    channel.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NODE_SIG1_FIELD_NUMBER: _builtins.int
+    BITCOIN_SIG1_FIELD_NUMBER: _builtins.int
+    NODE_SIG2_FIELD_NUMBER: _builtins.int
+    BITCOIN_SIG2_FIELD_NUMBER: _builtins.int
+    node_sig1: _builtins.bytes
+    """node_sig1 are the raw bytes of the first node signature encoded
+    in DER format.
+    """
+    bitcoin_sig1: _builtins.bytes
+    """bitcoin_sig1 are the raw bytes of the first bitcoin signature of the
+    MultiSigKey key of the channel encoded in DER format.
+    """
+    node_sig2: _builtins.bytes
+    """node_sig2 are the raw bytes of the second node signature encoded
+    in DER format.
+    """
+    bitcoin_sig2: _builtins.bytes
+    """bitcoin_sig2 are the raw bytes of the second bitcoin signature of the
+    MultiSigKey key of the channel encoded in DER format.
+    """
+    def __init__(
+        self,
+        *,
+        node_sig1: _builtins.bytes = ...,
+        bitcoin_sig1: _builtins.bytes = ...,
+        node_sig2: _builtins.bytes = ...,
+        bitcoin_sig2: _builtins.bytes = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bitcoin_sig1", b"bitcoin_sig1", "bitcoin_sig2", b"bitcoin_sig2", "node_sig1", b"node_sig1", "node_sig2", b"node_sig2"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ChannelAuthProof: _TypeAlias = ChannelAuthProof  # noqa: Y015
+
+@_typing.final
+class ChannelEdge(_message.Message):
     """
     A fully authenticated channel along with all its unique attributes.
     Once an authenticated channel announcement has been processed on the network,
@@ -5341,159 +6515,201 @@ class ChannelEdge(google.protobuf.message.Message):
     within a ChannelEdgePolicy for each direction of the channel.
     """
 
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class CustomRecordsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class CustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        value: builtins.bytes
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: builtins.bytes = ...,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    CHANNEL_ID_FIELD_NUMBER: builtins.int
-    CHAN_POINT_FIELD_NUMBER: builtins.int
-    LAST_UPDATE_FIELD_NUMBER: builtins.int
-    NODE1_PUB_FIELD_NUMBER: builtins.int
-    NODE2_PUB_FIELD_NUMBER: builtins.int
-    CAPACITY_FIELD_NUMBER: builtins.int
-    NODE1_POLICY_FIELD_NUMBER: builtins.int
-    NODE2_POLICY_FIELD_NUMBER: builtins.int
-    CUSTOM_RECORDS_FIELD_NUMBER: builtins.int
-    channel_id: builtins.int
+    CHANNEL_ID_FIELD_NUMBER: _builtins.int
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    LAST_UPDATE_FIELD_NUMBER: _builtins.int
+    NODE1_PUB_FIELD_NUMBER: _builtins.int
+    NODE2_PUB_FIELD_NUMBER: _builtins.int
+    CAPACITY_FIELD_NUMBER: _builtins.int
+    NODE1_POLICY_FIELD_NUMBER: _builtins.int
+    NODE2_POLICY_FIELD_NUMBER: _builtins.int
+    CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    AUTH_PROOF_FIELD_NUMBER: _builtins.int
+    channel_id: _builtins.int
     """
     The unique channel ID for the channel. The first 3 bytes are the block
     height, the next 3 the index within the block, and the last 2 bytes are the
     output index for the channel.
     """
-    chan_point: builtins.str
-    last_update: builtins.int
-    node1_pub: builtins.str
-    node2_pub: builtins.str
-    capacity: builtins.int
-    @property
-    def node1_policy(self) -> global___RoutingPolicy: ...
-    @property
-    def node2_policy(self) -> global___RoutingPolicy: ...
-    @property
-    def custom_records(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.bytes]:
+    chan_point: _builtins.str
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def last_update(self) -> _builtins.int: ...
+    @last_update.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def last_update(self, value: _builtins.int) -> None: ...
+    node1_pub: _builtins.str
+    node2_pub: _builtins.str
+    capacity: _builtins.int
+    @_builtins.property
+    def node1_policy(self) -> Global___RoutingPolicy: ...
+    @_builtins.property
+    def node2_policy(self) -> Global___RoutingPolicy: ...
+    @_builtins.property
+    def custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
         """Custom channel announcement tlv records."""
+
+    @_builtins.property
+    def auth_proof(self) -> Global___ChannelAuthProof:
+        """Authentication proof for this channel. This proof contains a set of
+        signatures binding four identities, which attests to the legitimacy of
+        the advertised channel. This only is available for advertised channels.
+        This field is not filled by default. Pass include_auth_proof flag to
+        DescribeGraph, GetNodeInfo or GetChanInfo to get this data.
+        """
 
     def __init__(
         self,
         *,
-        channel_id: builtins.int = ...,
-        chan_point: builtins.str = ...,
-        last_update: builtins.int = ...,
-        node1_pub: builtins.str = ...,
-        node2_pub: builtins.str = ...,
-        capacity: builtins.int = ...,
-        node1_policy: global___RoutingPolicy | None = ...,
-        node2_policy: global___RoutingPolicy | None = ...,
-        custom_records: collections.abc.Mapping[builtins.int, builtins.bytes] | None = ...,
+        channel_id: _builtins.int = ...,
+        chan_point: _builtins.str = ...,
+        last_update: _builtins.int = ...,
+        node1_pub: _builtins.str = ...,
+        node2_pub: _builtins.str = ...,
+        capacity: _builtins.int = ...,
+        node1_policy: Global___RoutingPolicy | None = ...,
+        node2_policy: Global___RoutingPolicy | None = ...,
+        custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
+        auth_proof: Global___ChannelAuthProof | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["node1_policy", b"node1_policy", "node2_policy", b"node2_policy"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["capacity", b"capacity", "chan_point", b"chan_point", "channel_id", b"channel_id", "custom_records", b"custom_records", "last_update", b"last_update", "node1_policy", b"node1_policy", "node1_pub", b"node1_pub", "node2_policy", b"node2_policy", "node2_pub", b"node2_pub"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["auth_proof", b"auth_proof", "node1_policy", b"node1_policy", "node2_policy", b"node2_policy"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["auth_proof", b"auth_proof", "capacity", b"capacity", "chan_point", b"chan_point", "channel_id", b"channel_id", "custom_records", b"custom_records", "last_update", b"last_update", "node1_policy", b"node1_policy", "node1_pub", b"node1_pub", "node2_policy", b"node2_policy", "node2_pub", b"node2_pub"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelEdge = ChannelEdge
+Global___ChannelEdge: _TypeAlias = ChannelEdge  # noqa: Y015
 
-@typing.final
-class ChannelGraphRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelGraphRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    INCLUDE_UNANNOUNCED_FIELD_NUMBER: builtins.int
-    include_unannounced: builtins.bool
+    INCLUDE_UNANNOUNCED_FIELD_NUMBER: _builtins.int
+    INCLUDE_AUTH_PROOF_FIELD_NUMBER: _builtins.int
+    include_unannounced: _builtins.bool
     """
     Whether unannounced channels are included in the response or not. If set,
     unannounced channels are included. Unannounced channels are both private
     channels, and public channels that are not yet announced to the network.
     """
+    include_auth_proof: _builtins.bool
+    """If true, will include announcements' signatures into ChannelEdge."""
     def __init__(
         self,
         *,
-        include_unannounced: builtins.bool = ...,
+        include_unannounced: _builtins.bool = ...,
+        include_auth_proof: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["include_unannounced", b"include_unannounced"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["include_auth_proof", b"include_auth_proof", "include_unannounced", b"include_unannounced"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelGraphRequest = ChannelGraphRequest
+Global___ChannelGraphRequest: _TypeAlias = ChannelGraphRequest  # noqa: Y015
 
-@typing.final
-class ChannelGraph(google.protobuf.message.Message):
+@_typing.final
+class ChannelGraph(_message.Message):
     """Returns a new instance of the directed channel graph."""
 
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    DESCRIPTOR: _descriptor.Descriptor
 
-    NODES_FIELD_NUMBER: builtins.int
-    EDGES_FIELD_NUMBER: builtins.int
-    @property
-    def nodes(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___LightningNode]:
+    NODES_FIELD_NUMBER: _builtins.int
+    EDGES_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def nodes(self) -> _containers.RepeatedCompositeFieldContainer[Global___LightningNode]:
         """The list of `LightningNode`s in this channel graph"""
 
-    @property
-    def edges(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ChannelEdge]:
+    @_builtins.property
+    def edges(self) -> _containers.RepeatedCompositeFieldContainer[Global___ChannelEdge]:
         """The list of `ChannelEdge`s in this channel graph"""
 
     def __init__(
         self,
         *,
-        nodes: collections.abc.Iterable[global___LightningNode] | None = ...,
-        edges: collections.abc.Iterable[global___ChannelEdge] | None = ...,
+        nodes: _abc.Iterable[Global___LightningNode] | None = ...,
+        edges: _abc.Iterable[Global___ChannelEdge] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["edges", b"edges", "nodes", b"nodes"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["edges", b"edges", "nodes", b"nodes"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelGraph = ChannelGraph
+Global___ChannelGraph: _TypeAlias = ChannelGraph  # noqa: Y015
 
-@typing.final
-class NodeMetricsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NodeMetricsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TYPES_FIELD_NUMBER: builtins.int
-    @property
-    def types(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[global___NodeMetricType.ValueType]:
+    TYPES_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def types(self) -> _containers.RepeatedScalarFieldContainer[Global___NodeMetricType.ValueType]:
         """The requested node metrics."""
 
     def __init__(
         self,
         *,
-        types: collections.abc.Iterable[global___NodeMetricType.ValueType] | None = ...,
+        types: _abc.Iterable[Global___NodeMetricType.ValueType] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["types", b"types"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["types", b"types"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NodeMetricsRequest = NodeMetricsRequest
+Global___NodeMetricsRequest: _TypeAlias = NodeMetricsRequest  # noqa: Y015
 
-@typing.final
-class NodeMetricsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NodeMetricsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class BetweennessCentralityEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class BetweennessCentralityEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        @property
-        def value(self) -> global___FloatMetric: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        @_builtins.property
+        def value(self) -> Global___FloatMetric: ...
         def __init__(
             self,
             *,
-            key: builtins.str = ...,
-            value: global___FloatMetric | None = ...,
+            key: _builtins.str = ...,
+            value: Global___FloatMetric | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    BETWEENNESS_CENTRALITY_FIELD_NUMBER: builtins.int
-    @property
-    def betweenness_centrality(self) -> google.protobuf.internal.containers.MessageMap[builtins.str, global___FloatMetric]:
+    BETWEENNESS_CENTRALITY_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def betweenness_centrality(self) -> _containers.MessageMap[_builtins.str, Global___FloatMetric]:
         """
         Betweenness centrality is the sum of the ratio of shortest paths that pass
         through the node for each pair of nodes in the graph (not counting paths
@@ -5505,208 +6721,277 @@ class NodeMetricsResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        betweenness_centrality: collections.abc.Mapping[builtins.str, global___FloatMetric] | None = ...,
+        betweenness_centrality: _abc.Mapping[_builtins.str, Global___FloatMetric] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["betweenness_centrality", b"betweenness_centrality"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["betweenness_centrality", b"betweenness_centrality"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NodeMetricsResponse = NodeMetricsResponse
+Global___NodeMetricsResponse: _TypeAlias = NodeMetricsResponse  # noqa: Y015
 
-@typing.final
-class FloatMetric(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FloatMetric(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    VALUE_FIELD_NUMBER: builtins.int
-    NORMALIZED_VALUE_FIELD_NUMBER: builtins.int
-    value: builtins.float
+    VALUE_FIELD_NUMBER: _builtins.int
+    NORMALIZED_VALUE_FIELD_NUMBER: _builtins.int
+    value: _builtins.float
     """Arbitrary float value."""
-    normalized_value: builtins.float
+    normalized_value: _builtins.float
     """The value normalized to [0,1] or [-1,1]."""
     def __init__(
         self,
         *,
-        value: builtins.float = ...,
-        normalized_value: builtins.float = ...,
+        value: _builtins.float = ...,
+        normalized_value: _builtins.float = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["normalized_value", b"normalized_value", "value", b"value"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["normalized_value", b"normalized_value", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FloatMetric = FloatMetric
+Global___FloatMetric: _TypeAlias = FloatMetric  # noqa: Y015
 
-@typing.final
-class ChanInfoRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChanInfoRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    chan_id: builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    INCLUDE_AUTH_PROOF_FIELD_NUMBER: _builtins.int
+    chan_id: _builtins.int
     """
     The unique channel ID for the channel. The first 3 bytes are the block
     height, the next 3 the index within the block, and the last 2 bytes are the
     output index for the channel.
     """
+    chan_point: _builtins.str
+    """The channel point of the channel in format funding_txid:output_index. If
+    chan_id is specified, this field is ignored.
+    """
+    include_auth_proof: _builtins.bool
+    """If true, will include announcements' signatures into ChannelEdge."""
     def __init__(
         self,
         *,
-        chan_id: builtins.int = ...,
+        chan_id: _builtins.int = ...,
+        chan_point: _builtins.str = ...,
+        include_auth_proof: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chan_id", b"chan_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_id", b"chan_id", "chan_point", b"chan_point", "include_auth_proof", b"include_auth_proof"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChanInfoRequest = ChanInfoRequest
+Global___ChanInfoRequest: _TypeAlias = ChanInfoRequest  # noqa: Y015
 
-@typing.final
-class NetworkInfoRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NetworkInfoRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NetworkInfoRequest = NetworkInfoRequest
+Global___NetworkInfoRequest: _TypeAlias = NetworkInfoRequest  # noqa: Y015
 
-@typing.final
-class NetworkInfo(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class NetworkInfo(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    GRAPH_DIAMETER_FIELD_NUMBER: builtins.int
-    AVG_OUT_DEGREE_FIELD_NUMBER: builtins.int
-    MAX_OUT_DEGREE_FIELD_NUMBER: builtins.int
-    NUM_NODES_FIELD_NUMBER: builtins.int
-    NUM_CHANNELS_FIELD_NUMBER: builtins.int
-    TOTAL_NETWORK_CAPACITY_FIELD_NUMBER: builtins.int
-    AVG_CHANNEL_SIZE_FIELD_NUMBER: builtins.int
-    MIN_CHANNEL_SIZE_FIELD_NUMBER: builtins.int
-    MAX_CHANNEL_SIZE_FIELD_NUMBER: builtins.int
-    MEDIAN_CHANNEL_SIZE_SAT_FIELD_NUMBER: builtins.int
-    NUM_ZOMBIE_CHANS_FIELD_NUMBER: builtins.int
-    graph_diameter: builtins.int
-    avg_out_degree: builtins.float
-    max_out_degree: builtins.int
-    num_nodes: builtins.int
-    num_channels: builtins.int
-    total_network_capacity: builtins.int
-    avg_channel_size: builtins.float
-    min_channel_size: builtins.int
-    max_channel_size: builtins.int
-    median_channel_size_sat: builtins.int
-    num_zombie_chans: builtins.int
+    GRAPH_DIAMETER_FIELD_NUMBER: _builtins.int
+    AVG_OUT_DEGREE_FIELD_NUMBER: _builtins.int
+    MAX_OUT_DEGREE_FIELD_NUMBER: _builtins.int
+    NUM_NODES_FIELD_NUMBER: _builtins.int
+    NUM_CHANNELS_FIELD_NUMBER: _builtins.int
+    TOTAL_NETWORK_CAPACITY_FIELD_NUMBER: _builtins.int
+    AVG_CHANNEL_SIZE_FIELD_NUMBER: _builtins.int
+    MIN_CHANNEL_SIZE_FIELD_NUMBER: _builtins.int
+    MAX_CHANNEL_SIZE_FIELD_NUMBER: _builtins.int
+    MEDIAN_CHANNEL_SIZE_SAT_FIELD_NUMBER: _builtins.int
+    NUM_ZOMBIE_CHANS_FIELD_NUMBER: _builtins.int
+    graph_diameter: _builtins.int
+    avg_out_degree: _builtins.float
+    max_out_degree: _builtins.int
+    num_nodes: _builtins.int
+    num_channels: _builtins.int
+    total_network_capacity: _builtins.int
+    avg_channel_size: _builtins.float
+    min_channel_size: _builtins.int
+    max_channel_size: _builtins.int
+    median_channel_size_sat: _builtins.int
+    num_zombie_chans: _builtins.int
     """The number of edges marked as zombies."""
     def __init__(
         self,
         *,
-        graph_diameter: builtins.int = ...,
-        avg_out_degree: builtins.float = ...,
-        max_out_degree: builtins.int = ...,
-        num_nodes: builtins.int = ...,
-        num_channels: builtins.int = ...,
-        total_network_capacity: builtins.int = ...,
-        avg_channel_size: builtins.float = ...,
-        min_channel_size: builtins.int = ...,
-        max_channel_size: builtins.int = ...,
-        median_channel_size_sat: builtins.int = ...,
-        num_zombie_chans: builtins.int = ...,
+        graph_diameter: _builtins.int = ...,
+        avg_out_degree: _builtins.float = ...,
+        max_out_degree: _builtins.int = ...,
+        num_nodes: _builtins.int = ...,
+        num_channels: _builtins.int = ...,
+        total_network_capacity: _builtins.int = ...,
+        avg_channel_size: _builtins.float = ...,
+        min_channel_size: _builtins.int = ...,
+        max_channel_size: _builtins.int = ...,
+        median_channel_size_sat: _builtins.int = ...,
+        num_zombie_chans: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["avg_channel_size", b"avg_channel_size", "avg_out_degree", b"avg_out_degree", "graph_diameter", b"graph_diameter", "max_channel_size", b"max_channel_size", "max_out_degree", b"max_out_degree", "median_channel_size_sat", b"median_channel_size_sat", "min_channel_size", b"min_channel_size", "num_channels", b"num_channels", "num_nodes", b"num_nodes", "num_zombie_chans", b"num_zombie_chans", "total_network_capacity", b"total_network_capacity"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["avg_channel_size", b"avg_channel_size", "avg_out_degree", b"avg_out_degree", "graph_diameter", b"graph_diameter", "max_channel_size", b"max_channel_size", "max_out_degree", b"max_out_degree", "median_channel_size_sat", b"median_channel_size_sat", "min_channel_size", b"min_channel_size", "num_channels", b"num_channels", "num_nodes", b"num_nodes", "num_zombie_chans", b"num_zombie_chans", "total_network_capacity", b"total_network_capacity"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NetworkInfo = NetworkInfo
+Global___NetworkInfo: _TypeAlias = NetworkInfo  # noqa: Y015
 
-@typing.final
-class StopRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class StopRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___StopRequest = StopRequest
+Global___StopRequest: _TypeAlias = StopRequest  # noqa: Y015
 
-@typing.final
-class StopResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class StopResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    def __init__(
-        self,
-    ) -> None: ...
-
-global___StopResponse = StopResponse
-
-@typing.final
-class GraphTopologySubscription(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    def __init__(
-        self,
-    ) -> None: ...
-
-global___GraphTopologySubscription = GraphTopologySubscription
-
-@typing.final
-class GraphTopologyUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    NODE_UPDATES_FIELD_NUMBER: builtins.int
-    CHANNEL_UPDATES_FIELD_NUMBER: builtins.int
-    CLOSED_CHANS_FIELD_NUMBER: builtins.int
-    @property
-    def node_updates(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___NodeUpdate]: ...
-    @property
-    def channel_updates(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ChannelEdgeUpdate]: ...
-    @property
-    def closed_chans(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ClosedChannelUpdate]: ...
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the stop operation."""
     def __init__(
         self,
         *,
-        node_updates: collections.abc.Iterable[global___NodeUpdate] | None = ...,
-        channel_updates: collections.abc.Iterable[global___ChannelEdgeUpdate] | None = ...,
-        closed_chans: collections.abc.Iterable[global___ClosedChannelUpdate] | None = ...,
+        status: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["channel_updates", b"channel_updates", "closed_chans", b"closed_chans", "node_updates", b"node_updates"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___GraphTopologyUpdate = GraphTopologyUpdate
+Global___StopResponse: _TypeAlias = StopResponse  # noqa: Y015
 
-@typing.final
-class NodeUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class GraphTopologySubscription(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class FeaturesEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        @property
-        def value(self) -> global___Feature: ...
+Global___GraphTopologySubscription: _TypeAlias = GraphTopologySubscription  # noqa: Y015
+
+@_typing.final
+class GraphTopologyUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NODE_UPDATES_FIELD_NUMBER: _builtins.int
+    CHANNEL_UPDATES_FIELD_NUMBER: _builtins.int
+    CLOSED_CHANS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def node_updates(self) -> _containers.RepeatedCompositeFieldContainer[Global___NodeUpdate]: ...
+    @_builtins.property
+    def channel_updates(self) -> _containers.RepeatedCompositeFieldContainer[Global___ChannelEdgeUpdate]: ...
+    @_builtins.property
+    def closed_chans(self) -> _containers.RepeatedCompositeFieldContainer[Global___ClosedChannelUpdate]: ...
+    def __init__(
+        self,
+        *,
+        node_updates: _abc.Iterable[Global___NodeUpdate] | None = ...,
+        channel_updates: _abc.Iterable[Global___ChannelEdgeUpdate] | None = ...,
+        closed_chans: _abc.Iterable[Global___ClosedChannelUpdate] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_updates", b"channel_updates", "closed_chans", b"closed_chans", "node_updates", b"node_updates"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GraphTopologyUpdate: _TypeAlias = GraphTopologyUpdate  # noqa: Y015
+
+@_typing.final
+class NodeUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    @_typing.final
+    class FeaturesEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        @_builtins.property
+        def value(self) -> Global___Feature: ...
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: global___Feature | None = ...,
+            key: _builtins.int = ...,
+            value: Global___Feature | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    ADDRESSES_FIELD_NUMBER: builtins.int
-    IDENTITY_KEY_FIELD_NUMBER: builtins.int
-    GLOBAL_FEATURES_FIELD_NUMBER: builtins.int
-    ALIAS_FIELD_NUMBER: builtins.int
-    COLOR_FIELD_NUMBER: builtins.int
-    NODE_ADDRESSES_FIELD_NUMBER: builtins.int
-    FEATURES_FIELD_NUMBER: builtins.int
-    identity_key: builtins.str
-    global_features: builtins.bytes
-    """
-    Deprecated, use features.
-    """
-    alias: builtins.str
-    color: builtins.str
-    @property
-    def addresses(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]:
+    ADDRESSES_FIELD_NUMBER: _builtins.int
+    IDENTITY_KEY_FIELD_NUMBER: _builtins.int
+    GLOBAL_FEATURES_FIELD_NUMBER: _builtins.int
+    ALIAS_FIELD_NUMBER: _builtins.int
+    COLOR_FIELD_NUMBER: _builtins.int
+    NODE_ADDRESSES_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    identity_key: _builtins.str
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def global_features(self) -> _builtins.bytes:
+        """
+        Deprecated, use features.
+        """
+
+    @global_features.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def global_features(self, value: _builtins.bytes) -> None:
+        """
+        Deprecated, use features.
+        """
+
+    alias: _builtins.str
+    color: _builtins.str
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def addresses(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """
         Deprecated, use node_addresses.
         """
 
-    @property
-    def node_addresses(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___NodeAddress]: ...
-    @property
-    def features(self) -> google.protobuf.internal.containers.MessageMap[builtins.int, global___Feature]:
+    @_builtins.property
+    def node_addresses(self) -> _containers.RepeatedCompositeFieldContainer[Global___NodeAddress]: ...
+    @_builtins.property
+    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]:
         """
         Features that the node has advertised in the init message, node
         announcements and invoices.
@@ -5715,144 +7000,162 @@ class NodeUpdate(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        addresses: collections.abc.Iterable[builtins.str] | None = ...,
-        identity_key: builtins.str = ...,
-        global_features: builtins.bytes = ...,
-        alias: builtins.str = ...,
-        color: builtins.str = ...,
-        node_addresses: collections.abc.Iterable[global___NodeAddress] | None = ...,
-        features: collections.abc.Mapping[builtins.int, global___Feature] | None = ...,
+        addresses: _abc.Iterable[_builtins.str] | None = ...,
+        identity_key: _builtins.str = ...,
+        global_features: _builtins.bytes = ...,
+        alias: _builtins.str = ...,
+        color: _builtins.str = ...,
+        node_addresses: _abc.Iterable[Global___NodeAddress] | None = ...,
+        features: _abc.Mapping[_builtins.int, Global___Feature] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["addresses", b"addresses", "alias", b"alias", "color", b"color", "features", b"features", "global_features", b"global_features", "identity_key", b"identity_key", "node_addresses", b"node_addresses"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["addresses", b"addresses", "alias", b"alias", "color", b"color", "features", b"features", "global_features", b"global_features", "identity_key", b"identity_key", "node_addresses", b"node_addresses"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___NodeUpdate = NodeUpdate
+Global___NodeUpdate: _TypeAlias = NodeUpdate  # noqa: Y015
 
-@typing.final
-class ChannelEdgeUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelEdgeUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    CHAN_POINT_FIELD_NUMBER: builtins.int
-    CAPACITY_FIELD_NUMBER: builtins.int
-    ROUTING_POLICY_FIELD_NUMBER: builtins.int
-    ADVERTISING_NODE_FIELD_NUMBER: builtins.int
-    CONNECTING_NODE_FIELD_NUMBER: builtins.int
-    chan_id: builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    CAPACITY_FIELD_NUMBER: _builtins.int
+    ROUTING_POLICY_FIELD_NUMBER: _builtins.int
+    ADVERTISING_NODE_FIELD_NUMBER: _builtins.int
+    CONNECTING_NODE_FIELD_NUMBER: _builtins.int
+    chan_id: _builtins.int
     """
     The unique channel ID for the channel. The first 3 bytes are the block
     height, the next 3 the index within the block, and the last 2 bytes are the
     output index for the channel.
     """
-    capacity: builtins.int
-    advertising_node: builtins.str
-    connecting_node: builtins.str
-    @property
-    def chan_point(self) -> global___ChannelPoint: ...
-    @property
-    def routing_policy(self) -> global___RoutingPolicy: ...
+    capacity: _builtins.int
+    advertising_node: _builtins.str
+    connecting_node: _builtins.str
+    @_builtins.property
+    def chan_point(self) -> Global___ChannelPoint: ...
+    @_builtins.property
+    def routing_policy(self) -> Global___RoutingPolicy: ...
     def __init__(
         self,
         *,
-        chan_id: builtins.int = ...,
-        chan_point: global___ChannelPoint | None = ...,
-        capacity: builtins.int = ...,
-        routing_policy: global___RoutingPolicy | None = ...,
-        advertising_node: builtins.str = ...,
-        connecting_node: builtins.str = ...,
+        chan_id: _builtins.int = ...,
+        chan_point: Global___ChannelPoint | None = ...,
+        capacity: _builtins.int = ...,
+        routing_policy: Global___RoutingPolicy | None = ...,
+        advertising_node: _builtins.str = ...,
+        connecting_node: _builtins.str = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_point", b"chan_point", "routing_policy", b"routing_policy"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["advertising_node", b"advertising_node", "capacity", b"capacity", "chan_id", b"chan_id", "chan_point", b"chan_point", "connecting_node", b"connecting_node", "routing_policy", b"routing_policy"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point", "routing_policy", b"routing_policy"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["advertising_node", b"advertising_node", "capacity", b"capacity", "chan_id", b"chan_id", "chan_point", b"chan_point", "connecting_node", b"connecting_node", "routing_policy", b"routing_policy"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelEdgeUpdate = ChannelEdgeUpdate
+Global___ChannelEdgeUpdate: _TypeAlias = ChannelEdgeUpdate  # noqa: Y015
 
-@typing.final
-class ClosedChannelUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ClosedChannelUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    CAPACITY_FIELD_NUMBER: builtins.int
-    CLOSED_HEIGHT_FIELD_NUMBER: builtins.int
-    CHAN_POINT_FIELD_NUMBER: builtins.int
-    chan_id: builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    CAPACITY_FIELD_NUMBER: _builtins.int
+    CLOSED_HEIGHT_FIELD_NUMBER: _builtins.int
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    chan_id: _builtins.int
     """
     The unique channel ID for the channel. The first 3 bytes are the block
     height, the next 3 the index within the block, and the last 2 bytes are the
     output index for the channel.
     """
-    capacity: builtins.int
-    closed_height: builtins.int
-    @property
-    def chan_point(self) -> global___ChannelPoint: ...
+    capacity: _builtins.int
+    closed_height: _builtins.int
+    @_builtins.property
+    def chan_point(self) -> Global___ChannelPoint: ...
     def __init__(
         self,
         *,
-        chan_id: builtins.int = ...,
-        capacity: builtins.int = ...,
-        closed_height: builtins.int = ...,
-        chan_point: global___ChannelPoint | None = ...,
+        chan_id: _builtins.int = ...,
+        capacity: _builtins.int = ...,
+        closed_height: _builtins.int = ...,
+        chan_point: Global___ChannelPoint | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_point", b"chan_point"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["capacity", b"capacity", "chan_id", b"chan_id", "chan_point", b"chan_point", "closed_height", b"closed_height"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["capacity", b"capacity", "chan_id", b"chan_id", "chan_point", b"chan_point", "closed_height", b"closed_height"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ClosedChannelUpdate = ClosedChannelUpdate
+Global___ClosedChannelUpdate: _TypeAlias = ClosedChannelUpdate  # noqa: Y015
 
-@typing.final
-class HopHint(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class HopHint(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    NODE_ID_FIELD_NUMBER: builtins.int
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    FEE_BASE_MSAT_FIELD_NUMBER: builtins.int
-    FEE_PROPORTIONAL_MILLIONTHS_FIELD_NUMBER: builtins.int
-    CLTV_EXPIRY_DELTA_FIELD_NUMBER: builtins.int
-    node_id: builtins.str
+    NODE_ID_FIELD_NUMBER: _builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    FEE_BASE_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_PROPORTIONAL_MILLIONTHS_FIELD_NUMBER: _builtins.int
+    CLTV_EXPIRY_DELTA_FIELD_NUMBER: _builtins.int
+    node_id: _builtins.str
     """The public key of the node at the start of the channel."""
-    chan_id: builtins.int
+    chan_id: _builtins.int
     """The unique identifier of the channel."""
-    fee_base_msat: builtins.int
+    fee_base_msat: _builtins.int
     """The base fee of the channel denominated in millisatoshis."""
-    fee_proportional_millionths: builtins.int
+    fee_proportional_millionths: _builtins.int
     """
     The fee rate of the channel for sending one satoshi across it denominated in
     millionths of a satoshi.
     """
-    cltv_expiry_delta: builtins.int
+    cltv_expiry_delta: _builtins.int
     """The time-lock delta of the channel."""
     def __init__(
         self,
         *,
-        node_id: builtins.str = ...,
-        chan_id: builtins.int = ...,
-        fee_base_msat: builtins.int = ...,
-        fee_proportional_millionths: builtins.int = ...,
-        cltv_expiry_delta: builtins.int = ...,
+        node_id: _builtins.str = ...,
+        chan_id: _builtins.int = ...,
+        fee_base_msat: _builtins.int = ...,
+        fee_proportional_millionths: _builtins.int = ...,
+        cltv_expiry_delta: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chan_id", b"chan_id", "cltv_expiry_delta", b"cltv_expiry_delta", "fee_base_msat", b"fee_base_msat", "fee_proportional_millionths", b"fee_proportional_millionths", "node_id", b"node_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_id", b"chan_id", "cltv_expiry_delta", b"cltv_expiry_delta", "fee_base_msat", b"fee_base_msat", "fee_proportional_millionths", b"fee_proportional_millionths", "node_id", b"node_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___HopHint = HopHint
+Global___HopHint: _TypeAlias = HopHint  # noqa: Y015
 
-@typing.final
-class SetID(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class SetID(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SET_ID_FIELD_NUMBER: builtins.int
-    set_id: builtins.bytes
+    SET_ID_FIELD_NUMBER: _builtins.int
+    set_id: _builtins.bytes
     def __init__(
         self,
         *,
-        set_id: builtins.bytes = ...,
+        set_id: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["set_id", b"set_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["set_id", b"set_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___SetID = SetID
+Global___SetID: _TypeAlias = SetID  # noqa: Y015
 
-@typing.final
-class RouteHint(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class RouteHint(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    HOP_HINTS_FIELD_NUMBER: builtins.int
-    @property
-    def hop_hints(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___HopHint]:
+    HOP_HINTS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def hop_hints(self) -> _containers.RepeatedCompositeFieldContainer[Global___HopHint]:
         """
         A list of hop hints that when chained together can assist in reaching a
         specific destination.
@@ -5861,82 +7164,89 @@ class RouteHint(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        hop_hints: collections.abc.Iterable[global___HopHint] | None = ...,
+        hop_hints: _abc.Iterable[Global___HopHint] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["hop_hints", b"hop_hints"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["hop_hints", b"hop_hints"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___RouteHint = RouteHint
+Global___RouteHint: _TypeAlias = RouteHint  # noqa: Y015
 
-@typing.final
-class BlindedPaymentPath(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BlindedPaymentPath(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    BLINDED_PATH_FIELD_NUMBER: builtins.int
-    BASE_FEE_MSAT_FIELD_NUMBER: builtins.int
-    PROPORTIONAL_FEE_RATE_FIELD_NUMBER: builtins.int
-    TOTAL_CLTV_DELTA_FIELD_NUMBER: builtins.int
-    HTLC_MIN_MSAT_FIELD_NUMBER: builtins.int
-    HTLC_MAX_MSAT_FIELD_NUMBER: builtins.int
-    FEATURES_FIELD_NUMBER: builtins.int
-    base_fee_msat: builtins.int
+    BLINDED_PATH_FIELD_NUMBER: _builtins.int
+    BASE_FEE_MSAT_FIELD_NUMBER: _builtins.int
+    PROPORTIONAL_FEE_RATE_FIELD_NUMBER: _builtins.int
+    TOTAL_CLTV_DELTA_FIELD_NUMBER: _builtins.int
+    HTLC_MIN_MSAT_FIELD_NUMBER: _builtins.int
+    HTLC_MAX_MSAT_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    base_fee_msat: _builtins.int
     """The base fee for the blinded path provided, expressed in msat."""
-    proportional_fee_rate: builtins.int
+    proportional_fee_rate: _builtins.int
     """
     The proportional fee for the blinded path provided, expressed in parts
     per million.
     """
-    total_cltv_delta: builtins.int
+    total_cltv_delta: _builtins.int
     """
     The total CLTV delta for the blinded path provided, including the
     final CLTV delta for the receiving node.
     """
-    htlc_min_msat: builtins.int
+    htlc_min_msat: _builtins.int
     """
     The minimum hltc size that may be sent over the blinded path, expressed
     in msat.
     """
-    htlc_max_msat: builtins.int
+    htlc_max_msat: _builtins.int
     """
     The maximum htlc size that may be sent over the blinded path, expressed
     in msat.
     """
-    @property
-    def blinded_path(self) -> global___BlindedPath:
+    @_builtins.property
+    def blinded_path(self) -> Global___BlindedPath:
         """The blinded path to send the payment to."""
 
-    @property
-    def features(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[global___FeatureBit.ValueType]:
+    @_builtins.property
+    def features(self) -> _containers.RepeatedScalarFieldContainer[Global___FeatureBit.ValueType]:
         """The feature bits for the route."""
 
     def __init__(
         self,
         *,
-        blinded_path: global___BlindedPath | None = ...,
-        base_fee_msat: builtins.int = ...,
-        proportional_fee_rate: builtins.int = ...,
-        total_cltv_delta: builtins.int = ...,
-        htlc_min_msat: builtins.int = ...,
-        htlc_max_msat: builtins.int = ...,
-        features: collections.abc.Iterable[global___FeatureBit.ValueType] | None = ...,
+        blinded_path: Global___BlindedPath | None = ...,
+        base_fee_msat: _builtins.int = ...,
+        proportional_fee_rate: _builtins.int = ...,
+        total_cltv_delta: _builtins.int = ...,
+        htlc_min_msat: _builtins.int = ...,
+        htlc_max_msat: _builtins.int = ...,
+        features: _abc.Iterable[Global___FeatureBit.ValueType] | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["blinded_path", b"blinded_path"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["base_fee_msat", b"base_fee_msat", "blinded_path", b"blinded_path", "features", b"features", "htlc_max_msat", b"htlc_max_msat", "htlc_min_msat", b"htlc_min_msat", "proportional_fee_rate", b"proportional_fee_rate", "total_cltv_delta", b"total_cltv_delta"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["blinded_path", b"blinded_path"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "blinded_path", b"blinded_path", "features", b"features", "htlc_max_msat", b"htlc_max_msat", "htlc_min_msat", b"htlc_min_msat", "proportional_fee_rate", b"proportional_fee_rate", "total_cltv_delta", b"total_cltv_delta"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BlindedPaymentPath = BlindedPaymentPath
+Global___BlindedPaymentPath: _TypeAlias = BlindedPaymentPath  # noqa: Y015
 
-@typing.final
-class BlindedPath(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BlindedPath(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    INTRODUCTION_NODE_FIELD_NUMBER: builtins.int
-    BLINDING_POINT_FIELD_NUMBER: builtins.int
-    BLINDED_HOPS_FIELD_NUMBER: builtins.int
-    introduction_node: builtins.bytes
+    INTRODUCTION_NODE_FIELD_NUMBER: _builtins.int
+    BLINDING_POINT_FIELD_NUMBER: _builtins.int
+    BLINDED_HOPS_FIELD_NUMBER: _builtins.int
+    introduction_node: _builtins.bytes
     """The unblinded pubkey of the introduction node for the route."""
-    blinding_point: builtins.bytes
+    blinding_point: _builtins.bytes
     """The ephemeral pubkey used by nodes in the blinded route."""
-    @property
-    def blinded_hops(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___BlindedHop]:
+    @_builtins.property
+    def blinded_hops(self) -> _containers.RepeatedCompositeFieldContainer[Global___BlindedHop]:
         """
         A set of blinded node keys and data blobs for the blinded portion of the
         route. Note that the first hop is expected to be the introduction node,
@@ -5946,221 +7256,301 @@ class BlindedPath(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        introduction_node: builtins.bytes = ...,
-        blinding_point: builtins.bytes = ...,
-        blinded_hops: collections.abc.Iterable[global___BlindedHop] | None = ...,
+        introduction_node: _builtins.bytes = ...,
+        blinding_point: _builtins.bytes = ...,
+        blinded_hops: _abc.Iterable[Global___BlindedHop] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["blinded_hops", b"blinded_hops", "blinding_point", b"blinding_point", "introduction_node", b"introduction_node"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blinded_hops", b"blinded_hops", "blinding_point", b"blinding_point", "introduction_node", b"introduction_node"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BlindedPath = BlindedPath
+Global___BlindedPath: _TypeAlias = BlindedPath  # noqa: Y015
 
-@typing.final
-class BlindedHop(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BlindedHop(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    BLINDED_NODE_FIELD_NUMBER: builtins.int
-    ENCRYPTED_DATA_FIELD_NUMBER: builtins.int
-    blinded_node: builtins.bytes
+    BLINDED_NODE_FIELD_NUMBER: _builtins.int
+    ENCRYPTED_DATA_FIELD_NUMBER: _builtins.int
+    blinded_node: _builtins.bytes
     """The blinded public key of the node."""
-    encrypted_data: builtins.bytes
+    encrypted_data: _builtins.bytes
     """An encrypted blob of data provided to the blinded node."""
     def __init__(
         self,
         *,
-        blinded_node: builtins.bytes = ...,
-        encrypted_data: builtins.bytes = ...,
+        blinded_node: _builtins.bytes = ...,
+        encrypted_data: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["blinded_node", b"blinded_node", "encrypted_data", b"encrypted_data"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blinded_node", b"blinded_node", "encrypted_data", b"encrypted_data"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BlindedHop = BlindedHop
+Global___BlindedHop: _TypeAlias = BlindedHop  # noqa: Y015
 
-@typing.final
-class AMPInvoiceState(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class AMPInvoiceState(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    STATE_FIELD_NUMBER: builtins.int
-    SETTLE_INDEX_FIELD_NUMBER: builtins.int
-    SETTLE_TIME_FIELD_NUMBER: builtins.int
-    AMT_PAID_MSAT_FIELD_NUMBER: builtins.int
-    state: global___InvoiceHTLCState.ValueType
+    STATE_FIELD_NUMBER: _builtins.int
+    SETTLE_INDEX_FIELD_NUMBER: _builtins.int
+    SETTLE_TIME_FIELD_NUMBER: _builtins.int
+    AMT_PAID_MSAT_FIELD_NUMBER: _builtins.int
+    state: Global___InvoiceHTLCState.ValueType
     """The state the HTLCs associated with this setID are in."""
-    settle_index: builtins.int
+    settle_index: _builtins.int
     """The settle index of this HTLC set, if the invoice state is settled."""
-    settle_time: builtins.int
+    settle_time: _builtins.int
     """The time this HTLC set was settled expressed in unix epoch."""
-    amt_paid_msat: builtins.int
+    amt_paid_msat: _builtins.int
     """The total amount paid for the sub-invoice expressed in milli satoshis."""
     def __init__(
         self,
         *,
-        state: global___InvoiceHTLCState.ValueType = ...,
-        settle_index: builtins.int = ...,
-        settle_time: builtins.int = ...,
-        amt_paid_msat: builtins.int = ...,
+        state: Global___InvoiceHTLCState.ValueType = ...,
+        settle_index: _builtins.int = ...,
+        settle_time: _builtins.int = ...,
+        amt_paid_msat: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["amt_paid_msat", b"amt_paid_msat", "settle_index", b"settle_index", "settle_time", b"settle_time", "state", b"state"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["amt_paid_msat", b"amt_paid_msat", "settle_index", b"settle_index", "settle_time", b"settle_time", "state", b"state"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___AMPInvoiceState = AMPInvoiceState
+Global___AMPInvoiceState: _TypeAlias = AMPInvoiceState  # noqa: Y015
 
-@typing.final
-class Invoice(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Invoice(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _InvoiceState:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _InvoiceStateEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[Invoice._InvoiceState.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    class _InvoiceStateEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[Invoice._InvoiceState.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
         OPEN: Invoice._InvoiceState.ValueType  # 0
         SETTLED: Invoice._InvoiceState.ValueType  # 1
+        """
+        An ordinary invoice collected every released payment HTLC. A later
+        duplicate HTLC can still be pending or fail while the parent stays
+        SETTLED. Check the relevant finalized successful HTLC amounts before
+        crediting. AMP retains its existing set-level settlement semantics;
+        this state does not add an AMP-finality guarantee.
+        """
         CANCELED: Invoice._InvoiceState.ValueType  # 2
+        """
+        The invoice was canceled, possibly after releasing its preimage if
+        collection failed. For ordinary invoices, check preimage_released;
+        CANCELED alone does not mean the secret was never released. The amount
+        actually collected is retained; cancellation does not refund successful
+        HTLCs.
+        """
         ACCEPTED: Invoice._InvoiceState.ValueType  # 3
+        PENDING_SETTLE: Invoice._InvoiceState.ValueType  # 4
+        """
+        An ordinary invoice released its preimage, but at least one HTLC still
+        awaits its final outcome. The payer may reclaim a pending HTLC on
+        chain, so its value must not yet be credited. Once every outcome is
+        known the invoice becomes SETTLED only if every released payment HTLC
+        succeeded. Otherwise it becomes CANCELED and retains the amount
+        collected from successful HTLCs. AMP invoices do not enter this state.
+        """
 
     class InvoiceState(_InvoiceState, metaclass=_InvoiceStateEnumTypeWrapper): ...
     OPEN: Invoice.InvoiceState.ValueType  # 0
     SETTLED: Invoice.InvoiceState.ValueType  # 1
+    """
+    An ordinary invoice collected every released payment HTLC. A later
+    duplicate HTLC can still be pending or fail while the parent stays
+    SETTLED. Check the relevant finalized successful HTLC amounts before
+    crediting. AMP retains its existing set-level settlement semantics;
+    this state does not add an AMP-finality guarantee.
+    """
     CANCELED: Invoice.InvoiceState.ValueType  # 2
+    """
+    The invoice was canceled, possibly after releasing its preimage if
+    collection failed. For ordinary invoices, check preimage_released;
+    CANCELED alone does not mean the secret was never released. The amount
+    actually collected is retained; cancellation does not refund successful
+    HTLCs.
+    """
     ACCEPTED: Invoice.InvoiceState.ValueType  # 3
+    PENDING_SETTLE: Invoice.InvoiceState.ValueType  # 4
+    """
+    An ordinary invoice released its preimage, but at least one HTLC still
+    awaits its final outcome. The payer may reclaim a pending HTLC on
+    chain, so its value must not yet be credited. Once every outcome is
+    known the invoice becomes SETTLED only if every released payment HTLC
+    succeeded. Otherwise it becomes CANCELED and retains the amount
+    collected from successful HTLCs. AMP invoices do not enter this state.
+    """
 
-    @typing.final
-    class FeaturesEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class FeaturesEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        @property
-        def value(self) -> global___Feature: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        @_builtins.property
+        def value(self) -> Global___Feature: ...
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: global___Feature | None = ...,
+            key: _builtins.int = ...,
+            value: Global___Feature | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    @typing.final
-    class AmpInvoiceStateEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class AmpInvoiceStateEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        @property
-        def value(self) -> global___AMPInvoiceState: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        @_builtins.property
+        def value(self) -> Global___AMPInvoiceState: ...
         def __init__(
             self,
             *,
-            key: builtins.str = ...,
-            value: global___AMPInvoiceState | None = ...,
+            key: _builtins.str = ...,
+            value: Global___AMPInvoiceState | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    MEMO_FIELD_NUMBER: builtins.int
-    R_PREIMAGE_FIELD_NUMBER: builtins.int
-    R_HASH_FIELD_NUMBER: builtins.int
-    VALUE_FIELD_NUMBER: builtins.int
-    VALUE_MSAT_FIELD_NUMBER: builtins.int
-    SETTLED_FIELD_NUMBER: builtins.int
-    CREATION_DATE_FIELD_NUMBER: builtins.int
-    SETTLE_DATE_FIELD_NUMBER: builtins.int
-    PAYMENT_REQUEST_FIELD_NUMBER: builtins.int
-    DESCRIPTION_HASH_FIELD_NUMBER: builtins.int
-    EXPIRY_FIELD_NUMBER: builtins.int
-    FALLBACK_ADDR_FIELD_NUMBER: builtins.int
-    CLTV_EXPIRY_FIELD_NUMBER: builtins.int
-    ROUTE_HINTS_FIELD_NUMBER: builtins.int
-    PRIVATE_FIELD_NUMBER: builtins.int
-    ADD_INDEX_FIELD_NUMBER: builtins.int
-    SETTLE_INDEX_FIELD_NUMBER: builtins.int
-    AMT_PAID_FIELD_NUMBER: builtins.int
-    AMT_PAID_SAT_FIELD_NUMBER: builtins.int
-    AMT_PAID_MSAT_FIELD_NUMBER: builtins.int
-    STATE_FIELD_NUMBER: builtins.int
-    HTLCS_FIELD_NUMBER: builtins.int
-    FEATURES_FIELD_NUMBER: builtins.int
-    IS_KEYSEND_FIELD_NUMBER: builtins.int
-    PAYMENT_ADDR_FIELD_NUMBER: builtins.int
-    IS_AMP_FIELD_NUMBER: builtins.int
-    AMP_INVOICE_STATE_FIELD_NUMBER: builtins.int
-    memo: builtins.str
+    MEMO_FIELD_NUMBER: _builtins.int
+    R_PREIMAGE_FIELD_NUMBER: _builtins.int
+    R_HASH_FIELD_NUMBER: _builtins.int
+    VALUE_FIELD_NUMBER: _builtins.int
+    VALUE_MSAT_FIELD_NUMBER: _builtins.int
+    SETTLED_FIELD_NUMBER: _builtins.int
+    CREATION_DATE_FIELD_NUMBER: _builtins.int
+    SETTLE_DATE_FIELD_NUMBER: _builtins.int
+    PAYMENT_REQUEST_FIELD_NUMBER: _builtins.int
+    DESCRIPTION_HASH_FIELD_NUMBER: _builtins.int
+    EXPIRY_FIELD_NUMBER: _builtins.int
+    FALLBACK_ADDR_FIELD_NUMBER: _builtins.int
+    CLTV_EXPIRY_FIELD_NUMBER: _builtins.int
+    ROUTE_HINTS_FIELD_NUMBER: _builtins.int
+    PRIVATE_FIELD_NUMBER: _builtins.int
+    ADD_INDEX_FIELD_NUMBER: _builtins.int
+    SETTLE_INDEX_FIELD_NUMBER: _builtins.int
+    AMT_PAID_FIELD_NUMBER: _builtins.int
+    AMT_PAID_SAT_FIELD_NUMBER: _builtins.int
+    AMT_PAID_MSAT_FIELD_NUMBER: _builtins.int
+    STATE_FIELD_NUMBER: _builtins.int
+    HTLCS_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    IS_KEYSEND_FIELD_NUMBER: _builtins.int
+    PAYMENT_ADDR_FIELD_NUMBER: _builtins.int
+    IS_AMP_FIELD_NUMBER: _builtins.int
+    AMP_INVOICE_STATE_FIELD_NUMBER: _builtins.int
+    IS_BLINDED_FIELD_NUMBER: _builtins.int
+    BLINDED_PATH_CONFIG_FIELD_NUMBER: _builtins.int
+    PREIMAGE_RELEASED_FIELD_NUMBER: _builtins.int
+    BOLT12_DETAIL_FIELD_NUMBER: _builtins.int
+    memo: _builtins.str
     """
     An optional memo to attach along with the invoice. Used for record keeping
     purposes for the invoice's creator, and will also be set in the description
     field of the encoded payment request if the description_hash field is not
     being used.
     """
-    r_preimage: builtins.bytes
+    r_preimage: _builtins.bytes
     """
     The hex-encoded preimage (32 byte) which will allow settling an incoming
     HTLC payable to this preimage. When using REST, this field must be encoded
     as base64.
     """
-    r_hash: builtins.bytes
+    r_hash: _builtins.bytes
     """
     The hash of the preimage. When using REST, this field must be encoded as
     base64.
     Note: Output only, don't specify for creating an invoice.
     """
-    value: builtins.int
+    value: _builtins.int
     """
     The value of this invoice in satoshis
 
     The fields value and value_msat are mutually exclusive.
     """
-    value_msat: builtins.int
+    value_msat: _builtins.int
     """
     The value of this invoice in millisatoshis
 
     The fields value and value_msat are mutually exclusive.
     """
-    settled: builtins.bool
-    """
-    Whether this invoice has been fulfilled.
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def settled(self) -> _builtins.bool:
+        """
+        Whether this invoice has been fulfilled.
 
-    The field is deprecated. Use the state field instead (compare to SETTLED).
-    """
-    creation_date: builtins.int
+        The field is deprecated. Use the state field instead (compare to SETTLED).
+        """
+
+    @settled.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def settled(self, value: _builtins.bool) -> None:
+        """
+        Whether this invoice has been fulfilled.
+
+        The field is deprecated. Use the state field instead (compare to SETTLED).
+        """
+
+    creation_date: _builtins.int
     """
     When this invoice was created.
     Measured in seconds since the unix epoch.
     Note: Output only, don't specify for creating an invoice.
     """
-    settle_date: builtins.int
+    settle_date: _builtins.int
     """
     When this invoice was settled.
     Measured in seconds since the unix epoch.
     Note: Output only, don't specify for creating an invoice.
     """
-    payment_request: builtins.str
+    payment_request: _builtins.str
     """
     A bare-bones invoice for a payment within the Lightning Network. With the
     details of the invoice, the sender has all the data necessary to send a
     payment to the recipient.
     Note: Output only, don't specify for creating an invoice.
     """
-    description_hash: builtins.bytes
+    description_hash: _builtins.bytes
     """
     Hash (SHA-256) of a description of the payment. Used if the description of
     payment (memo) is too long to naturally fit within the description field
     of an encoded payment request. When using REST, this field must be encoded
     as base64.
     """
-    expiry: builtins.int
+    expiry: _builtins.int
     """Payment request expiry time in seconds. Default is 86400 (24 hours)."""
-    fallback_addr: builtins.str
+    fallback_addr: _builtins.str
     """Fallback on-chain address."""
-    cltv_expiry: builtins.int
+    cltv_expiry: _builtins.int
     """Delta to use for the time-lock of the CLTV extended to the final hop."""
-    private: builtins.bool
+    private: _builtins.bool
     """Whether this invoice should include routing hints for private channels.
     Note: When enabled, if value and value_msat are zero, a large number of
     hints with these channels can be included, which might not be desirable.
     """
-    add_index: builtins.int
+    add_index: _builtins.int
     """
     The "add" index of this invoice. Each newly created invoice will increment
     this index making it monotonically increasing. Callers to the
@@ -6168,7 +7558,7 @@ class Invoice(google.protobuf.message.Message):
     invoices with an add_index greater than this one.
     Note: Output only, don't specify for creating an invoice.
     """
-    settle_index: builtins.int
+    settle_index: _builtins.int
     """
     The "settle" index of this invoice. Each newly settled invoice will
     increment this index making it monotonically increasing. Callers to the
@@ -6176,40 +7566,47 @@ class Invoice(google.protobuf.message.Message):
     settled invoices with an settle_index greater than this one.
     Note: Output only, don't specify for creating an invoice.
     """
-    amt_paid: builtins.int
-    """Deprecated, use amt_paid_sat or amt_paid_msat."""
-    amt_paid_sat: builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def amt_paid(self) -> _builtins.int:
+        """Deprecated, use amt_paid_sat or amt_paid_msat."""
+
+    @amt_paid.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def amt_paid(self, value: _builtins.int) -> None:
+        """Deprecated, use amt_paid_sat or amt_paid_msat."""
+
+    amt_paid_sat: _builtins.int
     """
-    The amount that was accepted for this invoice, in satoshis. This will ONLY
-    be set if this invoice has been settled or accepted. We provide this field
-    as if the invoice was created with a zero value, then we need to record what
-    amount was ultimately accepted. Additionally, it's possible that the sender
-    paid MORE that was specified in the original invoice. So we'll record that
-    here as well.
+    The amount accepted for this invoice, in satoshis. It can differ from the
+    requested amount, including for zero-value invoices and overpayments.
+    For ordinary invoices this aggregate can include accepted or PENDING_SETTLE
+    HTLCs. Even a SETTLED parent can contain a later pending duplicate HTLC.
+    Credit only the successful value of the relevant SETTLED HTLCs, rather than
+    the requested amount or this aggregate alone. AMP retains its existing
+    release-time accounting semantics.
     Note: Output only, don't specify for creating an invoice.
     """
-    amt_paid_msat: builtins.int
+    amt_paid_msat: _builtins.int
     """
-    The amount that was accepted for this invoice, in millisatoshis. This will
-    ONLY be set if this invoice has been settled or accepted. We provide this
-    field as if the invoice was created with a zero value, then we need to
-    record what amount was ultimately accepted. Additionally, it's possible that
-    the sender paid MORE that was specified in the original invoice. So we'll
-    record that here as well.
+    The amount accepted for this invoice, in millisatoshis. It has the same
+    pending-value and retained-funds semantics as amt_paid_sat. For ordinary
+    invoices, use the amounts and states of the relevant finalized successful
+    HTLCs before crediting, including when the parent already reports SETTLED.
     Note: Output only, don't specify for creating an invoice.
     """
-    state: global___Invoice.InvoiceState.ValueType
+    state: Global___Invoice.InvoiceState.ValueType
     """
     The state the invoice is in.
     Note: Output only, don't specify for creating an invoice.
     """
-    is_keysend: builtins.bool
+    is_keysend: _builtins.bool
     """
     Indicates if this invoice was a spontaneous payment that arrived via keysend
     [EXPERIMENTAL].
     Note: Output only, don't specify for creating an invoice.
     """
-    payment_addr: builtins.bytes
+    payment_addr: _builtins.bytes
     """
     The payment address of this invoice. This is also called payment secret in
     specifications (e.g. BOLT 11). This value will be used in MPP payments, and
@@ -6217,33 +7614,49 @@ class Invoice(google.protobuf.message.Message):
     end-to-end security.
     Note: Output only, don't specify for creating an invoice.
     """
-    is_amp: builtins.bool
+    is_amp: _builtins.bool
     """
     Signals whether or not this is an AMP invoice.
     """
-    @property
-    def route_hints(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___RouteHint]:
+    is_blinded: _builtins.bool
+    """
+    Signals that the invoice should include blinded paths to hide the true
+    identity of the recipient.
+    """
+    preimage_released: _builtins.bool
+    """
+    Whether lnd committed to releasing the preimage for this ordinary invoice,
+    including when collection later failed. This is derived from the invoice
+    and HTLC states, not from whether lnd knows the preimage. It does not prove
+    the payer received the preimage, and false does not guarantee the secret
+    is unknown elsewhere. Clients must not infer preimage privacy from
+    CANCELED alone when refunding a counterpart payment or reusing a hash.
+    This field is not supported for AMP invoices and is false for them.
+    Note: Output only, don't specify for creating an invoice.
+    """
+    @_builtins.property
+    def route_hints(self) -> _containers.RepeatedCompositeFieldContainer[Global___RouteHint]:
         """
         Route hints that can each be individually used to assist in reaching the
         invoice's destination.
         """
 
-    @property
-    def htlcs(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___InvoiceHTLC]:
+    @_builtins.property
+    def htlcs(self) -> _containers.RepeatedCompositeFieldContainer[Global___InvoiceHTLC]:
         """
         List of HTLCs paying to this invoice [EXPERIMENTAL].
         Note: Output only, don't specify for creating an invoice.
         """
 
-    @property
-    def features(self) -> google.protobuf.internal.containers.MessageMap[builtins.int, global___Feature]:
+    @_builtins.property
+    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]:
         """
         List of features advertised on the invoice.
         Note: Output only, don't specify for creating an invoice.
         """
 
-    @property
-    def amp_invoice_state(self) -> google.protobuf.internal.containers.MessageMap[builtins.str, global___AMPInvoiceState]:
+    @_builtins.property
+    def amp_invoice_state(self) -> _containers.MessageMap[_builtins.str, Global___AMPInvoiceState]:
         """
         [EXPERIMENTAL]:
 
@@ -6254,144 +7667,299 @@ class Invoice(google.protobuf.message.Message):
         Note: Output only, don't specify for creating an invoice.
         """
 
+    @_builtins.property
+    def blinded_path_config(self) -> Global___BlindedPathConfig:
+        """
+        Config values to use when creating blinded paths for this invoice. These
+        can be used to override the defaults config values provided in by the
+        global config. This field is only used if is_blinded is true.
+        """
+
+    @_builtins.property
+    def bolt12_detail(self) -> Global___OfferInvoiceDetail:
+        """
+        BOLT 12-specific invoice context, set only for an invoice that the
+        node made with the BOLT 12 offer protocol. A client checks that it is
+        set to find a BOLT 12 invoice. Contains offer identity, payer identity,
+        and negotiation parameters that have no BOLT 11 equivalent. Old callers
+        can safely ignore this field.
+
+        The node stores a received BOLT 12 invoice when its HTLC set completes,
+        and it does not keep the signed lni1... invoice. So payment_request is
+        empty, and no RPC returns the lni1... invoice. SubscribeInvoices sends
+        the Open event when the node stores the invoice, and the Settled event
+        when its HTLCs are final. The node stores an unpaid invoice only when
+        CancelInvoice cancels it.
+        Note: Output only, don't specify for creating an invoice.
+        """
+
     def __init__(
         self,
         *,
-        memo: builtins.str = ...,
-        r_preimage: builtins.bytes = ...,
-        r_hash: builtins.bytes = ...,
-        value: builtins.int = ...,
-        value_msat: builtins.int = ...,
-        settled: builtins.bool = ...,
-        creation_date: builtins.int = ...,
-        settle_date: builtins.int = ...,
-        payment_request: builtins.str = ...,
-        description_hash: builtins.bytes = ...,
-        expiry: builtins.int = ...,
-        fallback_addr: builtins.str = ...,
-        cltv_expiry: builtins.int = ...,
-        route_hints: collections.abc.Iterable[global___RouteHint] | None = ...,
-        private: builtins.bool = ...,
-        add_index: builtins.int = ...,
-        settle_index: builtins.int = ...,
-        amt_paid: builtins.int = ...,
-        amt_paid_sat: builtins.int = ...,
-        amt_paid_msat: builtins.int = ...,
-        state: global___Invoice.InvoiceState.ValueType = ...,
-        htlcs: collections.abc.Iterable[global___InvoiceHTLC] | None = ...,
-        features: collections.abc.Mapping[builtins.int, global___Feature] | None = ...,
-        is_keysend: builtins.bool = ...,
-        payment_addr: builtins.bytes = ...,
-        is_amp: builtins.bool = ...,
-        amp_invoice_state: collections.abc.Mapping[builtins.str, global___AMPInvoiceState] | None = ...,
+        memo: _builtins.str = ...,
+        r_preimage: _builtins.bytes = ...,
+        r_hash: _builtins.bytes = ...,
+        value: _builtins.int = ...,
+        value_msat: _builtins.int = ...,
+        settled: _builtins.bool = ...,
+        creation_date: _builtins.int = ...,
+        settle_date: _builtins.int = ...,
+        payment_request: _builtins.str = ...,
+        description_hash: _builtins.bytes = ...,
+        expiry: _builtins.int = ...,
+        fallback_addr: _builtins.str = ...,
+        cltv_expiry: _builtins.int = ...,
+        route_hints: _abc.Iterable[Global___RouteHint] | None = ...,
+        private: _builtins.bool = ...,
+        add_index: _builtins.int = ...,
+        settle_index: _builtins.int = ...,
+        amt_paid: _builtins.int = ...,
+        amt_paid_sat: _builtins.int = ...,
+        amt_paid_msat: _builtins.int = ...,
+        state: Global___Invoice.InvoiceState.ValueType = ...,
+        htlcs: _abc.Iterable[Global___InvoiceHTLC] | None = ...,
+        features: _abc.Mapping[_builtins.int, Global___Feature] | None = ...,
+        is_keysend: _builtins.bool = ...,
+        payment_addr: _builtins.bytes = ...,
+        is_amp: _builtins.bool = ...,
+        amp_invoice_state: _abc.Mapping[_builtins.str, Global___AMPInvoiceState] | None = ...,
+        is_blinded: _builtins.bool = ...,
+        blinded_path_config: Global___BlindedPathConfig | None = ...,
+        preimage_released: _builtins.bool = ...,
+        bolt12_detail: Global___OfferInvoiceDetail | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["add_index", b"add_index", "amp_invoice_state", b"amp_invoice_state", "amt_paid", b"amt_paid", "amt_paid_msat", b"amt_paid_msat", "amt_paid_sat", b"amt_paid_sat", "cltv_expiry", b"cltv_expiry", "creation_date", b"creation_date", "description_hash", b"description_hash", "expiry", b"expiry", "fallback_addr", b"fallback_addr", "features", b"features", "htlcs", b"htlcs", "is_amp", b"is_amp", "is_keysend", b"is_keysend", "memo", b"memo", "payment_addr", b"payment_addr", "payment_request", b"payment_request", "private", b"private", "r_hash", b"r_hash", "r_preimage", b"r_preimage", "route_hints", b"route_hints", "settle_date", b"settle_date", "settle_index", b"settle_index", "settled", b"settled", "state", b"state", "value", b"value", "value_msat", b"value_msat"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["blinded_path_config", b"blinded_path_config", "bolt12_detail", b"bolt12_detail"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["add_index", b"add_index", "amp_invoice_state", b"amp_invoice_state", "amt_paid", b"amt_paid", "amt_paid_msat", b"amt_paid_msat", "amt_paid_sat", b"amt_paid_sat", "blinded_path_config", b"blinded_path_config", "bolt12_detail", b"bolt12_detail", "cltv_expiry", b"cltv_expiry", "creation_date", b"creation_date", "description_hash", b"description_hash", "expiry", b"expiry", "fallback_addr", b"fallback_addr", "features", b"features", "htlcs", b"htlcs", "is_amp", b"is_amp", "is_blinded", b"is_blinded", "is_keysend", b"is_keysend", "memo", b"memo", "payment_addr", b"payment_addr", "payment_request", b"payment_request", "preimage_released", b"preimage_released", "private", b"private", "r_hash", b"r_hash", "r_preimage", b"r_preimage", "route_hints", b"route_hints", "settle_date", b"settle_date", "settle_index", b"settle_index", "settled", b"settled", "state", b"state", "value", b"value", "value_msat", b"value_msat"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Invoice = Invoice
+Global___Invoice: _TypeAlias = Invoice  # noqa: Y015
 
-@typing.final
-class InvoiceHTLC(google.protobuf.message.Message):
+@_typing.final
+class OfferInvoiceDetail(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFER_HASH_FIELD_NUMBER: _builtins.int
+    INVREQ_PAYER_ID_FIELD_NUMBER: _builtins.int
+    QUANTITY_FIELD_NUMBER: _builtins.int
+    PAYER_NOTE_FIELD_NUMBER: _builtins.int
+    offer_hash: _builtins.bytes
+    """The 32-byte hash of the offer this invoice answers."""
+    invreq_payer_id: _builtins.bytes
+    """The 33-byte compressed ephemeral payer pubkey from the invoice
+    request (invreq_payer_id, TLV type 88).
+    """
+    quantity: _builtins.int
+    """The number of items requested (invreq_quantity, TLV type 86). Zero
+    if the offer does not support a quantity.
+    """
+    payer_note: _builtins.str
+    """The note of the payer from the invoice request (invreq_payer_note,
+    TLV type 89), cut to at most 64 bytes. Bytes that are not valid
+    UTF-8 are replaced with U+FFFD.
+    """
+    def __init__(
+        self,
+        *,
+        offer_hash: _builtins.bytes = ...,
+        invreq_payer_id: _builtins.bytes = ...,
+        quantity: _builtins.int = ...,
+        payer_note: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["invreq_payer_id", b"invreq_payer_id", "offer_hash", b"offer_hash", "payer_note", b"payer_note", "quantity", b"quantity"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OfferInvoiceDetail: _TypeAlias = OfferInvoiceDetail  # noqa: Y015
+
+@_typing.final
+class BlindedPathConfig(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    MIN_NUM_REAL_HOPS_FIELD_NUMBER: _builtins.int
+    NUM_HOPS_FIELD_NUMBER: _builtins.int
+    MAX_NUM_PATHS_FIELD_NUMBER: _builtins.int
+    NODE_OMISSION_LIST_FIELD_NUMBER: _builtins.int
+    INCOMING_CHANNEL_LIST_FIELD_NUMBER: _builtins.int
+    min_num_real_hops: _builtins.int
+    """
+    The minimum number of real hops to include in a blinded path. This doesn't
+    include our node, so if the minimum is 1, then the path will contain at
+    minimum our node along with an introduction node hop. If it is zero then
+    the shortest path will use our node as an introduction node.
+    """
+    num_hops: _builtins.int
+    """
+    The number of hops to include in a blinded path. This doesn't include our
+    node, so if it is 1, then the path will contain our node along with an
+    introduction node or dummy node hop. If paths shorter than NumHops is
+    found, then they will be padded using dummy hops.
+    """
+    max_num_paths: _builtins.int
+    """
+    The maximum number of blinded paths to select and add to an invoice.
+    """
+    @_builtins.property
+    def node_omission_list(self) -> _containers.RepeatedScalarFieldContainer[_builtins.bytes]:
+        """
+        A list of node IDs of nodes that should not be used in any of our generated
+        blinded paths.
+        """
+
+    @_builtins.property
+    def incoming_channel_list(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
+        """
+        The chained channels list specified via channel id (separated by commas),
+        starting from a channel owned by the receiver node.
+        """
+
+    def __init__(
+        self,
+        *,
+        min_num_real_hops: _builtins.int | None = ...,
+        num_hops: _builtins.int | None = ...,
+        max_num_paths: _builtins.int | None = ...,
+        node_omission_list: _abc.Iterable[_builtins.bytes] | None = ...,
+        incoming_channel_list: _abc.Iterable[_builtins.int] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_max_num_paths", b"_max_num_paths", "_min_num_real_hops", b"_min_num_real_hops", "_num_hops", b"_num_hops", "max_num_paths", b"max_num_paths", "min_num_real_hops", b"min_num_real_hops", "num_hops", b"num_hops"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_max_num_paths", b"_max_num_paths", "_min_num_real_hops", b"_min_num_real_hops", "_num_hops", b"_num_hops", "incoming_channel_list", b"incoming_channel_list", "max_num_paths", b"max_num_paths", "min_num_real_hops", b"min_num_real_hops", "node_omission_list", b"node_omission_list", "num_hops", b"num_hops"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__max_num_paths: _TypeAlias = _typing.Literal["max_num_paths"]  # noqa: Y015
+    _WhichOneofArgType__max_num_paths: _TypeAlias = _typing.Literal["_max_num_paths", b"_max_num_paths"]  # noqa: Y015
+    _WhichOneofReturnType__min_num_real_hops: _TypeAlias = _typing.Literal["min_num_real_hops"]  # noqa: Y015
+    _WhichOneofArgType__min_num_real_hops: _TypeAlias = _typing.Literal["_min_num_real_hops", b"_min_num_real_hops"]  # noqa: Y015
+    _WhichOneofReturnType__num_hops: _TypeAlias = _typing.Literal["num_hops"]  # noqa: Y015
+    _WhichOneofArgType__num_hops: _TypeAlias = _typing.Literal["_num_hops", b"_num_hops"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__max_num_paths) -> _WhichOneofReturnType__max_num_paths | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__min_num_real_hops) -> _WhichOneofReturnType__min_num_real_hops | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__num_hops) -> _WhichOneofReturnType__num_hops | None: ...
+
+Global___BlindedPathConfig: _TypeAlias = BlindedPathConfig  # noqa: Y015
+
+@_typing.final
+class InvoiceHTLC(_message.Message):
     """Details of an HTLC that paid to an invoice"""
 
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class CustomRecordsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class CustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        value: builtins.bytes
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: builtins.bytes = ...,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
         ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    HTLC_INDEX_FIELD_NUMBER: builtins.int
-    AMT_MSAT_FIELD_NUMBER: builtins.int
-    ACCEPT_HEIGHT_FIELD_NUMBER: builtins.int
-    ACCEPT_TIME_FIELD_NUMBER: builtins.int
-    RESOLVE_TIME_FIELD_NUMBER: builtins.int
-    EXPIRY_HEIGHT_FIELD_NUMBER: builtins.int
-    STATE_FIELD_NUMBER: builtins.int
-    CUSTOM_RECORDS_FIELD_NUMBER: builtins.int
-    MPP_TOTAL_AMT_MSAT_FIELD_NUMBER: builtins.int
-    AMP_FIELD_NUMBER: builtins.int
-    chan_id: builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    HTLC_INDEX_FIELD_NUMBER: _builtins.int
+    AMT_MSAT_FIELD_NUMBER: _builtins.int
+    ACCEPT_HEIGHT_FIELD_NUMBER: _builtins.int
+    ACCEPT_TIME_FIELD_NUMBER: _builtins.int
+    RESOLVE_TIME_FIELD_NUMBER: _builtins.int
+    EXPIRY_HEIGHT_FIELD_NUMBER: _builtins.int
+    STATE_FIELD_NUMBER: _builtins.int
+    CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    MPP_TOTAL_AMT_MSAT_FIELD_NUMBER: _builtins.int
+    AMP_FIELD_NUMBER: _builtins.int
+    CUSTOM_CHANNEL_DATA_FIELD_NUMBER: _builtins.int
+    chan_id: _builtins.int
     """Short channel id over which the htlc was received."""
-    htlc_index: builtins.int
+    htlc_index: _builtins.int
     """Index identifying the htlc on the channel."""
-    amt_msat: builtins.int
+    amt_msat: _builtins.int
     """The amount of the htlc in msat."""
-    accept_height: builtins.int
+    accept_height: _builtins.int
     """Block height at which this htlc was accepted."""
-    accept_time: builtins.int
+    accept_time: _builtins.int
     """Time at which this htlc was accepted."""
-    resolve_time: builtins.int
+    resolve_time: _builtins.int
     """Time at which this htlc was settled or canceled."""
-    expiry_height: builtins.int
+    expiry_height: _builtins.int
     """Block height at which this htlc expires."""
-    state: global___InvoiceHTLCState.ValueType
+    state: Global___InvoiceHTLCState.ValueType
     """Current state the htlc is in."""
-    mpp_total_amt_msat: builtins.int
+    mpp_total_amt_msat: _builtins.int
     """The total amount of the mpp payment in msat."""
-    @property
-    def custom_records(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.bytes]:
+    custom_channel_data: _builtins.bytes
+    """
+    Custom channel data that might be populated in custom channels.
+    """
+    @_builtins.property
+    def custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
         """Custom tlv records."""
 
-    @property
-    def amp(self) -> global___AMP:
+    @_builtins.property
+    def amp(self) -> Global___AMP:
         """Details relevant to AMP HTLCs, only populated if this is an AMP HTLC."""
 
     def __init__(
         self,
         *,
-        chan_id: builtins.int = ...,
-        htlc_index: builtins.int = ...,
-        amt_msat: builtins.int = ...,
-        accept_height: builtins.int = ...,
-        accept_time: builtins.int = ...,
-        resolve_time: builtins.int = ...,
-        expiry_height: builtins.int = ...,
-        state: global___InvoiceHTLCState.ValueType = ...,
-        custom_records: collections.abc.Mapping[builtins.int, builtins.bytes] | None = ...,
-        mpp_total_amt_msat: builtins.int = ...,
-        amp: global___AMP | None = ...,
+        chan_id: _builtins.int = ...,
+        htlc_index: _builtins.int = ...,
+        amt_msat: _builtins.int = ...,
+        accept_height: _builtins.int = ...,
+        accept_time: _builtins.int = ...,
+        resolve_time: _builtins.int = ...,
+        expiry_height: _builtins.int = ...,
+        state: Global___InvoiceHTLCState.ValueType = ...,
+        custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
+        mpp_total_amt_msat: _builtins.int = ...,
+        amp: Global___AMP | None = ...,
+        custom_channel_data: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["amp", b"amp"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["accept_height", b"accept_height", "accept_time", b"accept_time", "amp", b"amp", "amt_msat", b"amt_msat", "chan_id", b"chan_id", "custom_records", b"custom_records", "expiry_height", b"expiry_height", "htlc_index", b"htlc_index", "mpp_total_amt_msat", b"mpp_total_amt_msat", "resolve_time", b"resolve_time", "state", b"state"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["amp", b"amp"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["accept_height", b"accept_height", "accept_time", b"accept_time", "amp", b"amp", "amt_msat", b"amt_msat", "chan_id", b"chan_id", "custom_channel_data", b"custom_channel_data", "custom_records", b"custom_records", "expiry_height", b"expiry_height", "htlc_index", b"htlc_index", "mpp_total_amt_msat", b"mpp_total_amt_msat", "resolve_time", b"resolve_time", "state", b"state"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___InvoiceHTLC = InvoiceHTLC
+Global___InvoiceHTLC: _TypeAlias = InvoiceHTLC  # noqa: Y015
 
-@typing.final
-class AMP(google.protobuf.message.Message):
+@_typing.final
+class AMP(_message.Message):
     """Details specific to AMP HTLCs."""
 
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ROOT_SHARE_FIELD_NUMBER: builtins.int
-    SET_ID_FIELD_NUMBER: builtins.int
-    CHILD_INDEX_FIELD_NUMBER: builtins.int
-    HASH_FIELD_NUMBER: builtins.int
-    PREIMAGE_FIELD_NUMBER: builtins.int
-    root_share: builtins.bytes
+    ROOT_SHARE_FIELD_NUMBER: _builtins.int
+    SET_ID_FIELD_NUMBER: _builtins.int
+    CHILD_INDEX_FIELD_NUMBER: _builtins.int
+    HASH_FIELD_NUMBER: _builtins.int
+    PREIMAGE_FIELD_NUMBER: _builtins.int
+    root_share: _builtins.bytes
     """An n-of-n secret share of the root seed from which child payment hashes
     and preimages are derived.
     """
-    set_id: builtins.bytes
+    set_id: _builtins.bytes
     """An identifier for the HTLC set that this HTLC belongs to."""
-    child_index: builtins.int
+    child_index: _builtins.int
     """A nonce used to randomize the child preimage and child hash from a given
     root_share.
     """
-    hash: builtins.bytes
+    hash: _builtins.bytes
     """The payment hash of the AMP HTLC."""
-    preimage: builtins.bytes
+    preimage: _builtins.bytes
     """The preimage used to settle this AMP htlc. This field will only be
     populated if the invoice is in InvoiceState_ACCEPTED or
     InvoiceState_SETTLED.
@@ -6399,39 +7967,43 @@ class AMP(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        root_share: builtins.bytes = ...,
-        set_id: builtins.bytes = ...,
-        child_index: builtins.int = ...,
-        hash: builtins.bytes = ...,
-        preimage: builtins.bytes = ...,
+        root_share: _builtins.bytes = ...,
+        set_id: _builtins.bytes = ...,
+        child_index: _builtins.int = ...,
+        hash: _builtins.bytes = ...,
+        preimage: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["child_index", b"child_index", "hash", b"hash", "preimage", b"preimage", "root_share", b"root_share", "set_id", b"set_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["child_index", b"child_index", "hash", b"hash", "preimage", b"preimage", "root_share", b"root_share", "set_id", b"set_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___AMP = AMP
+Global___AMP: _TypeAlias = AMP  # noqa: Y015
 
-@typing.final
-class AddInvoiceResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class AddInvoiceResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    R_HASH_FIELD_NUMBER: builtins.int
-    PAYMENT_REQUEST_FIELD_NUMBER: builtins.int
-    ADD_INDEX_FIELD_NUMBER: builtins.int
-    PAYMENT_ADDR_FIELD_NUMBER: builtins.int
-    r_hash: builtins.bytes
-    payment_request: builtins.str
+    R_HASH_FIELD_NUMBER: _builtins.int
+    PAYMENT_REQUEST_FIELD_NUMBER: _builtins.int
+    ADD_INDEX_FIELD_NUMBER: _builtins.int
+    PAYMENT_ADDR_FIELD_NUMBER: _builtins.int
+    r_hash: _builtins.bytes
+    payment_request: _builtins.str
     """
     A bare-bones invoice for a payment within the Lightning Network. With the
     details of the invoice, the sender has all the data necessary to send a
     payment to the recipient.
     """
-    add_index: builtins.int
+    add_index: _builtins.int
     """
     The "add" index of this invoice. Each newly created invoice will increment
     this index making it monotonically increasing. Callers to the
     SubscribeInvoices call can use this to instantly get notified of all added
     invoices with an add_index greater than this one.
     """
-    payment_addr: builtins.bytes
+    payment_addr: _builtins.bytes
     """
     The payment address of the generated invoice. This is also called
     payment secret in specifications (e.g. BOLT 11). This value should be used
@@ -6440,29 +8012,46 @@ class AddInvoiceResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        r_hash: builtins.bytes = ...,
-        payment_request: builtins.str = ...,
-        add_index: builtins.int = ...,
-        payment_addr: builtins.bytes = ...,
+        r_hash: _builtins.bytes = ...,
+        payment_request: _builtins.str = ...,
+        add_index: _builtins.int = ...,
+        payment_addr: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["add_index", b"add_index", "payment_addr", b"payment_addr", "payment_request", b"payment_request", "r_hash", b"r_hash"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["add_index", b"add_index", "payment_addr", b"payment_addr", "payment_request", b"payment_request", "r_hash", b"r_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___AddInvoiceResponse = AddInvoiceResponse
+Global___AddInvoiceResponse: _TypeAlias = AddInvoiceResponse  # noqa: Y015
 
-@typing.final
-class PaymentHash(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PaymentHash(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    R_HASH_STR_FIELD_NUMBER: builtins.int
-    R_HASH_FIELD_NUMBER: builtins.int
-    r_hash_str: builtins.str
-    """
-    The hex-encoded payment hash of the invoice to be looked up. The passed
-    payment hash must be exactly 32 bytes, otherwise an error is returned.
-    Deprecated now that the REST gateway supports base64 encoding of bytes
-    fields.
-    """
-    r_hash: builtins.bytes
+    R_HASH_STR_FIELD_NUMBER: _builtins.int
+    R_HASH_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def r_hash_str(self) -> _builtins.str:
+        """
+        The hex-encoded payment hash of the invoice to be looked up. The passed
+        payment hash must be exactly 32 bytes, otherwise an error is returned.
+        Deprecated now that the REST gateway supports base64 encoding of bytes
+        fields.
+        """
+
+    @r_hash_str.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def r_hash_str(self, value: _builtins.str) -> None:
+        """
+        The hex-encoded payment hash of the invoice to be looked up. The passed
+        payment hash must be exactly 32 bytes, otherwise an error is returned.
+        Deprecated now that the REST gateway supports base64 encoding of bytes
+        fields.
+        """
+
+    r_hash: _builtins.bytes
     """
     The payment hash of the invoice to be looked up. When using REST, this field
     must be encoded as base64.
@@ -6470,81 +8059,89 @@ class PaymentHash(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        r_hash_str: builtins.str = ...,
-        r_hash: builtins.bytes = ...,
+        r_hash_str: _builtins.str = ...,
+        r_hash: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["r_hash", b"r_hash", "r_hash_str", b"r_hash_str"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["r_hash", b"r_hash", "r_hash_str", b"r_hash_str"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PaymentHash = PaymentHash
+Global___PaymentHash: _TypeAlias = PaymentHash  # noqa: Y015
 
-@typing.final
-class ListInvoiceRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListInvoiceRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PENDING_ONLY_FIELD_NUMBER: builtins.int
-    INDEX_OFFSET_FIELD_NUMBER: builtins.int
-    NUM_MAX_INVOICES_FIELD_NUMBER: builtins.int
-    REVERSED_FIELD_NUMBER: builtins.int
-    CREATION_DATE_START_FIELD_NUMBER: builtins.int
-    CREATION_DATE_END_FIELD_NUMBER: builtins.int
-    pending_only: builtins.bool
+    PENDING_ONLY_FIELD_NUMBER: _builtins.int
+    INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    NUM_MAX_INVOICES_FIELD_NUMBER: _builtins.int
+    REVERSED_FIELD_NUMBER: _builtins.int
+    CREATION_DATE_START_FIELD_NUMBER: _builtins.int
+    CREATION_DATE_END_FIELD_NUMBER: _builtins.int
+    pending_only: _builtins.bool
     """
     If set, only invoices that are not settled and not canceled will be returned
     in the response.
     """
-    index_offset: builtins.int
+    index_offset: _builtins.int
     """
     The index of an invoice that will be used as either the start or end of a
     query to determine which invoices should be returned in the response.
     """
-    num_max_invoices: builtins.int
+    num_max_invoices: _builtins.int
     """The max number of invoices to return in the response to this query."""
-    reversed: builtins.bool
+    reversed: _builtins.bool
     """
     If set, the invoices returned will result from seeking backwards from the
     specified index offset. This can be used to paginate backwards.
     """
-    creation_date_start: builtins.int
+    creation_date_start: _builtins.int
     """If set, returns all invoices with a creation date greater than or equal
     to it. Measured in seconds since the unix epoch.
     """
-    creation_date_end: builtins.int
+    creation_date_end: _builtins.int
     """If set, returns all invoices with a creation date less than or equal to
     it. Measured in seconds since the unix epoch.
     """
     def __init__(
         self,
         *,
-        pending_only: builtins.bool = ...,
-        index_offset: builtins.int = ...,
-        num_max_invoices: builtins.int = ...,
-        reversed: builtins.bool = ...,
-        creation_date_start: builtins.int = ...,
-        creation_date_end: builtins.int = ...,
+        pending_only: _builtins.bool = ...,
+        index_offset: _builtins.int = ...,
+        num_max_invoices: _builtins.int = ...,
+        reversed: _builtins.bool = ...,
+        creation_date_start: _builtins.int = ...,
+        creation_date_end: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["creation_date_end", b"creation_date_end", "creation_date_start", b"creation_date_start", "index_offset", b"index_offset", "num_max_invoices", b"num_max_invoices", "pending_only", b"pending_only", "reversed", b"reversed"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["creation_date_end", b"creation_date_end", "creation_date_start", b"creation_date_start", "index_offset", b"index_offset", "num_max_invoices", b"num_max_invoices", "pending_only", b"pending_only", "reversed", b"reversed"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListInvoiceRequest = ListInvoiceRequest
+Global___ListInvoiceRequest: _TypeAlias = ListInvoiceRequest  # noqa: Y015
 
-@typing.final
-class ListInvoiceResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListInvoiceResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    INVOICES_FIELD_NUMBER: builtins.int
-    LAST_INDEX_OFFSET_FIELD_NUMBER: builtins.int
-    FIRST_INDEX_OFFSET_FIELD_NUMBER: builtins.int
-    last_index_offset: builtins.int
+    INVOICES_FIELD_NUMBER: _builtins.int
+    LAST_INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    FIRST_INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    last_index_offset: _builtins.int
     """
     The index of the last item in the set of returned invoices. This can be used
     to seek further, pagination style.
     """
-    first_index_offset: builtins.int
+    first_index_offset: _builtins.int
     """
     The index of the last item in the set of returned invoices. This can be used
     to seek backwards, pagination style.
     """
-    @property
-    def invoices(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Invoice]:
+    @_builtins.property
+    def invoices(self) -> _containers.RepeatedCompositeFieldContainer[Global___Invoice]:
         """
         A list of invoices from the time slice of the time series specified in the
         request.
@@ -6553,28 +8150,32 @@ class ListInvoiceResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        invoices: collections.abc.Iterable[global___Invoice] | None = ...,
-        last_index_offset: builtins.int = ...,
-        first_index_offset: builtins.int = ...,
+        invoices: _abc.Iterable[Global___Invoice] | None = ...,
+        last_index_offset: _builtins.int = ...,
+        first_index_offset: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["first_index_offset", b"first_index_offset", "invoices", b"invoices", "last_index_offset", b"last_index_offset"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["first_index_offset", b"first_index_offset", "invoices", b"invoices", "last_index_offset", b"last_index_offset"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListInvoiceResponse = ListInvoiceResponse
+Global___ListInvoiceResponse: _TypeAlias = ListInvoiceResponse  # noqa: Y015
 
-@typing.final
-class InvoiceSubscription(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class InvoiceSubscription(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ADD_INDEX_FIELD_NUMBER: builtins.int
-    SETTLE_INDEX_FIELD_NUMBER: builtins.int
-    add_index: builtins.int
+    ADD_INDEX_FIELD_NUMBER: _builtins.int
+    SETTLE_INDEX_FIELD_NUMBER: _builtins.int
+    add_index: _builtins.int
     """
     If specified (non-zero), then we'll first start by sending out
     notifications for all added indexes with an add_index greater than this
     value. This allows callers to catch up on any events they missed while they
     weren't connected to the streaming RPC.
     """
-    settle_index: builtins.int
+    settle_index: _builtins.int
     """
     If specified (non-zero), then we'll first start by sending out
     notifications for all settled indexes with an settle_index greater than
@@ -6584,25 +8185,71 @@ class InvoiceSubscription(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        add_index: builtins.int = ...,
-        settle_index: builtins.int = ...,
+        add_index: _builtins.int = ...,
+        settle_index: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["add_index", b"add_index", "settle_index", b"settle_index"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["add_index", b"add_index", "settle_index", b"settle_index"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___InvoiceSubscription = InvoiceSubscription
+Global___InvoiceSubscription: _TypeAlias = InvoiceSubscription  # noqa: Y015
 
-@typing.final
-class Payment(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DelCanceledInvoiceReq(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INVOICE_HASH_FIELD_NUMBER: _builtins.int
+    invoice_hash: _builtins.str
+    """Invoice payment hash to delete."""
+    def __init__(
+        self,
+        *,
+        invoice_hash: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["invoice_hash", b"invoice_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DelCanceledInvoiceReq: _TypeAlias = DelCanceledInvoiceReq  # noqa: Y015
+
+@_typing.final
+class DelCanceledInvoiceResp(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the delete operation."""
+    def __init__(
+        self,
+        *,
+        status: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DelCanceledInvoiceResp: _TypeAlias = DelCanceledInvoiceResp  # noqa: Y015
+
+@_typing.final
+class Payment(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _PaymentStatus:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _PaymentStatusEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[Payment._PaymentStatus.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
-        UNKNOWN: Payment._PaymentStatus.ValueType  # 0
-        """Deprecated. This status will never be returned."""
+    class _PaymentStatusEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[Payment._PaymentStatus.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
+        @_builtins.property
+        @_deprecated("""This enum value has been marked as deprecated using proto enum value options.""")
+        def UNKNOWN(self) -> Payment._PaymentStatus.ValueType:   # 0
+            """Deprecated. This status will never be returned."""
         IN_FLIGHT: Payment._PaymentStatus.ValueType  # 1
         """Payment has inflight HTLCs."""
         SUCCEEDED: Payment._PaymentStatus.ValueType  # 2
@@ -6624,89 +8271,146 @@ class Payment(google.protobuf.message.Message):
     INITIATED: Payment.PaymentStatus.ValueType  # 4
     """Payment is created and has not attempted any HTLCs."""
 
-    PAYMENT_HASH_FIELD_NUMBER: builtins.int
-    VALUE_FIELD_NUMBER: builtins.int
-    CREATION_DATE_FIELD_NUMBER: builtins.int
-    FEE_FIELD_NUMBER: builtins.int
-    PAYMENT_PREIMAGE_FIELD_NUMBER: builtins.int
-    VALUE_SAT_FIELD_NUMBER: builtins.int
-    VALUE_MSAT_FIELD_NUMBER: builtins.int
-    PAYMENT_REQUEST_FIELD_NUMBER: builtins.int
-    STATUS_FIELD_NUMBER: builtins.int
-    FEE_SAT_FIELD_NUMBER: builtins.int
-    FEE_MSAT_FIELD_NUMBER: builtins.int
-    CREATION_TIME_NS_FIELD_NUMBER: builtins.int
-    HTLCS_FIELD_NUMBER: builtins.int
-    PAYMENT_INDEX_FIELD_NUMBER: builtins.int
-    FAILURE_REASON_FIELD_NUMBER: builtins.int
-    payment_hash: builtins.str
+    @_typing.final
+    class FirstHopCustomRecordsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        value: _builtins.bytes
+        def __init__(
+            self,
+            *,
+            key: _builtins.int = ...,
+            value: _builtins.bytes = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    PAYMENT_HASH_FIELD_NUMBER: _builtins.int
+    VALUE_FIELD_NUMBER: _builtins.int
+    CREATION_DATE_FIELD_NUMBER: _builtins.int
+    FEE_FIELD_NUMBER: _builtins.int
+    PAYMENT_PREIMAGE_FIELD_NUMBER: _builtins.int
+    VALUE_SAT_FIELD_NUMBER: _builtins.int
+    VALUE_MSAT_FIELD_NUMBER: _builtins.int
+    PAYMENT_REQUEST_FIELD_NUMBER: _builtins.int
+    STATUS_FIELD_NUMBER: _builtins.int
+    FEE_SAT_FIELD_NUMBER: _builtins.int
+    FEE_MSAT_FIELD_NUMBER: _builtins.int
+    CREATION_TIME_NS_FIELD_NUMBER: _builtins.int
+    HTLCS_FIELD_NUMBER: _builtins.int
+    PAYMENT_INDEX_FIELD_NUMBER: _builtins.int
+    FAILURE_REASON_FIELD_NUMBER: _builtins.int
+    FIRST_HOP_CUSTOM_RECORDS_FIELD_NUMBER: _builtins.int
+    payment_hash: _builtins.str
     """The payment hash"""
-    value: builtins.int
-    """Deprecated, use value_sat or value_msat."""
-    creation_date: builtins.int
-    """Deprecated, use creation_time_ns"""
-    fee: builtins.int
-    """Deprecated, use fee_sat or fee_msat."""
-    payment_preimage: builtins.str
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def value(self) -> _builtins.int:
+        """Deprecated, use value_sat or value_msat."""
+
+    @value.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def value(self, value: _builtins.int) -> None:
+        """Deprecated, use value_sat or value_msat."""
+
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def creation_date(self) -> _builtins.int:
+        """Deprecated, use creation_time_ns"""
+
+    @creation_date.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def creation_date(self, value: _builtins.int) -> None:
+        """Deprecated, use creation_time_ns"""
+
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def fee(self) -> _builtins.int:
+        """Deprecated, use fee_sat or fee_msat."""
+
+    @fee.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def fee(self, value: _builtins.int) -> None:
+        """Deprecated, use fee_sat or fee_msat."""
+
+    payment_preimage: _builtins.str
     """The payment preimage"""
-    value_sat: builtins.int
+    value_sat: _builtins.int
     """The value of the payment in satoshis"""
-    value_msat: builtins.int
+    value_msat: _builtins.int
     """The value of the payment in milli-satoshis"""
-    payment_request: builtins.str
+    payment_request: _builtins.str
     """The optional payment request being fulfilled."""
-    status: global___Payment.PaymentStatus.ValueType
+    status: Global___Payment.PaymentStatus.ValueType
     """The status of the payment."""
-    fee_sat: builtins.int
+    fee_sat: _builtins.int
     """ The fee paid for this payment in satoshis"""
-    fee_msat: builtins.int
+    fee_msat: _builtins.int
     """ The fee paid for this payment in milli-satoshis"""
-    creation_time_ns: builtins.int
+    creation_time_ns: _builtins.int
     """The time in UNIX nanoseconds at which the payment was created."""
-    payment_index: builtins.int
+    payment_index: _builtins.int
     """
     The creation index of this payment. Each payment can be uniquely identified
     by this index, which may not strictly increment by 1 for payments made in
     older versions of lnd.
     """
-    failure_reason: global___PaymentFailureReason.ValueType
-    @property
-    def htlcs(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___HTLCAttempt]:
+    failure_reason: Global___PaymentFailureReason.ValueType
+    @_builtins.property
+    def htlcs(self) -> _containers.RepeatedCompositeFieldContainer[Global___HTLCAttempt]:
         """The HTLCs made in attempt to settle the payment."""
+
+    @_builtins.property
+    def first_hop_custom_records(self) -> _containers.ScalarMap[_builtins.int, _builtins.bytes]:
+        """
+        The custom TLV records that were sent to the first hop as part of the HTLC
+        wire message for this payment.
+        """
 
     def __init__(
         self,
         *,
-        payment_hash: builtins.str = ...,
-        value: builtins.int = ...,
-        creation_date: builtins.int = ...,
-        fee: builtins.int = ...,
-        payment_preimage: builtins.str = ...,
-        value_sat: builtins.int = ...,
-        value_msat: builtins.int = ...,
-        payment_request: builtins.str = ...,
-        status: global___Payment.PaymentStatus.ValueType = ...,
-        fee_sat: builtins.int = ...,
-        fee_msat: builtins.int = ...,
-        creation_time_ns: builtins.int = ...,
-        htlcs: collections.abc.Iterable[global___HTLCAttempt] | None = ...,
-        payment_index: builtins.int = ...,
-        failure_reason: global___PaymentFailureReason.ValueType = ...,
+        payment_hash: _builtins.str = ...,
+        value: _builtins.int = ...,
+        creation_date: _builtins.int = ...,
+        fee: _builtins.int = ...,
+        payment_preimage: _builtins.str = ...,
+        value_sat: _builtins.int = ...,
+        value_msat: _builtins.int = ...,
+        payment_request: _builtins.str = ...,
+        status: Global___Payment.PaymentStatus.ValueType = ...,
+        fee_sat: _builtins.int = ...,
+        fee_msat: _builtins.int = ...,
+        creation_time_ns: _builtins.int = ...,
+        htlcs: _abc.Iterable[Global___HTLCAttempt] | None = ...,
+        payment_index: _builtins.int = ...,
+        failure_reason: Global___PaymentFailureReason.ValueType = ...,
+        first_hop_custom_records: _abc.Mapping[_builtins.int, _builtins.bytes] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["creation_date", b"creation_date", "creation_time_ns", b"creation_time_ns", "failure_reason", b"failure_reason", "fee", b"fee", "fee_msat", b"fee_msat", "fee_sat", b"fee_sat", "htlcs", b"htlcs", "payment_hash", b"payment_hash", "payment_index", b"payment_index", "payment_preimage", b"payment_preimage", "payment_request", b"payment_request", "status", b"status", "value", b"value", "value_msat", b"value_msat", "value_sat", b"value_sat"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["creation_date", b"creation_date", "creation_time_ns", b"creation_time_ns", "failure_reason", b"failure_reason", "fee", b"fee", "fee_msat", b"fee_msat", "fee_sat", b"fee_sat", "first_hop_custom_records", b"first_hop_custom_records", "htlcs", b"htlcs", "payment_hash", b"payment_hash", "payment_index", b"payment_index", "payment_preimage", b"payment_preimage", "payment_request", b"payment_request", "status", b"status", "value", b"value", "value_msat", b"value_msat", "value_sat", b"value_sat"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Payment = Payment
+Global___Payment: _TypeAlias = Payment  # noqa: Y015
 
-@typing.final
-class HTLCAttempt(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class HTLCAttempt(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _HTLCStatus:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _HTLCStatusEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[HTLCAttempt._HTLCStatus.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    class _HTLCStatusEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[HTLCAttempt._HTLCStatus.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
         IN_FLIGHT: HTLCAttempt._HTLCStatus.ValueType  # 0
         SUCCEEDED: HTLCAttempt._HTLCStatus.ValueType  # 1
         FAILED: HTLCAttempt._HTLCStatus.ValueType  # 2
@@ -6716,69 +8420,73 @@ class HTLCAttempt(google.protobuf.message.Message):
     SUCCEEDED: HTLCAttempt.HTLCStatus.ValueType  # 1
     FAILED: HTLCAttempt.HTLCStatus.ValueType  # 2
 
-    ATTEMPT_ID_FIELD_NUMBER: builtins.int
-    STATUS_FIELD_NUMBER: builtins.int
-    ROUTE_FIELD_NUMBER: builtins.int
-    ATTEMPT_TIME_NS_FIELD_NUMBER: builtins.int
-    RESOLVE_TIME_NS_FIELD_NUMBER: builtins.int
-    FAILURE_FIELD_NUMBER: builtins.int
-    PREIMAGE_FIELD_NUMBER: builtins.int
-    attempt_id: builtins.int
+    ATTEMPT_ID_FIELD_NUMBER: _builtins.int
+    STATUS_FIELD_NUMBER: _builtins.int
+    ROUTE_FIELD_NUMBER: _builtins.int
+    ATTEMPT_TIME_NS_FIELD_NUMBER: _builtins.int
+    RESOLVE_TIME_NS_FIELD_NUMBER: _builtins.int
+    FAILURE_FIELD_NUMBER: _builtins.int
+    PREIMAGE_FIELD_NUMBER: _builtins.int
+    attempt_id: _builtins.int
     """The unique ID that is used for this attempt."""
-    status: global___HTLCAttempt.HTLCStatus.ValueType
+    status: Global___HTLCAttempt.HTLCStatus.ValueType
     """The status of the HTLC."""
-    attempt_time_ns: builtins.int
+    attempt_time_ns: _builtins.int
     """The time in UNIX nanoseconds at which this HTLC was sent."""
-    resolve_time_ns: builtins.int
+    resolve_time_ns: _builtins.int
     """
     The time in UNIX nanoseconds at which this HTLC was settled or failed.
     This value will not be set if the HTLC is still IN_FLIGHT.
     """
-    preimage: builtins.bytes
+    preimage: _builtins.bytes
     """The preimage that was used to settle the HTLC."""
-    @property
-    def route(self) -> global___Route:
+    @_builtins.property
+    def route(self) -> Global___Route:
         """The route taken by this HTLC."""
 
-    @property
-    def failure(self) -> global___Failure:
+    @_builtins.property
+    def failure(self) -> Global___Failure:
         """Detailed htlc failure info."""
 
     def __init__(
         self,
         *,
-        attempt_id: builtins.int = ...,
-        status: global___HTLCAttempt.HTLCStatus.ValueType = ...,
-        route: global___Route | None = ...,
-        attempt_time_ns: builtins.int = ...,
-        resolve_time_ns: builtins.int = ...,
-        failure: global___Failure | None = ...,
-        preimage: builtins.bytes = ...,
+        attempt_id: _builtins.int = ...,
+        status: Global___HTLCAttempt.HTLCStatus.ValueType = ...,
+        route: Global___Route | None = ...,
+        attempt_time_ns: _builtins.int = ...,
+        resolve_time_ns: _builtins.int = ...,
+        failure: Global___Failure | None = ...,
+        preimage: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["failure", b"failure", "route", b"route"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["attempt_id", b"attempt_id", "attempt_time_ns", b"attempt_time_ns", "failure", b"failure", "preimage", b"preimage", "resolve_time_ns", b"resolve_time_ns", "route", b"route", "status", b"status"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["failure", b"failure", "route", b"route"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["attempt_id", b"attempt_id", "attempt_time_ns", b"attempt_time_ns", "failure", b"failure", "preimage", b"preimage", "resolve_time_ns", b"resolve_time_ns", "route", b"route", "status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___HTLCAttempt = HTLCAttempt
+Global___HTLCAttempt: _TypeAlias = HTLCAttempt  # noqa: Y015
 
-@typing.final
-class ListPaymentsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListPaymentsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    INCLUDE_INCOMPLETE_FIELD_NUMBER: builtins.int
-    INDEX_OFFSET_FIELD_NUMBER: builtins.int
-    MAX_PAYMENTS_FIELD_NUMBER: builtins.int
-    REVERSED_FIELD_NUMBER: builtins.int
-    COUNT_TOTAL_PAYMENTS_FIELD_NUMBER: builtins.int
-    CREATION_DATE_START_FIELD_NUMBER: builtins.int
-    CREATION_DATE_END_FIELD_NUMBER: builtins.int
-    include_incomplete: builtins.bool
+    INCLUDE_INCOMPLETE_FIELD_NUMBER: _builtins.int
+    INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    MAX_PAYMENTS_FIELD_NUMBER: _builtins.int
+    REVERSED_FIELD_NUMBER: _builtins.int
+    COUNT_TOTAL_PAYMENTS_FIELD_NUMBER: _builtins.int
+    CREATION_DATE_START_FIELD_NUMBER: _builtins.int
+    CREATION_DATE_END_FIELD_NUMBER: _builtins.int
+    OMIT_HOPS_FIELD_NUMBER: _builtins.int
+    include_incomplete: _builtins.bool
     """
     If true, then return payments that have not yet fully completed. This means
     that pending payments, as well as failed payments will show up if this
     field is set to true. This flag doesn't change the meaning of the indices,
     which are tied to individual payments.
     """
-    index_offset: builtins.int
+    index_offset: _builtins.int
     """
     The index of a payment that will be used as either the start or end of a
     query to determine which payments should be returned in the response. The
@@ -6786,412 +8494,544 @@ class ListPaymentsRequest(google.protobuf.message.Message):
     will start with the oldest payment when paginating forwards, or will end
     with the most recent payment when paginating backwards.
     """
-    max_payments: builtins.int
+    max_payments: _builtins.int
     """The maximal number of payments returned in the response to this query."""
-    reversed: builtins.bool
+    reversed: _builtins.bool
     """
     If set, the payments returned will result from seeking backwards from the
     specified index offset. This can be used to paginate backwards. The order
     of the returned payments is always oldest first (ascending index order).
     """
-    count_total_payments: builtins.bool
+    count_total_payments: _builtins.bool
     """
     If set, all payments (complete and incomplete, independent of the
     max_payments parameter) will be counted. Note that setting this to true will
     increase the run time of the call significantly on systems that have a lot
     of payments, as all of them have to be iterated through to be counted.
     """
-    creation_date_start: builtins.int
+    creation_date_start: _builtins.int
     """If set, returns all payments with a creation date greater than or equal
     to it. Measured in seconds since the unix epoch.
     """
-    creation_date_end: builtins.int
+    creation_date_end: _builtins.int
     """If set, returns all payments with a creation date less than or equal to
     it. Measured in seconds since the unix epoch.
+    """
+    omit_hops: _builtins.bool
+    """If set, omit hop-level route data for HTLC attempts to reduce query
+    cost and response size.
     """
     def __init__(
         self,
         *,
-        include_incomplete: builtins.bool = ...,
-        index_offset: builtins.int = ...,
-        max_payments: builtins.int = ...,
-        reversed: builtins.bool = ...,
-        count_total_payments: builtins.bool = ...,
-        creation_date_start: builtins.int = ...,
-        creation_date_end: builtins.int = ...,
+        include_incomplete: _builtins.bool = ...,
+        index_offset: _builtins.int = ...,
+        max_payments: _builtins.int = ...,
+        reversed: _builtins.bool = ...,
+        count_total_payments: _builtins.bool = ...,
+        creation_date_start: _builtins.int = ...,
+        creation_date_end: _builtins.int = ...,
+        omit_hops: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["count_total_payments", b"count_total_payments", "creation_date_end", b"creation_date_end", "creation_date_start", b"creation_date_start", "include_incomplete", b"include_incomplete", "index_offset", b"index_offset", "max_payments", b"max_payments", "reversed", b"reversed"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["count_total_payments", b"count_total_payments", "creation_date_end", b"creation_date_end", "creation_date_start", b"creation_date_start", "include_incomplete", b"include_incomplete", "index_offset", b"index_offset", "max_payments", b"max_payments", "omit_hops", b"omit_hops", "reversed", b"reversed"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListPaymentsRequest = ListPaymentsRequest
+Global___ListPaymentsRequest: _TypeAlias = ListPaymentsRequest  # noqa: Y015
 
-@typing.final
-class ListPaymentsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListPaymentsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PAYMENTS_FIELD_NUMBER: builtins.int
-    FIRST_INDEX_OFFSET_FIELD_NUMBER: builtins.int
-    LAST_INDEX_OFFSET_FIELD_NUMBER: builtins.int
-    TOTAL_NUM_PAYMENTS_FIELD_NUMBER: builtins.int
-    first_index_offset: builtins.int
+    PAYMENTS_FIELD_NUMBER: _builtins.int
+    FIRST_INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    LAST_INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    TOTAL_NUM_PAYMENTS_FIELD_NUMBER: _builtins.int
+    first_index_offset: _builtins.int
     """
     The index of the first item in the set of returned payments. This can be
     used as the index_offset to continue seeking backwards in the next request.
     """
-    last_index_offset: builtins.int
+    last_index_offset: _builtins.int
     """
     The index of the last item in the set of returned payments. This can be used
     as the index_offset to continue seeking forwards in the next request.
     """
-    total_num_payments: builtins.int
+    total_num_payments: _builtins.int
     """
     Will only be set if count_total_payments in the request was set. Represents
     the total number of payments (complete and incomplete, independent of the
     number of payments requested in the query) currently present in the payments
     database.
     """
-    @property
-    def payments(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Payment]:
+    @_builtins.property
+    def payments(self) -> _containers.RepeatedCompositeFieldContainer[Global___Payment]:
         """The list of payments"""
 
     def __init__(
         self,
         *,
-        payments: collections.abc.Iterable[global___Payment] | None = ...,
-        first_index_offset: builtins.int = ...,
-        last_index_offset: builtins.int = ...,
-        total_num_payments: builtins.int = ...,
+        payments: _abc.Iterable[Global___Payment] | None = ...,
+        first_index_offset: _builtins.int = ...,
+        last_index_offset: _builtins.int = ...,
+        total_num_payments: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["first_index_offset", b"first_index_offset", "last_index_offset", b"last_index_offset", "payments", b"payments", "total_num_payments", b"total_num_payments"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["first_index_offset", b"first_index_offset", "last_index_offset", b"last_index_offset", "payments", b"payments", "total_num_payments", b"total_num_payments"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListPaymentsResponse = ListPaymentsResponse
+Global___ListPaymentsResponse: _TypeAlias = ListPaymentsResponse  # noqa: Y015
 
-@typing.final
-class DeletePaymentRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DeletePaymentRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PAYMENT_HASH_FIELD_NUMBER: builtins.int
-    FAILED_HTLCS_ONLY_FIELD_NUMBER: builtins.int
-    payment_hash: builtins.bytes
+    PAYMENT_HASH_FIELD_NUMBER: _builtins.int
+    FAILED_HTLCS_ONLY_FIELD_NUMBER: _builtins.int
+    payment_hash: _builtins.bytes
     """Payment hash to delete."""
-    failed_htlcs_only: builtins.bool
+    failed_htlcs_only: _builtins.bool
     """
     Only delete failed HTLCs from the payment, not the payment itself.
     """
     def __init__(
         self,
         *,
-        payment_hash: builtins.bytes = ...,
-        failed_htlcs_only: builtins.bool = ...,
+        payment_hash: _builtins.bytes = ...,
+        failed_htlcs_only: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["failed_htlcs_only", b"failed_htlcs_only", "payment_hash", b"payment_hash"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["failed_htlcs_only", b"failed_htlcs_only", "payment_hash", b"payment_hash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DeletePaymentRequest = DeletePaymentRequest
+Global___DeletePaymentRequest: _TypeAlias = DeletePaymentRequest  # noqa: Y015
 
-@typing.final
-class DeleteAllPaymentsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DeleteAllPaymentsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FAILED_PAYMENTS_ONLY_FIELD_NUMBER: builtins.int
-    FAILED_HTLCS_ONLY_FIELD_NUMBER: builtins.int
-    ALL_PAYMENTS_FIELD_NUMBER: builtins.int
-    failed_payments_only: builtins.bool
+    FAILED_PAYMENTS_ONLY_FIELD_NUMBER: _builtins.int
+    FAILED_HTLCS_ONLY_FIELD_NUMBER: _builtins.int
+    ALL_PAYMENTS_FIELD_NUMBER: _builtins.int
+    failed_payments_only: _builtins.bool
     """Only delete failed payments."""
-    failed_htlcs_only: builtins.bool
+    failed_htlcs_only: _builtins.bool
     """
     Only delete failed HTLCs from payments, not the payment itself.
     """
-    all_payments: builtins.bool
+    all_payments: _builtins.bool
     """Delete all payments. NOTE: Using this option requires careful
     consideration as it is a destructive operation.
     """
     def __init__(
         self,
         *,
-        failed_payments_only: builtins.bool = ...,
-        failed_htlcs_only: builtins.bool = ...,
-        all_payments: builtins.bool = ...,
+        failed_payments_only: _builtins.bool = ...,
+        failed_htlcs_only: _builtins.bool = ...,
+        all_payments: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["all_payments", b"all_payments", "failed_htlcs_only", b"failed_htlcs_only", "failed_payments_only", b"failed_payments_only"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["all_payments", b"all_payments", "failed_htlcs_only", b"failed_htlcs_only", "failed_payments_only", b"failed_payments_only"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DeleteAllPaymentsRequest = DeleteAllPaymentsRequest
+Global___DeleteAllPaymentsRequest: _TypeAlias = DeleteAllPaymentsRequest  # noqa: Y015
 
-@typing.final
-class DeletePaymentResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DeletePaymentResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the delete operation."""
     def __init__(
         self,
+        *,
+        status: _builtins.str = ...,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DeletePaymentResponse = DeletePaymentResponse
+Global___DeletePaymentResponse: _TypeAlias = DeletePaymentResponse  # noqa: Y015
 
-@typing.final
-class DeleteAllPaymentsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DeleteAllPaymentsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the delete operation."""
     def __init__(
         self,
+        *,
+        status: _builtins.str = ...,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DeleteAllPaymentsResponse = DeleteAllPaymentsResponse
+Global___DeleteAllPaymentsResponse: _TypeAlias = DeleteAllPaymentsResponse  # noqa: Y015
 
-@typing.final
-class AbandonChannelRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class AbandonChannelRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNEL_POINT_FIELD_NUMBER: builtins.int
-    PENDING_FUNDING_SHIM_ONLY_FIELD_NUMBER: builtins.int
-    I_KNOW_WHAT_I_AM_DOING_FIELD_NUMBER: builtins.int
-    pending_funding_shim_only: builtins.bool
-    i_know_what_i_am_doing: builtins.bool
+    CHANNEL_POINT_FIELD_NUMBER: _builtins.int
+    PENDING_FUNDING_SHIM_ONLY_FIELD_NUMBER: _builtins.int
+    I_KNOW_WHAT_I_AM_DOING_FIELD_NUMBER: _builtins.int
+    pending_funding_shim_only: _builtins.bool
+    i_know_what_i_am_doing: _builtins.bool
     """
     Override the requirement for being in dev mode by setting this to true and
     confirming the user knows what they are doing and this is a potential foot
     gun to lose funds if used on active channels.
     """
-    @property
-    def channel_point(self) -> global___ChannelPoint: ...
+    @_builtins.property
+    def channel_point(self) -> Global___ChannelPoint: ...
     def __init__(
         self,
         *,
-        channel_point: global___ChannelPoint | None = ...,
-        pending_funding_shim_only: builtins.bool = ...,
-        i_know_what_i_am_doing: builtins.bool = ...,
+        channel_point: Global___ChannelPoint | None = ...,
+        pending_funding_shim_only: _builtins.bool = ...,
+        i_know_what_i_am_doing: _builtins.bool = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["channel_point", b"channel_point"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["channel_point", b"channel_point", "i_know_what_i_am_doing", b"i_know_what_i_am_doing", "pending_funding_shim_only", b"pending_funding_shim_only"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["channel_point", b"channel_point"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_point", b"channel_point", "i_know_what_i_am_doing", b"i_know_what_i_am_doing", "pending_funding_shim_only", b"pending_funding_shim_only"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___AbandonChannelRequest = AbandonChannelRequest
+Global___AbandonChannelRequest: _TypeAlias = AbandonChannelRequest  # noqa: Y015
 
-@typing.final
-class AbandonChannelResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class AbandonChannelResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    def __init__(
-        self,
-    ) -> None: ...
-
-global___AbandonChannelResponse = AbandonChannelResponse
-
-@typing.final
-class DebugLevelRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    SHOW_FIELD_NUMBER: builtins.int
-    LEVEL_SPEC_FIELD_NUMBER: builtins.int
-    show: builtins.bool
-    level_spec: builtins.str
+    STATUS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    """The status of the abandon operation."""
     def __init__(
         self,
         *,
-        show: builtins.bool = ...,
-        level_spec: builtins.str = ...,
+        status: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["level_spec", b"level_spec", "show", b"show"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DebugLevelRequest = DebugLevelRequest
+Global___AbandonChannelResponse: _TypeAlias = AbandonChannelResponse  # noqa: Y015
 
-@typing.final
-class DebugLevelResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DebugLevelRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SUB_SYSTEMS_FIELD_NUMBER: builtins.int
-    sub_systems: builtins.str
+    SHOW_FIELD_NUMBER: _builtins.int
+    LEVEL_SPEC_FIELD_NUMBER: _builtins.int
+    show: _builtins.bool
+    level_spec: _builtins.str
     def __init__(
         self,
         *,
-        sub_systems: builtins.str = ...,
+        show: _builtins.bool = ...,
+        level_spec: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["sub_systems", b"sub_systems"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["level_spec", b"level_spec", "show", b"show"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DebugLevelResponse = DebugLevelResponse
+Global___DebugLevelRequest: _TypeAlias = DebugLevelRequest  # noqa: Y015
 
-@typing.final
-class PayReqString(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DebugLevelResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PAY_REQ_FIELD_NUMBER: builtins.int
-    pay_req: builtins.str
+    SUB_SYSTEMS_FIELD_NUMBER: _builtins.int
+    sub_systems: _builtins.str
+    def __init__(
+        self,
+        *,
+        sub_systems: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["sub_systems", b"sub_systems"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DebugLevelResponse: _TypeAlias = DebugLevelResponse  # noqa: Y015
+
+@_typing.final
+class PayReqString(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    PAY_REQ_FIELD_NUMBER: _builtins.int
+    pay_req: _builtins.str
     """The payment request string to be decoded"""
     def __init__(
         self,
         *,
-        pay_req: builtins.str = ...,
+        pay_req: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["pay_req", b"pay_req"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["pay_req", b"pay_req"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PayReqString = PayReqString
+Global___PayReqString: _TypeAlias = PayReqString  # noqa: Y015
 
-@typing.final
-class PayReq(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PayReq(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class FeaturesEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class FeaturesEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.int
-        @property
-        def value(self) -> global___Feature: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.int
+        @_builtins.property
+        def value(self) -> Global___Feature: ...
         def __init__(
             self,
             *,
-            key: builtins.int = ...,
-            value: global___Feature | None = ...,
+            key: _builtins.int = ...,
+            value: Global___Feature | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    DESTINATION_FIELD_NUMBER: builtins.int
-    PAYMENT_HASH_FIELD_NUMBER: builtins.int
-    NUM_SATOSHIS_FIELD_NUMBER: builtins.int
-    TIMESTAMP_FIELD_NUMBER: builtins.int
-    EXPIRY_FIELD_NUMBER: builtins.int
-    DESCRIPTION_FIELD_NUMBER: builtins.int
-    DESCRIPTION_HASH_FIELD_NUMBER: builtins.int
-    FALLBACK_ADDR_FIELD_NUMBER: builtins.int
-    CLTV_EXPIRY_FIELD_NUMBER: builtins.int
-    ROUTE_HINTS_FIELD_NUMBER: builtins.int
-    PAYMENT_ADDR_FIELD_NUMBER: builtins.int
-    NUM_MSAT_FIELD_NUMBER: builtins.int
-    FEATURES_FIELD_NUMBER: builtins.int
-    destination: builtins.str
-    payment_hash: builtins.str
-    num_satoshis: builtins.int
-    timestamp: builtins.int
-    expiry: builtins.int
-    description: builtins.str
-    description_hash: builtins.str
-    fallback_addr: builtins.str
-    cltv_expiry: builtins.int
-    payment_addr: builtins.bytes
-    num_msat: builtins.int
-    @property
-    def route_hints(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___RouteHint]: ...
-    @property
-    def features(self) -> google.protobuf.internal.containers.MessageMap[builtins.int, global___Feature]: ...
+    DESTINATION_FIELD_NUMBER: _builtins.int
+    PAYMENT_HASH_FIELD_NUMBER: _builtins.int
+    NUM_SATOSHIS_FIELD_NUMBER: _builtins.int
+    TIMESTAMP_FIELD_NUMBER: _builtins.int
+    EXPIRY_FIELD_NUMBER: _builtins.int
+    DESCRIPTION_FIELD_NUMBER: _builtins.int
+    DESCRIPTION_HASH_FIELD_NUMBER: _builtins.int
+    FALLBACK_ADDR_FIELD_NUMBER: _builtins.int
+    CLTV_EXPIRY_FIELD_NUMBER: _builtins.int
+    ROUTE_HINTS_FIELD_NUMBER: _builtins.int
+    PAYMENT_ADDR_FIELD_NUMBER: _builtins.int
+    NUM_MSAT_FIELD_NUMBER: _builtins.int
+    FEATURES_FIELD_NUMBER: _builtins.int
+    BLINDED_PATHS_FIELD_NUMBER: _builtins.int
+    destination: _builtins.str
+    """The hex-encoded compressed public key of the payment request signer. For
+    non-blinded payment requests, this is the payee's node public key.
+    """
+    payment_hash: _builtins.str
+    """The hex-encoded payment hash (BOLT-11 `p` field)."""
+    num_satoshis: _builtins.int
+    """The amount in satoshis. 0 if the payment request does not specify an
+    amount. Any millisatoshi remainder is truncated; see `num_msat` for the
+    exact value.
+    """
+    timestamp: _builtins.int
+    """The creation time of the payment request as a Unix timestamp (seconds)."""
+    expiry: _builtins.int
+    """The expiry duration in seconds relative to the `timestamp` field. If
+    the payment request omits the BOLT-11 `x` expiry field, the BOLT-11
+    default of 3600 seconds is returned.
+    """
+    description: _builtins.str
+    """The description (memo) of the payment (BOLT-11 `d` field). Empty if the
+    payment request carries a description hash instead.
+    """
+    description_hash: _builtins.str
+    """The hex-encoded SHA-256 hash of the payment description (BOLT-11 `h`
+    field). Empty if not present.
+    """
+    fallback_addr: _builtins.str
+    """The on-chain fallback address (BOLT-11 `f` field), encoded for the active
+    network. Empty if not present.
+    """
+    cltv_expiry: _builtins.int
+    """The minimum CLTV expiry delta for the final hop (BOLT-11 `c` field). If
+    the payment request omits it, `zpay32.DefaultAssumedFinalCLTVDelta` is
+    returned. This field is ignored for blinded payment paths.
+    """
+    payment_addr: _builtins.bytes
+    """The payment address, also known as the payment secret (BOLT-11 `s`
+    field). This value is used in MPP payments and required by newer payment
+    requests. It is 32 zero bytes if not present. When using REST, this field
+    is base64 encoded.
+    """
+    num_msat: _builtins.int
+    """The amount in millisatoshis. 0 if the payment request does not specify an
+    amount.
+    """
+    @_builtins.property
+    def route_hints(self) -> _containers.RepeatedCompositeFieldContainer[Global___RouteHint]:
+        """Route hints that can each be individually used to assist in reaching the
+        payment request's destination (BOLT-11 `r` field).
+        """
+
+    @_builtins.property
+    def features(self) -> _containers.MessageMap[_builtins.int, Global___Feature]:
+        """The feature bits advertised in the payment request (BOLT-11 `9` field)."""
+
+    @_builtins.property
+    def blinded_paths(self) -> _containers.RepeatedCompositeFieldContainer[Global___BlindedPaymentPath]:
+        """The blinded payment paths included in the payment request, if any."""
+
     def __init__(
         self,
         *,
-        destination: builtins.str = ...,
-        payment_hash: builtins.str = ...,
-        num_satoshis: builtins.int = ...,
-        timestamp: builtins.int = ...,
-        expiry: builtins.int = ...,
-        description: builtins.str = ...,
-        description_hash: builtins.str = ...,
-        fallback_addr: builtins.str = ...,
-        cltv_expiry: builtins.int = ...,
-        route_hints: collections.abc.Iterable[global___RouteHint] | None = ...,
-        payment_addr: builtins.bytes = ...,
-        num_msat: builtins.int = ...,
-        features: collections.abc.Mapping[builtins.int, global___Feature] | None = ...,
+        destination: _builtins.str = ...,
+        payment_hash: _builtins.str = ...,
+        num_satoshis: _builtins.int = ...,
+        timestamp: _builtins.int = ...,
+        expiry: _builtins.int = ...,
+        description: _builtins.str = ...,
+        description_hash: _builtins.str = ...,
+        fallback_addr: _builtins.str = ...,
+        cltv_expiry: _builtins.int = ...,
+        route_hints: _abc.Iterable[Global___RouteHint] | None = ...,
+        payment_addr: _builtins.bytes = ...,
+        num_msat: _builtins.int = ...,
+        features: _abc.Mapping[_builtins.int, Global___Feature] | None = ...,
+        blinded_paths: _abc.Iterable[Global___BlindedPaymentPath] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["cltv_expiry", b"cltv_expiry", "description", b"description", "description_hash", b"description_hash", "destination", b"destination", "expiry", b"expiry", "fallback_addr", b"fallback_addr", "features", b"features", "num_msat", b"num_msat", "num_satoshis", b"num_satoshis", "payment_addr", b"payment_addr", "payment_hash", b"payment_hash", "route_hints", b"route_hints", "timestamp", b"timestamp"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blinded_paths", b"blinded_paths", "cltv_expiry", b"cltv_expiry", "description", b"description", "description_hash", b"description_hash", "destination", b"destination", "expiry", b"expiry", "fallback_addr", b"fallback_addr", "features", b"features", "num_msat", b"num_msat", "num_satoshis", b"num_satoshis", "payment_addr", b"payment_addr", "payment_hash", b"payment_hash", "route_hints", b"route_hints", "timestamp", b"timestamp"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PayReq = PayReq
+Global___PayReq: _TypeAlias = PayReq  # noqa: Y015
 
-@typing.final
-class Feature(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Feature(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    NAME_FIELD_NUMBER: builtins.int
-    IS_REQUIRED_FIELD_NUMBER: builtins.int
-    IS_KNOWN_FIELD_NUMBER: builtins.int
-    name: builtins.str
-    is_required: builtins.bool
-    is_known: builtins.bool
+    NAME_FIELD_NUMBER: _builtins.int
+    IS_REQUIRED_FIELD_NUMBER: _builtins.int
+    IS_KNOWN_FIELD_NUMBER: _builtins.int
+    name: _builtins.str
+    is_required: _builtins.bool
+    is_known: _builtins.bool
     def __init__(
         self,
         *,
-        name: builtins.str = ...,
-        is_required: builtins.bool = ...,
-        is_known: builtins.bool = ...,
+        name: _builtins.str = ...,
+        is_required: _builtins.bool = ...,
+        is_known: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["is_known", b"is_known", "is_required", b"is_required", "name", b"name"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["is_known", b"is_known", "is_required", b"is_required", "name", b"name"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Feature = Feature
+Global___Feature: _TypeAlias = Feature  # noqa: Y015
 
-@typing.final
-class FeeReportRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FeeReportRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FeeReportRequest = FeeReportRequest
+Global___FeeReportRequest: _TypeAlias = FeeReportRequest  # noqa: Y015
 
-@typing.final
-class ChannelFeeReport(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelFeeReport(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    CHANNEL_POINT_FIELD_NUMBER: builtins.int
-    BASE_FEE_MSAT_FIELD_NUMBER: builtins.int
-    FEE_PER_MIL_FIELD_NUMBER: builtins.int
-    FEE_RATE_FIELD_NUMBER: builtins.int
-    INBOUND_BASE_FEE_MSAT_FIELD_NUMBER: builtins.int
-    INBOUND_FEE_PER_MIL_FIELD_NUMBER: builtins.int
-    chan_id: builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    CHANNEL_POINT_FIELD_NUMBER: _builtins.int
+    BASE_FEE_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_PER_MIL_FIELD_NUMBER: _builtins.int
+    FEE_RATE_FIELD_NUMBER: _builtins.int
+    INBOUND_BASE_FEE_MSAT_FIELD_NUMBER: _builtins.int
+    INBOUND_FEE_PER_MIL_FIELD_NUMBER: _builtins.int
+    chan_id: _builtins.int
     """The short channel id that this fee report belongs to."""
-    channel_point: builtins.str
+    channel_point: _builtins.str
     """The channel that this fee report belongs to."""
-    base_fee_msat: builtins.int
+    base_fee_msat: _builtins.int
     """The base fee charged regardless of the number of milli-satoshis sent."""
-    fee_per_mil: builtins.int
+    fee_per_mil: _builtins.int
     """The amount charged per milli-satoshis transferred expressed in
     millionths of a satoshi.
     """
-    fee_rate: builtins.float
+    fee_rate: _builtins.float
     """The effective fee rate in milli-satoshis. Computed by dividing the
     fee_per_mil value by 1 million.
     """
-    inbound_base_fee_msat: builtins.int
+    inbound_base_fee_msat: _builtins.int
     """The base fee charged regardless of the number of milli-satoshis sent."""
-    inbound_fee_per_mil: builtins.int
+    inbound_fee_per_mil: _builtins.int
     """The amount charged per milli-satoshis transferred expressed in
     millionths of a satoshi.
     """
     def __init__(
         self,
         *,
-        chan_id: builtins.int = ...,
-        channel_point: builtins.str = ...,
-        base_fee_msat: builtins.int = ...,
-        fee_per_mil: builtins.int = ...,
-        fee_rate: builtins.float = ...,
-        inbound_base_fee_msat: builtins.int = ...,
-        inbound_fee_per_mil: builtins.int = ...,
+        chan_id: _builtins.int = ...,
+        channel_point: _builtins.str = ...,
+        base_fee_msat: _builtins.int = ...,
+        fee_per_mil: _builtins.int = ...,
+        fee_rate: _builtins.float = ...,
+        inbound_base_fee_msat: _builtins.int = ...,
+        inbound_fee_per_mil: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["base_fee_msat", b"base_fee_msat", "chan_id", b"chan_id", "channel_point", b"channel_point", "fee_per_mil", b"fee_per_mil", "fee_rate", b"fee_rate", "inbound_base_fee_msat", b"inbound_base_fee_msat", "inbound_fee_per_mil", b"inbound_fee_per_mil"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "chan_id", b"chan_id", "channel_point", b"channel_point", "fee_per_mil", b"fee_per_mil", "fee_rate", b"fee_rate", "inbound_base_fee_msat", b"inbound_base_fee_msat", "inbound_fee_per_mil", b"inbound_fee_per_mil"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelFeeReport = ChannelFeeReport
+Global___ChannelFeeReport: _TypeAlias = ChannelFeeReport  # noqa: Y015
 
-@typing.final
-class FeeReportResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FeeReportResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHANNEL_FEES_FIELD_NUMBER: builtins.int
-    DAY_FEE_SUM_FIELD_NUMBER: builtins.int
-    WEEK_FEE_SUM_FIELD_NUMBER: builtins.int
-    MONTH_FEE_SUM_FIELD_NUMBER: builtins.int
-    day_fee_sum: builtins.int
+    CHANNEL_FEES_FIELD_NUMBER: _builtins.int
+    DAY_FEE_SUM_FIELD_NUMBER: _builtins.int
+    WEEK_FEE_SUM_FIELD_NUMBER: _builtins.int
+    MONTH_FEE_SUM_FIELD_NUMBER: _builtins.int
+    day_fee_sum: _builtins.int
     """The total amount of fee revenue (in satoshis) the switch has collected
     over the past 24 hrs.
     """
-    week_fee_sum: builtins.int
+    week_fee_sum: _builtins.int
     """The total amount of fee revenue (in satoshis) the switch has collected
     over the past 1 week.
     """
-    month_fee_sum: builtins.int
+    month_fee_sum: _builtins.int
     """The total amount of fee revenue (in satoshis) the switch has collected
     over the past 1 month.
     """
-    @property
-    def channel_fees(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ChannelFeeReport]:
+    @_builtins.property
+    def channel_fees(self) -> _containers.RepeatedCompositeFieldContainer[Global___ChannelFeeReport]:
         """An array of channel fee reports which describes the current fee schedule
         for each channel.
         """
@@ -7199,250 +9039,401 @@ class FeeReportResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        channel_fees: collections.abc.Iterable[global___ChannelFeeReport] | None = ...,
-        day_fee_sum: builtins.int = ...,
-        week_fee_sum: builtins.int = ...,
-        month_fee_sum: builtins.int = ...,
+        channel_fees: _abc.Iterable[Global___ChannelFeeReport] | None = ...,
+        day_fee_sum: _builtins.int = ...,
+        week_fee_sum: _builtins.int = ...,
+        month_fee_sum: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["channel_fees", b"channel_fees", "day_fee_sum", b"day_fee_sum", "month_fee_sum", b"month_fee_sum", "week_fee_sum", b"week_fee_sum"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_fees", b"channel_fees", "day_fee_sum", b"day_fee_sum", "month_fee_sum", b"month_fee_sum", "week_fee_sum", b"week_fee_sum"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FeeReportResponse = FeeReportResponse
+Global___FeeReportResponse: _TypeAlias = FeeReportResponse  # noqa: Y015
 
-@typing.final
-class PolicyUpdateRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class InboundFee(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    GLOBAL_FIELD_NUMBER: builtins.int
-    CHAN_POINT_FIELD_NUMBER: builtins.int
-    BASE_FEE_MSAT_FIELD_NUMBER: builtins.int
-    FEE_RATE_FIELD_NUMBER: builtins.int
-    FEE_RATE_PPM_FIELD_NUMBER: builtins.int
-    TIME_LOCK_DELTA_FIELD_NUMBER: builtins.int
-    MAX_HTLC_MSAT_FIELD_NUMBER: builtins.int
-    MIN_HTLC_MSAT_FIELD_NUMBER: builtins.int
-    MIN_HTLC_MSAT_SPECIFIED_FIELD_NUMBER: builtins.int
-    INBOUND_BASE_FEE_MSAT_FIELD_NUMBER: builtins.int
-    INBOUND_FEE_RATE_PPM_FIELD_NUMBER: builtins.int
-    base_fee_msat: builtins.int
+    BASE_FEE_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_RATE_PPM_FIELD_NUMBER: _builtins.int
+    base_fee_msat: _builtins.int
+    """The inbound base fee charged regardless of the number of milli-satoshis
+    received in the channel. By default, only negative values are accepted.
+    """
+    fee_rate_ppm: _builtins.int
+    """The effective inbound fee rate in micro-satoshis (parts per million).
+    By default, only negative values are accepted.
+    """
+    def __init__(
+        self,
+        *,
+        base_fee_msat: _builtins.int = ...,
+        fee_rate_ppm: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "fee_rate_ppm", b"fee_rate_ppm"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___InboundFee: _TypeAlias = InboundFee  # noqa: Y015
+
+@_typing.final
+class PartialPolicyUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BASE_FEE_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_RATE_FIELD_NUMBER: _builtins.int
+    TIME_LOCK_DELTA_FIELD_NUMBER: _builtins.int
+    base_fee_msat: _builtins.bool
+    """If true, base_fee_msat is applied."""
+    fee_rate: _builtins.bool
+    """If true, fee_rate or fee_rate_ppm is applied. If both are zero, the fee
+    rate is set to zero.
+    """
+    time_lock_delta: _builtins.bool
+    """If true, time_lock_delta is applied."""
+    def __init__(
+        self,
+        *,
+        base_fee_msat: _builtins.bool = ...,
+        fee_rate: _builtins.bool = ...,
+        time_lock_delta: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "fee_rate", b"fee_rate", "time_lock_delta", b"time_lock_delta"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___PartialPolicyUpdate: _TypeAlias = PartialPolicyUpdate  # noqa: Y015
+
+@_typing.final
+class PolicyUpdateRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    GLOBAL_FIELD_NUMBER: _builtins.int
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    BASE_FEE_MSAT_FIELD_NUMBER: _builtins.int
+    FEE_RATE_FIELD_NUMBER: _builtins.int
+    FEE_RATE_PPM_FIELD_NUMBER: _builtins.int
+    TIME_LOCK_DELTA_FIELD_NUMBER: _builtins.int
+    MAX_HTLC_MSAT_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_MSAT_FIELD_NUMBER: _builtins.int
+    MIN_HTLC_MSAT_SPECIFIED_FIELD_NUMBER: _builtins.int
+    INBOUND_FEE_FIELD_NUMBER: _builtins.int
+    CREATE_MISSING_EDGE_FIELD_NUMBER: _builtins.int
+    PARTIAL_UPDATE_FIELD_NUMBER: _builtins.int
+    base_fee_msat: _builtins.int
     """The base fee charged regardless of the number of milli-satoshis sent."""
-    fee_rate: builtins.float
+    fee_rate: _builtins.float
     """The effective fee rate in milli-satoshis. The precision of this value
     goes up to 6 decimal places, so 1e-6.
     """
-    fee_rate_ppm: builtins.int
+    fee_rate_ppm: _builtins.int
     """The effective fee rate in micro-satoshis (parts per million)."""
-    time_lock_delta: builtins.int
+    time_lock_delta: _builtins.int
     """The required timelock delta for HTLCs forwarded over the channel."""
-    max_htlc_msat: builtins.int
+    max_htlc_msat: _builtins.int
     """If set, the maximum HTLC size in milli-satoshis. If unset, the maximum
     HTLC will be unchanged.
     """
-    min_htlc_msat: builtins.int
+    min_htlc_msat: _builtins.int
     """The minimum HTLC size in milli-satoshis. Only applied if
     min_htlc_msat_specified is true.
     """
-    min_htlc_msat_specified: builtins.bool
+    min_htlc_msat_specified: _builtins.bool
     """If true, min_htlc_msat is applied."""
-    inbound_base_fee_msat: builtins.int
-    inbound_fee_rate_ppm: builtins.int
-    @property
-    def chan_point(self) -> global___ChannelPoint:
+    create_missing_edge: _builtins.bool
+    """Under unknown circumstances a channel can exist with a missing edge in
+    the graph database. This can cause an 'edge not found' error when calling
+    `getchaninfo` and/or cause the default channel policy to be used during
+    forwards. Setting this flag will recreate the edge if not found, allowing
+    updating this channel policy and fixing the missing edge problem for this
+    channel permanently. For fields not set in this command, the default
+    policy will be created.
+    """
+    @_builtins.property
+    def chan_point(self) -> Global___ChannelPoint:
         """If set, this update will target a specific channel."""
+
+    @_builtins.property
+    def inbound_fee(self) -> Global___InboundFee:
+        """Optional inbound fee. If unset, the previously set value will be
+        retained [EXPERIMENTAL].
+        """
+
+    @_builtins.property
+    def partial_update(self) -> Global___PartialPolicyUpdate:
+        """If set, base_fee_msat, fee_rate/fee_rate_ppm and time_lock_delta are only
+        applied if marked in this message. An unmarked field keeps its current
+        value and must be left at zero. inbound_fee and the HTLC limits are not
+        affected. With create_missing_edge, a recreated edge has no current
+        value, so an unmarked field takes the default policy. If unset, the
+        three fields are always applied, with unset values treated as zero.
+        """
 
     def __init__(
         self,
         *,
-        chan_point: global___ChannelPoint | None = ...,
-        base_fee_msat: builtins.int = ...,
-        fee_rate: builtins.float = ...,
-        fee_rate_ppm: builtins.int = ...,
-        time_lock_delta: builtins.int = ...,
-        max_htlc_msat: builtins.int = ...,
-        min_htlc_msat: builtins.int = ...,
-        min_htlc_msat_specified: builtins.bool = ...,
-        inbound_base_fee_msat: builtins.int = ...,
-        inbound_fee_rate_ppm: builtins.int = ...,
+        chan_point: Global___ChannelPoint | None = ...,
+        base_fee_msat: _builtins.int = ...,
+        fee_rate: _builtins.float = ...,
+        fee_rate_ppm: _builtins.int = ...,
+        time_lock_delta: _builtins.int = ...,
+        max_htlc_msat: _builtins.int = ...,
+        min_htlc_msat: _builtins.int = ...,
+        min_htlc_msat_specified: _builtins.bool = ...,
+        inbound_fee: Global___InboundFee | None = ...,
+        create_missing_edge: _builtins.bool = ...,
+        partial_update: Global___PartialPolicyUpdate | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_point", b"chan_point", "global", b"global", "scope", b"scope"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["base_fee_msat", b"base_fee_msat", "chan_point", b"chan_point", "fee_rate", b"fee_rate", "fee_rate_ppm", b"fee_rate_ppm", "global", b"global", "inbound_base_fee_msat", b"inbound_base_fee_msat", "inbound_fee_rate_ppm", b"inbound_fee_rate_ppm", "max_htlc_msat", b"max_htlc_msat", "min_htlc_msat", b"min_htlc_msat", "min_htlc_msat_specified", b"min_htlc_msat_specified", "scope", b"scope", "time_lock_delta", b"time_lock_delta"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["scope", b"scope"]) -> typing.Literal["global", "chan_point"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point", "global", b"global", "inbound_fee", b"inbound_fee", "partial_update", b"partial_update", "scope", b"scope"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee_msat", b"base_fee_msat", "chan_point", b"chan_point", "create_missing_edge", b"create_missing_edge", "fee_rate", b"fee_rate", "fee_rate_ppm", b"fee_rate_ppm", "global", b"global", "inbound_fee", b"inbound_fee", "max_htlc_msat", b"max_htlc_msat", "min_htlc_msat", b"min_htlc_msat", "min_htlc_msat_specified", b"min_htlc_msat_specified", "partial_update", b"partial_update", "scope", b"scope", "time_lock_delta", b"time_lock_delta"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_scope: _TypeAlias = _typing.Literal["global", "chan_point"]  # noqa: Y015
+    _WhichOneofArgType_scope: _TypeAlias = _typing.Literal["scope", b"scope"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_scope) -> _WhichOneofReturnType_scope | None: ...
 
-global___PolicyUpdateRequest = PolicyUpdateRequest
+Global___PolicyUpdateRequest: _TypeAlias = PolicyUpdateRequest  # noqa: Y015
 
-@typing.final
-class FailedUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class FailedUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    OUTPOINT_FIELD_NUMBER: builtins.int
-    REASON_FIELD_NUMBER: builtins.int
-    UPDATE_ERROR_FIELD_NUMBER: builtins.int
-    reason: global___UpdateFailure.ValueType
+    OUTPOINT_FIELD_NUMBER: _builtins.int
+    REASON_FIELD_NUMBER: _builtins.int
+    UPDATE_ERROR_FIELD_NUMBER: _builtins.int
+    reason: Global___UpdateFailure.ValueType
     """Reason for the policy update failure."""
-    update_error: builtins.str
+    update_error: _builtins.str
     """A string representation of the policy update error."""
-    @property
-    def outpoint(self) -> global___OutPoint:
+    @_builtins.property
+    def outpoint(self) -> Global___OutPoint:
         """The outpoint in format txid:n"""
 
     def __init__(
         self,
         *,
-        outpoint: global___OutPoint | None = ...,
-        reason: global___UpdateFailure.ValueType = ...,
-        update_error: builtins.str = ...,
+        outpoint: Global___OutPoint | None = ...,
+        reason: Global___UpdateFailure.ValueType = ...,
+        update_error: _builtins.str = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["outpoint", b"outpoint"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["outpoint", b"outpoint", "reason", b"reason", "update_error", b"update_error"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["outpoint", b"outpoint"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["outpoint", b"outpoint", "reason", b"reason", "update_error", b"update_error"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___FailedUpdate = FailedUpdate
+Global___FailedUpdate: _TypeAlias = FailedUpdate  # noqa: Y015
 
-@typing.final
-class PolicyUpdateResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class PolicyUpdateResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FAILED_UPDATES_FIELD_NUMBER: builtins.int
-    @property
-    def failed_updates(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___FailedUpdate]:
+    FAILED_UPDATES_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def failed_updates(self) -> _containers.RepeatedCompositeFieldContainer[Global___FailedUpdate]:
         """List of failed policy updates."""
 
     def __init__(
         self,
         *,
-        failed_updates: collections.abc.Iterable[global___FailedUpdate] | None = ...,
+        failed_updates: _abc.Iterable[Global___FailedUpdate] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["failed_updates", b"failed_updates"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["failed_updates", b"failed_updates"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___PolicyUpdateResponse = PolicyUpdateResponse
+Global___PolicyUpdateResponse: _TypeAlias = PolicyUpdateResponse  # noqa: Y015
 
-@typing.final
-class ForwardingHistoryRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ForwardingHistoryRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    START_TIME_FIELD_NUMBER: builtins.int
-    END_TIME_FIELD_NUMBER: builtins.int
-    INDEX_OFFSET_FIELD_NUMBER: builtins.int
-    NUM_MAX_EVENTS_FIELD_NUMBER: builtins.int
-    PEER_ALIAS_LOOKUP_FIELD_NUMBER: builtins.int
-    start_time: builtins.int
+    START_TIME_FIELD_NUMBER: _builtins.int
+    END_TIME_FIELD_NUMBER: _builtins.int
+    INDEX_OFFSET_FIELD_NUMBER: _builtins.int
+    NUM_MAX_EVENTS_FIELD_NUMBER: _builtins.int
+    PEER_ALIAS_LOOKUP_FIELD_NUMBER: _builtins.int
+    INCOMING_CHAN_IDS_FIELD_NUMBER: _builtins.int
+    OUTGOING_CHAN_IDS_FIELD_NUMBER: _builtins.int
+    start_time: _builtins.int
     """Start time is the starting point of the forwarding history request. All
     records beyond this point will be included, respecting the end time, and
     the index offset.
     """
-    end_time: builtins.int
+    end_time: _builtins.int
     """End time is the end point of the forwarding history request. The
     response will carry at most 50k records between the start time and the
     end time. The index offset can be used to implement pagination.
     """
-    index_offset: builtins.int
+    index_offset: _builtins.int
     """Index offset is the offset in the time series to start at. As each
     response can only contain 50k records, callers can use this to skip
     around within a packed time series.
     """
-    num_max_events: builtins.int
+    num_max_events: _builtins.int
     """The max number of events to return in the response to this query."""
-    peer_alias_lookup: builtins.bool
+    peer_alias_lookup: _builtins.bool
     """Informs the server if the peer alias should be looked up for each
     forwarding event.
     """
+    @_builtins.property
+    def incoming_chan_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
+        """List of incoming channel ids to filter htlcs received from a
+        particular channel
+        """
+
+    @_builtins.property
+    def outgoing_chan_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
+        """List of outgoing channel ids to filter htlcs being forwarded to a
+        particular channel
+        """
+
     def __init__(
         self,
         *,
-        start_time: builtins.int = ...,
-        end_time: builtins.int = ...,
-        index_offset: builtins.int = ...,
-        num_max_events: builtins.int = ...,
-        peer_alias_lookup: builtins.bool = ...,
+        start_time: _builtins.int = ...,
+        end_time: _builtins.int = ...,
+        index_offset: _builtins.int = ...,
+        num_max_events: _builtins.int = ...,
+        peer_alias_lookup: _builtins.bool = ...,
+        incoming_chan_ids: _abc.Iterable[_builtins.int] | None = ...,
+        outgoing_chan_ids: _abc.Iterable[_builtins.int] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["end_time", b"end_time", "index_offset", b"index_offset", "num_max_events", b"num_max_events", "peer_alias_lookup", b"peer_alias_lookup", "start_time", b"start_time"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["end_time", b"end_time", "incoming_chan_ids", b"incoming_chan_ids", "index_offset", b"index_offset", "num_max_events", b"num_max_events", "outgoing_chan_ids", b"outgoing_chan_ids", "peer_alias_lookup", b"peer_alias_lookup", "start_time", b"start_time"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ForwardingHistoryRequest = ForwardingHistoryRequest
+Global___ForwardingHistoryRequest: _TypeAlias = ForwardingHistoryRequest  # noqa: Y015
 
-@typing.final
-class ForwardingEvent(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ForwardingEvent(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    TIMESTAMP_FIELD_NUMBER: builtins.int
-    CHAN_ID_IN_FIELD_NUMBER: builtins.int
-    CHAN_ID_OUT_FIELD_NUMBER: builtins.int
-    AMT_IN_FIELD_NUMBER: builtins.int
-    AMT_OUT_FIELD_NUMBER: builtins.int
-    FEE_FIELD_NUMBER: builtins.int
-    FEE_MSAT_FIELD_NUMBER: builtins.int
-    AMT_IN_MSAT_FIELD_NUMBER: builtins.int
-    AMT_OUT_MSAT_FIELD_NUMBER: builtins.int
-    TIMESTAMP_NS_FIELD_NUMBER: builtins.int
-    PEER_ALIAS_IN_FIELD_NUMBER: builtins.int
-    PEER_ALIAS_OUT_FIELD_NUMBER: builtins.int
-    timestamp: builtins.int
-    """Timestamp is the time (unix epoch offset) that this circuit was
-    completed. Deprecated by timestamp_ns.
-    """
-    chan_id_in: builtins.int
+    TIMESTAMP_FIELD_NUMBER: _builtins.int
+    CHAN_ID_IN_FIELD_NUMBER: _builtins.int
+    CHAN_ID_OUT_FIELD_NUMBER: _builtins.int
+    AMT_IN_FIELD_NUMBER: _builtins.int
+    AMT_OUT_FIELD_NUMBER: _builtins.int
+    FEE_FIELD_NUMBER: _builtins.int
+    FEE_MSAT_FIELD_NUMBER: _builtins.int
+    AMT_IN_MSAT_FIELD_NUMBER: _builtins.int
+    AMT_OUT_MSAT_FIELD_NUMBER: _builtins.int
+    TIMESTAMP_NS_FIELD_NUMBER: _builtins.int
+    PEER_ALIAS_IN_FIELD_NUMBER: _builtins.int
+    PEER_ALIAS_OUT_FIELD_NUMBER: _builtins.int
+    INCOMING_HTLC_ID_FIELD_NUMBER: _builtins.int
+    OUTGOING_HTLC_ID_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def timestamp(self) -> _builtins.int:
+        """Timestamp is the time (unix epoch offset) that this circuit was
+        completed. Deprecated by timestamp_ns.
+        """
+
+    @timestamp.setter
+    @_deprecated("""This field has been marked as deprecated using proto field options.""")
+    def timestamp(self, value: _builtins.int) -> None:
+        """Timestamp is the time (unix epoch offset) that this circuit was
+        completed. Deprecated by timestamp_ns.
+        """
+
+    chan_id_in: _builtins.int
     """The incoming channel ID that carried the HTLC that created the circuit."""
-    chan_id_out: builtins.int
+    chan_id_out: _builtins.int
     """The outgoing channel ID that carried the preimage that completed the
     circuit.
     """
-    amt_in: builtins.int
+    amt_in: _builtins.int
     """The total amount (in satoshis) of the incoming HTLC that created half
     the circuit.
     """
-    amt_out: builtins.int
+    amt_out: _builtins.int
     """The total amount (in satoshis) of the outgoing HTLC that created the
     second half of the circuit.
     """
-    fee: builtins.int
+    fee: _builtins.int
     """The total fee (in satoshis) that this payment circuit carried."""
-    fee_msat: builtins.int
+    fee_msat: _builtins.int
     """The total fee (in milli-satoshis) that this payment circuit carried."""
-    amt_in_msat: builtins.int
+    amt_in_msat: _builtins.int
     """The total amount (in milli-satoshis) of the incoming HTLC that created
     half the circuit.
     """
-    amt_out_msat: builtins.int
+    amt_out_msat: _builtins.int
     """The total amount (in milli-satoshis) of the outgoing HTLC that created
     the second half of the circuit.
     """
-    timestamp_ns: builtins.int
+    timestamp_ns: _builtins.int
     """The number of nanoseconds elapsed since January 1, 1970 UTC when this
     circuit was completed.
     """
-    peer_alias_in: builtins.str
+    peer_alias_in: _builtins.str
     """The peer alias of the incoming channel."""
-    peer_alias_out: builtins.str
+    peer_alias_out: _builtins.str
     """The peer alias of the outgoing channel."""
+    incoming_htlc_id: _builtins.int
+    """The ID of the incoming HTLC in the payment circuit. This field is
+    optional and is unset for forwarding events happened before v0.20.
+    """
+    outgoing_htlc_id: _builtins.int
+    """The ID of the outgoing HTLC in the payment circuit. This field is
+    optional and may be unset for legacy forwarding events.
+    """
     def __init__(
         self,
         *,
-        timestamp: builtins.int = ...,
-        chan_id_in: builtins.int = ...,
-        chan_id_out: builtins.int = ...,
-        amt_in: builtins.int = ...,
-        amt_out: builtins.int = ...,
-        fee: builtins.int = ...,
-        fee_msat: builtins.int = ...,
-        amt_in_msat: builtins.int = ...,
-        amt_out_msat: builtins.int = ...,
-        timestamp_ns: builtins.int = ...,
-        peer_alias_in: builtins.str = ...,
-        peer_alias_out: builtins.str = ...,
+        timestamp: _builtins.int = ...,
+        chan_id_in: _builtins.int = ...,
+        chan_id_out: _builtins.int = ...,
+        amt_in: _builtins.int = ...,
+        amt_out: _builtins.int = ...,
+        fee: _builtins.int = ...,
+        fee_msat: _builtins.int = ...,
+        amt_in_msat: _builtins.int = ...,
+        amt_out_msat: _builtins.int = ...,
+        timestamp_ns: _builtins.int = ...,
+        peer_alias_in: _builtins.str = ...,
+        peer_alias_out: _builtins.str = ...,
+        incoming_htlc_id: _builtins.int | None = ...,
+        outgoing_htlc_id: _builtins.int | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["amt_in", b"amt_in", "amt_in_msat", b"amt_in_msat", "amt_out", b"amt_out", "amt_out_msat", b"amt_out_msat", "chan_id_in", b"chan_id_in", "chan_id_out", b"chan_id_out", "fee", b"fee", "fee_msat", b"fee_msat", "peer_alias_in", b"peer_alias_in", "peer_alias_out", b"peer_alias_out", "timestamp", b"timestamp", "timestamp_ns", b"timestamp_ns"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_incoming_htlc_id", b"_incoming_htlc_id", "_outgoing_htlc_id", b"_outgoing_htlc_id", "incoming_htlc_id", b"incoming_htlc_id", "outgoing_htlc_id", b"outgoing_htlc_id"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_incoming_htlc_id", b"_incoming_htlc_id", "_outgoing_htlc_id", b"_outgoing_htlc_id", "amt_in", b"amt_in", "amt_in_msat", b"amt_in_msat", "amt_out", b"amt_out", "amt_out_msat", b"amt_out_msat", "chan_id_in", b"chan_id_in", "chan_id_out", b"chan_id_out", "fee", b"fee", "fee_msat", b"fee_msat", "incoming_htlc_id", b"incoming_htlc_id", "outgoing_htlc_id", b"outgoing_htlc_id", "peer_alias_in", b"peer_alias_in", "peer_alias_out", b"peer_alias_out", "timestamp", b"timestamp", "timestamp_ns", b"timestamp_ns"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__incoming_htlc_id: _TypeAlias = _typing.Literal["incoming_htlc_id"]  # noqa: Y015
+    _WhichOneofArgType__incoming_htlc_id: _TypeAlias = _typing.Literal["_incoming_htlc_id", b"_incoming_htlc_id"]  # noqa: Y015
+    _WhichOneofReturnType__outgoing_htlc_id: _TypeAlias = _typing.Literal["outgoing_htlc_id"]  # noqa: Y015
+    _WhichOneofArgType__outgoing_htlc_id: _TypeAlias = _typing.Literal["_outgoing_htlc_id", b"_outgoing_htlc_id"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__incoming_htlc_id) -> _WhichOneofReturnType__incoming_htlc_id | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__outgoing_htlc_id) -> _WhichOneofReturnType__outgoing_htlc_id | None: ...
 
-global___ForwardingEvent = ForwardingEvent
+Global___ForwardingEvent: _TypeAlias = ForwardingEvent  # noqa: Y015
 
-@typing.final
-class ForwardingHistoryResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ForwardingHistoryResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    FORWARDING_EVENTS_FIELD_NUMBER: builtins.int
-    LAST_OFFSET_INDEX_FIELD_NUMBER: builtins.int
-    last_offset_index: builtins.int
+    FORWARDING_EVENTS_FIELD_NUMBER: _builtins.int
+    LAST_OFFSET_INDEX_FIELD_NUMBER: _builtins.int
+    last_offset_index: _builtins.int
     """The index of the last time in the set of returned forwarding events. Can
     be used to seek further, pagination style.
     """
-    @property
-    def forwarding_events(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ForwardingEvent]:
+    @_builtins.property
+    def forwarding_events(self) -> _containers.RepeatedCompositeFieldContainer[Global___ForwardingEvent]:
         """A list of forwarding events from the time slice of the time series
         specified in the request.
         """
@@ -7450,47 +9441,54 @@ class ForwardingHistoryResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        forwarding_events: collections.abc.Iterable[global___ForwardingEvent] | None = ...,
-        last_offset_index: builtins.int = ...,
+        forwarding_events: _abc.Iterable[Global___ForwardingEvent] | None = ...,
+        last_offset_index: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["forwarding_events", b"forwarding_events", "last_offset_index", b"last_offset_index"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["forwarding_events", b"forwarding_events", "last_offset_index", b"last_offset_index"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ForwardingHistoryResponse = ForwardingHistoryResponse
+Global___ForwardingHistoryResponse: _TypeAlias = ForwardingHistoryResponse  # noqa: Y015
 
-@typing.final
-class ExportChannelBackupRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ExportChannelBackupRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_POINT_FIELD_NUMBER: builtins.int
-    @property
-    def chan_point(self) -> global___ChannelPoint:
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def chan_point(self) -> Global___ChannelPoint:
         """The target channel point to obtain a back up for."""
 
     def __init__(
         self,
         *,
-        chan_point: global___ChannelPoint | None = ...,
+        chan_point: Global___ChannelPoint | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_point", b"chan_point"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["chan_point", b"chan_point"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ExportChannelBackupRequest = ExportChannelBackupRequest
+Global___ExportChannelBackupRequest: _TypeAlias = ExportChannelBackupRequest  # noqa: Y015
 
-@typing.final
-class ChannelBackup(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelBackup(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_POINT_FIELD_NUMBER: builtins.int
-    CHAN_BACKUP_FIELD_NUMBER: builtins.int
-    chan_backup: builtins.bytes
+    CHAN_POINT_FIELD_NUMBER: _builtins.int
+    CHAN_BACKUP_FIELD_NUMBER: _builtins.int
+    chan_backup: _builtins.bytes
     """
     Is an encrypted single-chan backup. this can be passed to
     RestoreChannelBackups, or the WalletUnlocker Init and Unlock methods in
     order to trigger the recovery protocol. When using REST, this field must be
     encoded as base64.
     """
-    @property
-    def chan_point(self) -> global___ChannelPoint:
+    @_builtins.property
+    def chan_point(self) -> Global___ChannelPoint:
         """
         Identifies the channel that this backup belongs to.
         """
@@ -7498,29 +9496,32 @@ class ChannelBackup(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        chan_point: global___ChannelPoint | None = ...,
-        chan_backup: builtins.bytes = ...,
+        chan_point: Global___ChannelPoint | None = ...,
+        chan_backup: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["chan_point", b"chan_point"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["chan_backup", b"chan_backup", "chan_point", b"chan_point"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["chan_point", b"chan_point"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_backup", b"chan_backup", "chan_point", b"chan_point"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelBackup = ChannelBackup
+Global___ChannelBackup: _TypeAlias = ChannelBackup  # noqa: Y015
 
-@typing.final
-class MultiChanBackup(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class MultiChanBackup(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_POINTS_FIELD_NUMBER: builtins.int
-    MULTI_CHAN_BACKUP_FIELD_NUMBER: builtins.int
-    multi_chan_backup: builtins.bytes
+    CHAN_POINTS_FIELD_NUMBER: _builtins.int
+    MULTI_CHAN_BACKUP_FIELD_NUMBER: _builtins.int
+    multi_chan_backup: _builtins.bytes
     """
     A single encrypted blob containing all the static channel backups of the
     channel listed above. This can be stored as a single file or blob, and
     safely be replaced with any prior/future versions. When using REST, this
     field must be encoded as base64.
     """
-    @property
-    def chan_points(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ChannelPoint]:
+    @_builtins.property
+    def chan_points(self) -> _containers.RepeatedCompositeFieldContainer[Global___ChannelPoint]:
         """
         Is the set of all channels that are included in this multi-channel backup.
         """
@@ -7528,38 +9529,47 @@ class MultiChanBackup(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        chan_points: collections.abc.Iterable[global___ChannelPoint] | None = ...,
-        multi_chan_backup: builtins.bytes = ...,
+        chan_points: _abc.Iterable[Global___ChannelPoint] | None = ...,
+        multi_chan_backup: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chan_points", b"chan_points", "multi_chan_backup", b"multi_chan_backup"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_points", b"chan_points", "multi_chan_backup", b"multi_chan_backup"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___MultiChanBackup = MultiChanBackup
+Global___MultiChanBackup: _TypeAlias = MultiChanBackup  # noqa: Y015
 
-@typing.final
-class ChanBackupExportRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChanBackupExportRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChanBackupExportRequest = ChanBackupExportRequest
+Global___ChanBackupExportRequest: _TypeAlias = ChanBackupExportRequest  # noqa: Y015
 
-@typing.final
-class ChanBackupSnapshot(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChanBackupSnapshot(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SINGLE_CHAN_BACKUPS_FIELD_NUMBER: builtins.int
-    MULTI_CHAN_BACKUP_FIELD_NUMBER: builtins.int
-    @property
-    def single_chan_backups(self) -> global___ChannelBackups:
+    SINGLE_CHAN_BACKUPS_FIELD_NUMBER: _builtins.int
+    MULTI_CHAN_BACKUP_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def single_chan_backups(self) -> Global___ChannelBackups:
         """
         The set of new channels that have been added since the last channel backup
         snapshot was requested.
         """
 
-    @property
-    def multi_chan_backup(self) -> global___MultiChanBackup:
+    @_builtins.property
+    def multi_chan_backup(self) -> Global___MultiChanBackup:
         """
         A multi-channel backup that covers all open channels currently known to
         lnd.
@@ -7568,21 +9578,24 @@ class ChanBackupSnapshot(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        single_chan_backups: global___ChannelBackups | None = ...,
-        multi_chan_backup: global___MultiChanBackup | None = ...,
+        single_chan_backups: Global___ChannelBackups | None = ...,
+        multi_chan_backup: Global___MultiChanBackup | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["multi_chan_backup", b"multi_chan_backup", "single_chan_backups", b"single_chan_backups"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["multi_chan_backup", b"multi_chan_backup", "single_chan_backups", b"single_chan_backups"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["multi_chan_backup", b"multi_chan_backup", "single_chan_backups", b"single_chan_backups"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["multi_chan_backup", b"multi_chan_backup", "single_chan_backups", b"single_chan_backups"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChanBackupSnapshot = ChanBackupSnapshot
+Global___ChanBackupSnapshot: _TypeAlias = ChanBackupSnapshot  # noqa: Y015
 
-@typing.final
-class ChannelBackups(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelBackups(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_BACKUPS_FIELD_NUMBER: builtins.int
-    @property
-    def chan_backups(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ChannelBackup]:
+    CHAN_BACKUPS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def chan_backups(self) -> _containers.RepeatedCompositeFieldContainer[Global___ChannelBackup]:
         """
         A set of single-chan static channel backups.
         """
@@ -7590,25 +9603,29 @@ class ChannelBackups(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        chan_backups: collections.abc.Iterable[global___ChannelBackup] | None = ...,
+        chan_backups: _abc.Iterable[Global___ChannelBackup] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["chan_backups", b"chan_backups"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_backups", b"chan_backups"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelBackups = ChannelBackups
+Global___ChannelBackups: _TypeAlias = ChannelBackups  # noqa: Y015
 
-@typing.final
-class RestoreChanBackupRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class RestoreChanBackupRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    CHAN_BACKUPS_FIELD_NUMBER: builtins.int
-    MULTI_CHAN_BACKUP_FIELD_NUMBER: builtins.int
-    multi_chan_backup: builtins.bytes
+    CHAN_BACKUPS_FIELD_NUMBER: _builtins.int
+    MULTI_CHAN_BACKUP_FIELD_NUMBER: _builtins.int
+    multi_chan_backup: _builtins.bytes
     """
     The channels to restore in the packed multi backup format. When using
     REST, this field must be encoded as base64.
     """
-    @property
-    def chan_backups(self) -> global___ChannelBackups:
+    @_builtins.property
+    def chan_backups(self) -> Global___ChannelBackups:
         """
         The channels to restore as a list of channel/backup pairs.
         """
@@ -7616,223 +9633,293 @@ class RestoreChanBackupRequest(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        chan_backups: global___ChannelBackups | None = ...,
-        multi_chan_backup: builtins.bytes = ...,
+        chan_backups: Global___ChannelBackups | None = ...,
+        multi_chan_backup: _builtins.bytes = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["backup", b"backup", "chan_backups", b"chan_backups", "multi_chan_backup", b"multi_chan_backup"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["backup", b"backup", "chan_backups", b"chan_backups", "multi_chan_backup", b"multi_chan_backup"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["backup", b"backup"]) -> typing.Literal["chan_backups", "multi_chan_backup"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["backup", b"backup", "chan_backups", b"chan_backups", "multi_chan_backup", b"multi_chan_backup"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["backup", b"backup", "chan_backups", b"chan_backups", "multi_chan_backup", b"multi_chan_backup"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_backup: _TypeAlias = _typing.Literal["chan_backups", "multi_chan_backup"]  # noqa: Y015
+    _WhichOneofArgType_backup: _TypeAlias = _typing.Literal["backup", b"backup"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_backup) -> _WhichOneofReturnType_backup | None: ...
 
-global___RestoreChanBackupRequest = RestoreChanBackupRequest
+Global___RestoreChanBackupRequest: _TypeAlias = RestoreChanBackupRequest  # noqa: Y015
 
-@typing.final
-class RestoreBackupResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class RestoreBackupResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NUM_RESTORED_FIELD_NUMBER: _builtins.int
+    num_restored: _builtins.int
+    """The number of channels successfully restored."""
+    def __init__(
+        self,
+        *,
+        num_restored: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["num_restored", b"num_restored"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RestoreBackupResponse: _TypeAlias = RestoreBackupResponse  # noqa: Y015
+
+@_typing.final
+class ChannelBackupSubscription(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___RestoreBackupResponse = RestoreBackupResponse
+Global___ChannelBackupSubscription: _TypeAlias = ChannelBackupSubscription  # noqa: Y015
 
-@typing.final
-class ChannelBackupSubscription(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class VerifyChanBackupResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
+    CHAN_POINTS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def chan_points(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     def __init__(
         self,
+        *,
+        chan_points: _abc.Iterable[_builtins.str] | None = ...,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["chan_points", b"chan_points"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelBackupSubscription = ChannelBackupSubscription
+Global___VerifyChanBackupResponse: _TypeAlias = VerifyChanBackupResponse  # noqa: Y015
 
-@typing.final
-class VerifyChanBackupResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class MacaroonPermission(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    def __init__(
-        self,
-    ) -> None: ...
-
-global___VerifyChanBackupResponse = VerifyChanBackupResponse
-
-@typing.final
-class MacaroonPermission(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    ENTITY_FIELD_NUMBER: builtins.int
-    ACTION_FIELD_NUMBER: builtins.int
-    entity: builtins.str
+    ENTITY_FIELD_NUMBER: _builtins.int
+    ACTION_FIELD_NUMBER: _builtins.int
+    entity: _builtins.str
     """The entity a permission grants access to."""
-    action: builtins.str
+    action: _builtins.str
     """The action that is granted."""
     def __init__(
         self,
         *,
-        entity: builtins.str = ...,
-        action: builtins.str = ...,
+        entity: _builtins.str = ...,
+        action: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["action", b"action", "entity", b"entity"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["action", b"action", "entity", b"entity"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___MacaroonPermission = MacaroonPermission
+Global___MacaroonPermission: _TypeAlias = MacaroonPermission  # noqa: Y015
 
-@typing.final
-class BakeMacaroonRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BakeMacaroonRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PERMISSIONS_FIELD_NUMBER: builtins.int
-    ROOT_KEY_ID_FIELD_NUMBER: builtins.int
-    ALLOW_EXTERNAL_PERMISSIONS_FIELD_NUMBER: builtins.int
-    root_key_id: builtins.int
+    PERMISSIONS_FIELD_NUMBER: _builtins.int
+    ROOT_KEY_ID_FIELD_NUMBER: _builtins.int
+    ALLOW_EXTERNAL_PERMISSIONS_FIELD_NUMBER: _builtins.int
+    root_key_id: _builtins.int
     """The root key ID used to create the macaroon, must be a positive integer."""
-    allow_external_permissions: builtins.bool
+    allow_external_permissions: _builtins.bool
     """
     Informs the RPC on whether to allow external permissions that LND is not
     aware of.
     """
-    @property
-    def permissions(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___MacaroonPermission]:
+    @_builtins.property
+    def permissions(self) -> _containers.RepeatedCompositeFieldContainer[Global___MacaroonPermission]:
         """The list of permissions the new macaroon should grant."""
 
     def __init__(
         self,
         *,
-        permissions: collections.abc.Iterable[global___MacaroonPermission] | None = ...,
-        root_key_id: builtins.int = ...,
-        allow_external_permissions: builtins.bool = ...,
+        permissions: _abc.Iterable[Global___MacaroonPermission] | None = ...,
+        root_key_id: _builtins.int = ...,
+        allow_external_permissions: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["allow_external_permissions", b"allow_external_permissions", "permissions", b"permissions", "root_key_id", b"root_key_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["allow_external_permissions", b"allow_external_permissions", "permissions", b"permissions", "root_key_id", b"root_key_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BakeMacaroonRequest = BakeMacaroonRequest
+Global___BakeMacaroonRequest: _TypeAlias = BakeMacaroonRequest  # noqa: Y015
 
-@typing.final
-class BakeMacaroonResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class BakeMacaroonResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    MACAROON_FIELD_NUMBER: builtins.int
-    macaroon: builtins.str
+    MACAROON_FIELD_NUMBER: _builtins.int
+    macaroon: _builtins.str
     """The hex encoded macaroon, serialized in binary format."""
     def __init__(
         self,
         *,
-        macaroon: builtins.str = ...,
+        macaroon: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["macaroon", b"macaroon"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["macaroon", b"macaroon"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___BakeMacaroonResponse = BakeMacaroonResponse
+Global___BakeMacaroonResponse: _TypeAlias = BakeMacaroonResponse  # noqa: Y015
 
-@typing.final
-class ListMacaroonIDsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListMacaroonIDsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListMacaroonIDsRequest = ListMacaroonIDsRequest
+Global___ListMacaroonIDsRequest: _TypeAlias = ListMacaroonIDsRequest  # noqa: Y015
 
-@typing.final
-class ListMacaroonIDsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListMacaroonIDsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ROOT_KEY_IDS_FIELD_NUMBER: builtins.int
-    @property
-    def root_key_ids(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.int]:
+    ROOT_KEY_IDS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def root_key_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
         """The list of root key IDs that are in use."""
 
     def __init__(
         self,
         *,
-        root_key_ids: collections.abc.Iterable[builtins.int] | None = ...,
+        root_key_ids: _abc.Iterable[_builtins.int] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["root_key_ids", b"root_key_ids"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["root_key_ids", b"root_key_ids"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListMacaroonIDsResponse = ListMacaroonIDsResponse
+Global___ListMacaroonIDsResponse: _TypeAlias = ListMacaroonIDsResponse  # noqa: Y015
 
-@typing.final
-class DeleteMacaroonIDRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DeleteMacaroonIDRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ROOT_KEY_ID_FIELD_NUMBER: builtins.int
-    root_key_id: builtins.int
+    ROOT_KEY_ID_FIELD_NUMBER: _builtins.int
+    root_key_id: _builtins.int
     """The root key ID to be removed."""
     def __init__(
         self,
         *,
-        root_key_id: builtins.int = ...,
+        root_key_id: _builtins.int = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["root_key_id", b"root_key_id"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["root_key_id", b"root_key_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DeleteMacaroonIDRequest = DeleteMacaroonIDRequest
+Global___DeleteMacaroonIDRequest: _TypeAlias = DeleteMacaroonIDRequest  # noqa: Y015
 
-@typing.final
-class DeleteMacaroonIDResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class DeleteMacaroonIDResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    DELETED_FIELD_NUMBER: builtins.int
-    deleted: builtins.bool
+    DELETED_FIELD_NUMBER: _builtins.int
+    deleted: _builtins.bool
     """A boolean indicates that the deletion is successful."""
     def __init__(
         self,
         *,
-        deleted: builtins.bool = ...,
+        deleted: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["deleted", b"deleted"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["deleted", b"deleted"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___DeleteMacaroonIDResponse = DeleteMacaroonIDResponse
+Global___DeleteMacaroonIDResponse: _TypeAlias = DeleteMacaroonIDResponse  # noqa: Y015
 
-@typing.final
-class MacaroonPermissionList(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class MacaroonPermissionList(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    PERMISSIONS_FIELD_NUMBER: builtins.int
-    @property
-    def permissions(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___MacaroonPermission]:
+    PERMISSIONS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def permissions(self) -> _containers.RepeatedCompositeFieldContainer[Global___MacaroonPermission]:
         """A list of macaroon permissions."""
 
     def __init__(
         self,
         *,
-        permissions: collections.abc.Iterable[global___MacaroonPermission] | None = ...,
+        permissions: _abc.Iterable[Global___MacaroonPermission] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["permissions", b"permissions"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["permissions", b"permissions"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___MacaroonPermissionList = MacaroonPermissionList
+Global___MacaroonPermissionList: _TypeAlias = MacaroonPermissionList  # noqa: Y015
 
-@typing.final
-class ListPermissionsRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListPermissionsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
         self,
     ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListPermissionsRequest = ListPermissionsRequest
+Global___ListPermissionsRequest: _TypeAlias = ListPermissionsRequest  # noqa: Y015
 
-@typing.final
-class ListPermissionsResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ListPermissionsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    @typing.final
-    class MethodPermissionsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+    @_typing.final
+    class MethodPermissionsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
 
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        @property
-        def value(self) -> global___MacaroonPermissionList: ...
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        @_builtins.property
+        def value(self) -> Global___MacaroonPermissionList: ...
         def __init__(
             self,
             *,
-            key: builtins.str = ...,
-            value: global___MacaroonPermissionList | None = ...,
+            key: _builtins.str = ...,
+            value: Global___MacaroonPermissionList | None = ...,
         ) -> None: ...
-        def HasField(self, field_name: typing.Literal["value", b"value"]) -> builtins.bool: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-    METHOD_PERMISSIONS_FIELD_NUMBER: builtins.int
-    @property
-    def method_permissions(self) -> google.protobuf.internal.containers.MessageMap[builtins.str, global___MacaroonPermissionList]:
+    METHOD_PERMISSIONS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def method_permissions(self) -> _containers.MessageMap[_builtins.str, Global___MacaroonPermissionList]:
         """
         A map between all RPC method URIs and their required macaroon permissions to
         access them.
@@ -7841,22 +9928,26 @@ class ListPermissionsResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        method_permissions: collections.abc.Mapping[builtins.str, global___MacaroonPermissionList] | None = ...,
+        method_permissions: _abc.Mapping[_builtins.str, Global___MacaroonPermissionList] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["method_permissions", b"method_permissions"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["method_permissions", b"method_permissions"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ListPermissionsResponse = ListPermissionsResponse
+Global___ListPermissionsResponse: _TypeAlias = ListPermissionsResponse  # noqa: Y015
 
-@typing.final
-class Failure(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Failure(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
     class _FailureCode:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
 
-    class _FailureCodeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[Failure._FailureCode.ValueType], builtins.type):
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    class _FailureCodeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[Failure._FailureCode.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
         RESERVED: Failure._FailureCode.ValueType  # 0
         """
         The numbers assigned in this enumeration match the failure codes as
@@ -7948,97 +10039,100 @@ class Failure(google.protobuf.message.Message):
     cannot be decrypted. In that case the error source is unknown.
     """
 
-    CODE_FIELD_NUMBER: builtins.int
-    CHANNEL_UPDATE_FIELD_NUMBER: builtins.int
-    HTLC_MSAT_FIELD_NUMBER: builtins.int
-    ONION_SHA_256_FIELD_NUMBER: builtins.int
-    CLTV_EXPIRY_FIELD_NUMBER: builtins.int
-    FLAGS_FIELD_NUMBER: builtins.int
-    FAILURE_SOURCE_INDEX_FIELD_NUMBER: builtins.int
-    HEIGHT_FIELD_NUMBER: builtins.int
-    code: global___Failure.FailureCode.ValueType
+    CODE_FIELD_NUMBER: _builtins.int
+    CHANNEL_UPDATE_FIELD_NUMBER: _builtins.int
+    HTLC_MSAT_FIELD_NUMBER: _builtins.int
+    ONION_SHA_256_FIELD_NUMBER: _builtins.int
+    CLTV_EXPIRY_FIELD_NUMBER: _builtins.int
+    FLAGS_FIELD_NUMBER: _builtins.int
+    FAILURE_SOURCE_INDEX_FIELD_NUMBER: _builtins.int
+    HEIGHT_FIELD_NUMBER: _builtins.int
+    code: Global___Failure.FailureCode.ValueType
     """Failure code as defined in the Lightning spec"""
-    htlc_msat: builtins.int
+    htlc_msat: _builtins.int
     """A failure type-dependent htlc value."""
-    onion_sha_256: builtins.bytes
+    onion_sha_256: _builtins.bytes
     """The sha256 sum of the onion payload."""
-    cltv_expiry: builtins.int
+    cltv_expiry: _builtins.int
     """A failure type-dependent cltv expiry value."""
-    flags: builtins.int
+    flags: _builtins.int
     """A failure type-dependent flags value."""
-    failure_source_index: builtins.int
+    failure_source_index: _builtins.int
     """
     The position in the path of the intermediate or final node that generated
     the failure message. Position zero is the sender node.
     """
-    height: builtins.int
+    height: _builtins.int
     """A failure type-dependent block height."""
-    @property
-    def channel_update(self) -> global___ChannelUpdate:
+    @_builtins.property
+    def channel_update(self) -> Global___ChannelUpdate:
         """An optional channel update message."""
 
     def __init__(
         self,
         *,
-        code: global___Failure.FailureCode.ValueType = ...,
-        channel_update: global___ChannelUpdate | None = ...,
-        htlc_msat: builtins.int = ...,
-        onion_sha_256: builtins.bytes = ...,
-        cltv_expiry: builtins.int = ...,
-        flags: builtins.int = ...,
-        failure_source_index: builtins.int = ...,
-        height: builtins.int = ...,
+        code: Global___Failure.FailureCode.ValueType = ...,
+        channel_update: Global___ChannelUpdate | None = ...,
+        htlc_msat: _builtins.int = ...,
+        onion_sha_256: _builtins.bytes = ...,
+        cltv_expiry: _builtins.int = ...,
+        flags: _builtins.int = ...,
+        failure_source_index: _builtins.int = ...,
+        height: _builtins.int = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["channel_update", b"channel_update"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["channel_update", b"channel_update", "cltv_expiry", b"cltv_expiry", "code", b"code", "failure_source_index", b"failure_source_index", "flags", b"flags", "height", b"height", "htlc_msat", b"htlc_msat", "onion_sha_256", b"onion_sha_256"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["channel_update", b"channel_update"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_update", b"channel_update", "cltv_expiry", b"cltv_expiry", "code", b"code", "failure_source_index", b"failure_source_index", "flags", b"flags", "height", b"height", "htlc_msat", b"htlc_msat", "onion_sha_256", b"onion_sha_256"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Failure = Failure
+Global___Failure: _TypeAlias = Failure  # noqa: Y015
 
-@typing.final
-class ChannelUpdate(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class ChannelUpdate(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    SIGNATURE_FIELD_NUMBER: builtins.int
-    CHAIN_HASH_FIELD_NUMBER: builtins.int
-    CHAN_ID_FIELD_NUMBER: builtins.int
-    TIMESTAMP_FIELD_NUMBER: builtins.int
-    MESSAGE_FLAGS_FIELD_NUMBER: builtins.int
-    CHANNEL_FLAGS_FIELD_NUMBER: builtins.int
-    TIME_LOCK_DELTA_FIELD_NUMBER: builtins.int
-    HTLC_MINIMUM_MSAT_FIELD_NUMBER: builtins.int
-    BASE_FEE_FIELD_NUMBER: builtins.int
-    FEE_RATE_FIELD_NUMBER: builtins.int
-    HTLC_MAXIMUM_MSAT_FIELD_NUMBER: builtins.int
-    EXTRA_OPAQUE_DATA_FIELD_NUMBER: builtins.int
-    signature: builtins.bytes
+    SIGNATURE_FIELD_NUMBER: _builtins.int
+    CHAIN_HASH_FIELD_NUMBER: _builtins.int
+    CHAN_ID_FIELD_NUMBER: _builtins.int
+    TIMESTAMP_FIELD_NUMBER: _builtins.int
+    MESSAGE_FLAGS_FIELD_NUMBER: _builtins.int
+    CHANNEL_FLAGS_FIELD_NUMBER: _builtins.int
+    TIME_LOCK_DELTA_FIELD_NUMBER: _builtins.int
+    HTLC_MINIMUM_MSAT_FIELD_NUMBER: _builtins.int
+    BASE_FEE_FIELD_NUMBER: _builtins.int
+    FEE_RATE_FIELD_NUMBER: _builtins.int
+    HTLC_MAXIMUM_MSAT_FIELD_NUMBER: _builtins.int
+    EXTRA_OPAQUE_DATA_FIELD_NUMBER: _builtins.int
+    signature: _builtins.bytes
     """
     The signature that validates the announced data and proves the ownership
     of node id.
     """
-    chain_hash: builtins.bytes
+    chain_hash: _builtins.bytes
     """
     The target chain that this channel was opened within. This value
     should be the genesis hash of the target chain. Along with the short
     channel ID, this uniquely identifies the channel globally in a
     blockchain.
     """
-    chan_id: builtins.int
+    chan_id: _builtins.int
     """
     The unique description of the funding transaction.
     """
-    timestamp: builtins.int
+    timestamp: _builtins.int
     """
     A timestamp that allows ordering in the case of multiple announcements.
     We should ignore the message if timestamp is not greater than the
     last-received.
     """
-    message_flags: builtins.int
+    message_flags: _builtins.int
     """
     The bitfield that describes whether optional fields are present in this
     update. Currently, the least-significant bit must be set to 1 if the
     optional field MaxHtlc is present.
     """
-    channel_flags: builtins.int
+    channel_flags: _builtins.int
     """
     The bitfield that describes additional meta-data concerning how the
     update is to be interpreted. Currently, the least-significant bit must be
@@ -8046,32 +10140,32 @@ class ChannelUpdate(google.protobuf.message.Message):
     previously sent channel announcement and 1 otherwise. If the second bit
     is set, then the channel is set to be disabled.
     """
-    time_lock_delta: builtins.int
+    time_lock_delta: _builtins.int
     """
     The minimum number of blocks this node requires to be added to the expiry
     of HTLCs. This is a security parameter determined by the node operator.
     This value represents the required gap between the time locks of the
     incoming and outgoing HTLC's set to this node.
     """
-    htlc_minimum_msat: builtins.int
+    htlc_minimum_msat: _builtins.int
     """
     The minimum HTLC value which will be accepted.
     """
-    base_fee: builtins.int
+    base_fee: _builtins.int
     """
     The base fee that must be used for incoming HTLC's to this particular
     channel. This value will be tacked onto the required for a payment
     independent of the size of the payment.
     """
-    fee_rate: builtins.int
+    fee_rate: _builtins.int
     """
     The fee rate that will be charged per millionth of a satoshi.
     """
-    htlc_maximum_msat: builtins.int
+    htlc_maximum_msat: _builtins.int
     """
     The maximum HTLC value which will be accepted.
     """
-    extra_opaque_data: builtins.bytes
+    extra_opaque_data: _builtins.bytes
     """
     The set of data that was appended to this message, some of which we may
     not actually know how to iterate or parse. By holding onto this data, we
@@ -8082,141 +10176,215 @@ class ChannelUpdate(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        signature: builtins.bytes = ...,
-        chain_hash: builtins.bytes = ...,
-        chan_id: builtins.int = ...,
-        timestamp: builtins.int = ...,
-        message_flags: builtins.int = ...,
-        channel_flags: builtins.int = ...,
-        time_lock_delta: builtins.int = ...,
-        htlc_minimum_msat: builtins.int = ...,
-        base_fee: builtins.int = ...,
-        fee_rate: builtins.int = ...,
-        htlc_maximum_msat: builtins.int = ...,
-        extra_opaque_data: builtins.bytes = ...,
+        signature: _builtins.bytes = ...,
+        chain_hash: _builtins.bytes = ...,
+        chan_id: _builtins.int = ...,
+        timestamp: _builtins.int = ...,
+        message_flags: _builtins.int = ...,
+        channel_flags: _builtins.int = ...,
+        time_lock_delta: _builtins.int = ...,
+        htlc_minimum_msat: _builtins.int = ...,
+        base_fee: _builtins.int = ...,
+        fee_rate: _builtins.int = ...,
+        htlc_maximum_msat: _builtins.int = ...,
+        extra_opaque_data: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["base_fee", b"base_fee", "chain_hash", b"chain_hash", "chan_id", b"chan_id", "channel_flags", b"channel_flags", "extra_opaque_data", b"extra_opaque_data", "fee_rate", b"fee_rate", "htlc_maximum_msat", b"htlc_maximum_msat", "htlc_minimum_msat", b"htlc_minimum_msat", "message_flags", b"message_flags", "signature", b"signature", "time_lock_delta", b"time_lock_delta", "timestamp", b"timestamp"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_fee", b"base_fee", "chain_hash", b"chain_hash", "chan_id", b"chan_id", "channel_flags", b"channel_flags", "extra_opaque_data", b"extra_opaque_data", "fee_rate", b"fee_rate", "htlc_maximum_msat", b"htlc_maximum_msat", "htlc_minimum_msat", b"htlc_minimum_msat", "message_flags", b"message_flags", "signature", b"signature", "time_lock_delta", b"time_lock_delta", "timestamp", b"timestamp"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___ChannelUpdate = ChannelUpdate
+Global___ChannelUpdate: _TypeAlias = ChannelUpdate  # noqa: Y015
 
-@typing.final
-class MacaroonId(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class MacaroonId(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    NONCE_FIELD_NUMBER: builtins.int
-    STORAGEID_FIELD_NUMBER: builtins.int
-    OPS_FIELD_NUMBER: builtins.int
-    nonce: builtins.bytes
-    storageId: builtins.bytes
-    @property
-    def ops(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___Op]: ...
+    NONCE_FIELD_NUMBER: _builtins.int
+    STORAGEID_FIELD_NUMBER: _builtins.int
+    OPS_FIELD_NUMBER: _builtins.int
+    nonce: _builtins.bytes
+    storageId: _builtins.bytes
+    @_builtins.property
+    def ops(self) -> _containers.RepeatedCompositeFieldContainer[Global___Op]: ...
     def __init__(
         self,
         *,
-        nonce: builtins.bytes = ...,
-        storageId: builtins.bytes = ...,
-        ops: collections.abc.Iterable[global___Op] | None = ...,
+        nonce: _builtins.bytes = ...,
+        storageId: _builtins.bytes = ...,
+        ops: _abc.Iterable[Global___Op] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["nonce", b"nonce", "ops", b"ops", "storageId", b"storageId"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["nonce", b"nonce", "ops", b"ops", "storageId", b"storageId"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___MacaroonId = MacaroonId
+Global___MacaroonId: _TypeAlias = MacaroonId  # noqa: Y015
 
-@typing.final
-class Op(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class Op(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ENTITY_FIELD_NUMBER: builtins.int
-    ACTIONS_FIELD_NUMBER: builtins.int
-    entity: builtins.str
-    @property
-    def actions(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
+    ENTITY_FIELD_NUMBER: _builtins.int
+    ACTIONS_FIELD_NUMBER: _builtins.int
+    entity: _builtins.str
+    @_builtins.property
+    def actions(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     def __init__(
         self,
         *,
-        entity: builtins.str = ...,
-        actions: collections.abc.Iterable[builtins.str] | None = ...,
+        entity: _builtins.str = ...,
+        actions: _abc.Iterable[_builtins.str] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["actions", b"actions", "entity", b"entity"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["actions", b"actions", "entity", b"entity"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___Op = Op
+Global___Op: _TypeAlias = Op  # noqa: Y015
 
-@typing.final
-class CheckMacPermRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class CheckMacPermRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    MACAROON_FIELD_NUMBER: builtins.int
-    PERMISSIONS_FIELD_NUMBER: builtins.int
-    FULLMETHOD_FIELD_NUMBER: builtins.int
-    macaroon: builtins.bytes
-    fullMethod: builtins.str
-    @property
-    def permissions(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___MacaroonPermission]: ...
+    MACAROON_FIELD_NUMBER: _builtins.int
+    PERMISSIONS_FIELD_NUMBER: _builtins.int
+    FULLMETHOD_FIELD_NUMBER: _builtins.int
+    CHECK_DEFAULT_PERMS_FROM_FULL_METHOD_FIELD_NUMBER: _builtins.int
+    macaroon: _builtins.bytes
+    """The macaroon to check permissions for, serialized in binary format. For
+    a macaroon to be valid, it must have been issued by lnd, must succeed all
+    caveat conditions, and must contain all of the permissions specified in
+    the permissions field.
+    """
+    fullMethod: _builtins.str
+    """The RPC method to check the macaroon against. This is only used if there
+    are custom `uri:<rpcpackage>.<ServiceName>/<MethodName>` permissions in
+    the permission list above. To check a macaroon against the list of
+    permissions of a certain RPC method, query the `ListPermissions` RPC
+    first, extract the permissions for the method, and then pass them in the
+    `permissions` field above.
+    """
+    check_default_perms_from_full_method: _builtins.bool
+    """If this field is set to true, then the permissions list above MUST be
+    empty. The default permissions for the provided fullMethod will be used
+    to check the macaroon. This is equivalent to looking up the permissions
+    for a method in the `ListPermissions` RPC and then calling this RPC with
+    the permission list returned from that call. Without this flag, the list
+    of permissions must be non-empty for the check to actually perform a
+    permission check.
+    """
+    @_builtins.property
+    def permissions(self) -> _containers.RepeatedCompositeFieldContainer[Global___MacaroonPermission]:
+        """The list of permissions the macaroon should be checked against. Only if
+        the macaroon contains all of these permissions, it is considered valid.
+        If the list of permissions given is empty, then the macaroon is
+        considered valid only based on issuance authority and caveat validity.
+        An empty list of permissions is therefore equivalent to saying "skip
+        checking permissions" (unless check_default_perms_from_full_method is
+        specified).
+        """
+
     def __init__(
         self,
         *,
-        macaroon: builtins.bytes = ...,
-        permissions: collections.abc.Iterable[global___MacaroonPermission] | None = ...,
-        fullMethod: builtins.str = ...,
+        macaroon: _builtins.bytes = ...,
+        permissions: _abc.Iterable[Global___MacaroonPermission] | None = ...,
+        fullMethod: _builtins.str = ...,
+        check_default_perms_from_full_method: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["fullMethod", b"fullMethod", "macaroon", b"macaroon", "permissions", b"permissions"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["check_default_perms_from_full_method", b"check_default_perms_from_full_method", "fullMethod", b"fullMethod", "macaroon", b"macaroon", "permissions", b"permissions"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___CheckMacPermRequest = CheckMacPermRequest
+Global___CheckMacPermRequest: _TypeAlias = CheckMacPermRequest  # noqa: Y015
 
-@typing.final
-class CheckMacPermResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class CheckMacPermResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    VALID_FIELD_NUMBER: builtins.int
-    valid: builtins.bool
+    VALID_FIELD_NUMBER: _builtins.int
+    valid: _builtins.bool
     def __init__(
         self,
         *,
-        valid: builtins.bool = ...,
+        valid: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["valid", b"valid"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["valid", b"valid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___CheckMacPermResponse = CheckMacPermResponse
+Global___CheckMacPermResponse: _TypeAlias = CheckMacPermResponse  # noqa: Y015
 
-@typing.final
-class RPCMiddlewareRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class RPCMiddlewareRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    REQUEST_ID_FIELD_NUMBER: builtins.int
-    RAW_MACAROON_FIELD_NUMBER: builtins.int
-    CUSTOM_CAVEAT_CONDITION_FIELD_NUMBER: builtins.int
-    STREAM_AUTH_FIELD_NUMBER: builtins.int
-    REQUEST_FIELD_NUMBER: builtins.int
-    RESPONSE_FIELD_NUMBER: builtins.int
-    REG_COMPLETE_FIELD_NUMBER: builtins.int
-    MSG_ID_FIELD_NUMBER: builtins.int
-    request_id: builtins.int
+    @_typing.final
+    class MetadataPairsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        @_builtins.property
+        def value(self) -> Global___MetadataValues: ...
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: Global___MetadataValues | None = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    REQUEST_ID_FIELD_NUMBER: _builtins.int
+    RAW_MACAROON_FIELD_NUMBER: _builtins.int
+    CUSTOM_CAVEAT_CONDITION_FIELD_NUMBER: _builtins.int
+    STREAM_AUTH_FIELD_NUMBER: _builtins.int
+    REQUEST_FIELD_NUMBER: _builtins.int
+    RESPONSE_FIELD_NUMBER: _builtins.int
+    REG_COMPLETE_FIELD_NUMBER: _builtins.int
+    MSG_ID_FIELD_NUMBER: _builtins.int
+    METADATA_PAIRS_FIELD_NUMBER: _builtins.int
+    request_id: _builtins.int
     """
     The unique ID of the intercepted original gRPC request. Useful for mapping
     request to response when implementing full duplex message interception. For
     streaming requests, this will be the same ID for all incoming and outgoing
     middleware intercept messages of the _same_ stream.
     """
-    raw_macaroon: builtins.bytes
+    raw_macaroon: _builtins.bytes
     """
     The raw bytes of the complete macaroon as sent by the gRPC client in the
     original request. This might be empty for a request that doesn't require
     macaroons such as the wallet unlocker RPCs.
     """
-    custom_caveat_condition: builtins.str
+    custom_caveat_condition: _builtins.str
     """
     The parsed condition of the macaroon's custom caveat for convenient access.
     This field only contains the value of the custom caveat that the handling
     middleware has registered itself for. The condition _must_ be validated for
     messages of intercept_type stream_auth and request!
     """
-    reg_complete: builtins.bool
+    reg_complete: _builtins.bool
     """
     This is used to indicate to the client that the server has successfully
     registered the interceptor. This is only used in the very first message
     that the server sends to the client after the client sends the server
     the middleware registration message.
     """
-    msg_id: builtins.int
+    msg_id: _builtins.int
     """
     The unique message ID of this middleware intercept message. There can be
     multiple middleware intercept messages per single gRPC request (one for the
@@ -8225,8 +10393,8 @@ class RPCMiddlewareRequest(google.protobuf.message.Message):
     must be referenced when responding (accepting/rejecting/modifying) to an
     intercept message.
     """
-    @property
-    def stream_auth(self) -> global___StreamAuth:
+    @_builtins.property
+    def stream_auth(self) -> Global___StreamAuth:
         """
         Intercept stream authentication: each new streaming RPC call that is
         initiated against lnd and contains the middleware's custom macaroon
@@ -8236,8 +10404,8 @@ class RPCMiddlewareRequest(google.protobuf.message.Message):
         avoid an additional message round trip between lnd and the middleware.
         """
 
-    @property
-    def request(self) -> global___RPCMessage:
+    @_builtins.property
+    def request(self) -> Global___RPCMessage:
         """
         Intercept incoming gRPC client request message: all incoming messages,
         both on streaming and unary RPCs, are forwarded to the middleware for
@@ -8245,8 +10413,8 @@ class RPCMiddlewareRequest(google.protobuf.message.Message):
         validate the custom macaroon caveat of the request.
         """
 
-    @property
-    def response(self) -> global___RPCMessage:
+    @_builtins.property
+    def response(self) -> Global___RPCMessage:
         """
         Intercept outgoing gRPC response message: all outgoing messages, both on
         streaming and unary RPCs, are forwarded to the middleware for inspection
@@ -8256,30 +10424,69 @@ class RPCMiddlewareRequest(google.protobuf.message.Message):
         the same type, or replaced by an error message.
         """
 
+    @_builtins.property
+    def metadata_pairs(self) -> _containers.MessageMap[_builtins.str, Global___MetadataValues]:
+        """
+        The metadata pairs that were sent along with the original gRPC request via
+        the golang context.Context using explicit [gRPC
+        metadata](https://grpc.io/docs/guides/metadata/). Context values are not
+        propagated via gRPC and so we send any pairs along explicitly here so that
+        the interceptor can access them.
+        """
+
     def __init__(
         self,
         *,
-        request_id: builtins.int = ...,
-        raw_macaroon: builtins.bytes = ...,
-        custom_caveat_condition: builtins.str = ...,
-        stream_auth: global___StreamAuth | None = ...,
-        request: global___RPCMessage | None = ...,
-        response: global___RPCMessage | None = ...,
-        reg_complete: builtins.bool = ...,
-        msg_id: builtins.int = ...,
+        request_id: _builtins.int = ...,
+        raw_macaroon: _builtins.bytes = ...,
+        custom_caveat_condition: _builtins.str = ...,
+        stream_auth: Global___StreamAuth | None = ...,
+        request: Global___RPCMessage | None = ...,
+        response: Global___RPCMessage | None = ...,
+        reg_complete: _builtins.bool = ...,
+        msg_id: _builtins.int = ...,
+        metadata_pairs: _abc.Mapping[_builtins.str, Global___MetadataValues] | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["intercept_type", b"intercept_type", "reg_complete", b"reg_complete", "request", b"request", "response", b"response", "stream_auth", b"stream_auth"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["custom_caveat_condition", b"custom_caveat_condition", "intercept_type", b"intercept_type", "msg_id", b"msg_id", "raw_macaroon", b"raw_macaroon", "reg_complete", b"reg_complete", "request", b"request", "request_id", b"request_id", "response", b"response", "stream_auth", b"stream_auth"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["intercept_type", b"intercept_type"]) -> typing.Literal["stream_auth", "request", "response", "reg_complete"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["intercept_type", b"intercept_type", "reg_complete", b"reg_complete", "request", b"request", "response", b"response", "stream_auth", b"stream_auth"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["custom_caveat_condition", b"custom_caveat_condition", "intercept_type", b"intercept_type", "metadata_pairs", b"metadata_pairs", "msg_id", b"msg_id", "raw_macaroon", b"raw_macaroon", "reg_complete", b"reg_complete", "request", b"request", "request_id", b"request_id", "response", b"response", "stream_auth", b"stream_auth"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_intercept_type: _TypeAlias = _typing.Literal["stream_auth", "request", "response", "reg_complete"]  # noqa: Y015
+    _WhichOneofArgType_intercept_type: _TypeAlias = _typing.Literal["intercept_type", b"intercept_type"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_intercept_type) -> _WhichOneofReturnType_intercept_type | None: ...
 
-global___RPCMiddlewareRequest = RPCMiddlewareRequest
+Global___RPCMiddlewareRequest: _TypeAlias = RPCMiddlewareRequest  # noqa: Y015
 
-@typing.final
-class StreamAuth(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class MetadataValues(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    METHOD_FULL_URI_FIELD_NUMBER: builtins.int
-    method_full_uri: builtins.str
+    VALUES_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def values(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """
+        The set of metadata values that correspond to the metadata key.
+        """
+
+    def __init__(
+        self,
+        *,
+        values: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["values", b"values"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___MetadataValues: _TypeAlias = MetadataValues  # noqa: Y015
+
+@_typing.final
+class StreamAuth(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    METHOD_FULL_URI_FIELD_NUMBER: _builtins.int
+    method_full_uri: _builtins.str
     """
     The full URI (in the format /<rpcpackage>.<ServiceName>/MethodName, for
     example /lnrpc.Lightning/GetInfo) of the streaming RPC method that was just
@@ -8288,43 +10495,47 @@ class StreamAuth(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        method_full_uri: builtins.str = ...,
+        method_full_uri: _builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["method_full_uri", b"method_full_uri"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["method_full_uri", b"method_full_uri"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___StreamAuth = StreamAuth
+Global___StreamAuth: _TypeAlias = StreamAuth  # noqa: Y015
 
-@typing.final
-class RPCMessage(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class RPCMessage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    METHOD_FULL_URI_FIELD_NUMBER: builtins.int
-    STREAM_RPC_FIELD_NUMBER: builtins.int
-    TYPE_NAME_FIELD_NUMBER: builtins.int
-    SERIALIZED_FIELD_NUMBER: builtins.int
-    IS_ERROR_FIELD_NUMBER: builtins.int
-    method_full_uri: builtins.str
+    METHOD_FULL_URI_FIELD_NUMBER: _builtins.int
+    STREAM_RPC_FIELD_NUMBER: _builtins.int
+    TYPE_NAME_FIELD_NUMBER: _builtins.int
+    SERIALIZED_FIELD_NUMBER: _builtins.int
+    IS_ERROR_FIELD_NUMBER: _builtins.int
+    method_full_uri: _builtins.str
     """
     The full URI (in the format /<rpcpackage>.<ServiceName>/MethodName, for
     example /lnrpc.Lightning/GetInfo) of the RPC method the message was sent
     to/from.
     """
-    stream_rpc: builtins.bool
+    stream_rpc: _builtins.bool
     """
     Indicates whether the message was sent over a streaming RPC method or not.
     """
-    type_name: builtins.str
+    type_name: _builtins.str
     """
     The full canonical gRPC name of the message type (in the format
     <rpcpackage>.TypeName, for example lnrpc.GetInfoRequest). In case of an
     error being returned from lnd, this simply contains the string "error".
     """
-    serialized: builtins.bytes
+    serialized: _builtins.bytes
     """
     The full content of the gRPC message, serialized in the binary protobuf
     format.
     """
-    is_error: builtins.bool
+    is_error: _builtins.bool
     """
     Indicates that the response from lnd was an error, not a gRPC response. If
     this is set to true then the type_name contains the string "error" and
@@ -8333,31 +10544,35 @@ class RPCMessage(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        method_full_uri: builtins.str = ...,
-        stream_rpc: builtins.bool = ...,
-        type_name: builtins.str = ...,
-        serialized: builtins.bytes = ...,
-        is_error: builtins.bool = ...,
+        method_full_uri: _builtins.str = ...,
+        stream_rpc: _builtins.bool = ...,
+        type_name: _builtins.str = ...,
+        serialized: _builtins.bytes = ...,
+        is_error: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["is_error", b"is_error", "method_full_uri", b"method_full_uri", "serialized", b"serialized", "stream_rpc", b"stream_rpc", "type_name", b"type_name"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["is_error", b"is_error", "method_full_uri", b"method_full_uri", "serialized", b"serialized", "stream_rpc", b"stream_rpc", "type_name", b"type_name"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___RPCMessage = RPCMessage
+Global___RPCMessage: _TypeAlias = RPCMessage  # noqa: Y015
 
-@typing.final
-class RPCMiddlewareResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class RPCMiddlewareResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    REF_MSG_ID_FIELD_NUMBER: builtins.int
-    REGISTER_FIELD_NUMBER: builtins.int
-    FEEDBACK_FIELD_NUMBER: builtins.int
-    ref_msg_id: builtins.int
+    REF_MSG_ID_FIELD_NUMBER: _builtins.int
+    REGISTER_FIELD_NUMBER: _builtins.int
+    FEEDBACK_FIELD_NUMBER: _builtins.int
+    ref_msg_id: _builtins.int
     """
     The request message ID this response refers to. Must always be set when
     giving feedback to an intercept but is ignored for the initial registration
     message.
     """
-    @property
-    def register(self) -> global___MiddlewareRegistration:
+    @_builtins.property
+    def register(self) -> Global___MiddlewareRegistration:
         """
         The registration message identifies the middleware that's being
         registered in lnd. The registration message must be sent immediately
@@ -8370,8 +10585,8 @@ class RPCMiddlewareResponse(google.protobuf.message.Message):
         macaroons!
         """
 
-    @property
-    def feedback(self) -> global___InterceptFeedback:
+    @_builtins.property
+    def feedback(self) -> Global___InterceptFeedback:
         """
         The middleware received an interception request and gives feedback to
         it. The request_id indicates what message the feedback refers to.
@@ -8380,29 +10595,33 @@ class RPCMiddlewareResponse(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        ref_msg_id: builtins.int = ...,
-        register: global___MiddlewareRegistration | None = ...,
-        feedback: global___InterceptFeedback | None = ...,
+        ref_msg_id: _builtins.int = ...,
+        register: Global___MiddlewareRegistration | None = ...,
+        feedback: Global___InterceptFeedback | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["feedback", b"feedback", "middleware_message", b"middleware_message", "register", b"register"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["feedback", b"feedback", "middleware_message", b"middleware_message", "ref_msg_id", b"ref_msg_id", "register", b"register"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing.Literal["middleware_message", b"middleware_message"]) -> typing.Literal["register", "feedback"] | None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["feedback", b"feedback", "middleware_message", b"middleware_message", "register", b"register"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["feedback", b"feedback", "middleware_message", b"middleware_message", "ref_msg_id", b"ref_msg_id", "register", b"register"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_middleware_message: _TypeAlias = _typing.Literal["register", "feedback"]  # noqa: Y015
+    _WhichOneofArgType_middleware_message: _TypeAlias = _typing.Literal["middleware_message", b"middleware_message"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_middleware_message) -> _WhichOneofReturnType_middleware_message | None: ...
 
-global___RPCMiddlewareResponse = RPCMiddlewareResponse
+Global___RPCMiddlewareResponse: _TypeAlias = RPCMiddlewareResponse  # noqa: Y015
 
-@typing.final
-class MiddlewareRegistration(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class MiddlewareRegistration(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    MIDDLEWARE_NAME_FIELD_NUMBER: builtins.int
-    CUSTOM_MACAROON_CAVEAT_NAME_FIELD_NUMBER: builtins.int
-    READ_ONLY_MODE_FIELD_NUMBER: builtins.int
-    middleware_name: builtins.str
+    MIDDLEWARE_NAME_FIELD_NUMBER: _builtins.int
+    CUSTOM_MACAROON_CAVEAT_NAME_FIELD_NUMBER: _builtins.int
+    READ_ONLY_MODE_FIELD_NUMBER: _builtins.int
+    middleware_name: _builtins.str
     """
     The name of the middleware to register. The name should be as informative
     as possible and is logged on registration.
     """
-    custom_macaroon_caveat_name: builtins.str
+    custom_macaroon_caveat_name: _builtins.str
     """
     The name of the custom macaroon caveat that this middleware is responsible
     for. Only requests/responses that contain a macaroon with the registered
@@ -8413,7 +10632,7 @@ class MiddlewareRegistration(google.protobuf.message.Message):
     change responses to requests made with _unencumbered_ macaroons!
     NOTE: Cannot be used at the same time as read_only_mode.
     """
-    read_only_mode: builtins.bool
+    read_only_mode: _builtins.bool
     """
     Instead of defining a custom macaroon caveat name a middleware can register
     itself for read-only access only. In that mode all requests/responses are
@@ -8424,36 +10643,40 @@ class MiddlewareRegistration(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        middleware_name: builtins.str = ...,
-        custom_macaroon_caveat_name: builtins.str = ...,
-        read_only_mode: builtins.bool = ...,
+        middleware_name: _builtins.str = ...,
+        custom_macaroon_caveat_name: _builtins.str = ...,
+        read_only_mode: _builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["custom_macaroon_caveat_name", b"custom_macaroon_caveat_name", "middleware_name", b"middleware_name", "read_only_mode", b"read_only_mode"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["custom_macaroon_caveat_name", b"custom_macaroon_caveat_name", "middleware_name", b"middleware_name", "read_only_mode", b"read_only_mode"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___MiddlewareRegistration = MiddlewareRegistration
+Global___MiddlewareRegistration: _TypeAlias = MiddlewareRegistration  # noqa: Y015
 
-@typing.final
-class InterceptFeedback(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+@_typing.final
+class InterceptFeedback(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
 
-    ERROR_FIELD_NUMBER: builtins.int
-    REPLACE_RESPONSE_FIELD_NUMBER: builtins.int
-    REPLACEMENT_SERIALIZED_FIELD_NUMBER: builtins.int
-    error: builtins.str
+    ERROR_FIELD_NUMBER: _builtins.int
+    REPLACE_RESPONSE_FIELD_NUMBER: _builtins.int
+    REPLACEMENT_SERIALIZED_FIELD_NUMBER: _builtins.int
+    error: _builtins.str
     """
     The error to return to the user. If this is non-empty, the incoming gRPC
     stream/request is aborted and the error is returned to the gRPC client. If
     this value is empty, it means the middleware accepts the stream/request/
     response and the processing of it can continue.
     """
-    replace_response: builtins.bool
+    replace_response: _builtins.bool
     """
     A boolean indicating that the gRPC message should be replaced/overwritten.
     This boolean is needed because in protobuf an empty message is serialized as
     a 0-length or nil byte slice and we wouldn't be able to distinguish between
     an empty replacement message and the "don't replace anything" case.
     """
-    replacement_serialized: builtins.bytes
+    replacement_serialized: _builtins.bytes
     """
     If the replace_response field is set to true, this field must contain the
     binary serialized gRPC message in the protobuf format.
@@ -8461,10 +10684,14 @@ class InterceptFeedback(google.protobuf.message.Message):
     def __init__(
         self,
         *,
-        error: builtins.str = ...,
-        replace_response: builtins.bool = ...,
-        replacement_serialized: builtins.bytes = ...,
+        error: _builtins.str = ...,
+        replace_response: _builtins.bool = ...,
+        replacement_serialized: _builtins.bytes = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["error", b"error", "replace_response", b"replace_response", "replacement_serialized", b"replacement_serialized"]) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["error", b"error", "replace_response", b"replace_response", "replacement_serialized", b"replacement_serialized"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-global___InterceptFeedback = InterceptFeedback
+Global___InterceptFeedback: _TypeAlias = InterceptFeedback  # noqa: Y015

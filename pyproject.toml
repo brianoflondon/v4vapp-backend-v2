@@ -7,8 +7,8 @@ license = {text = "MIT"}
 readme = "README.md"
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    "grpcio>=1.74.0",
-    "grpcio-tools>=1.74.0",
+    "grpcio>=1.86.1",
+    "grpcio-tools>=1.86.1",
     "googleapis-common-protos>=1.62.0",
     "pydantic[email]>=2.13.4,<3.0.0",
     "colorlog>=6.8.2,<7.0.0",
@@ -84,6 +84,7 @@ line-length = 99
 exclude = [
   "**/*_grpc.py",  # Excludes all files ending with _grpc.py
   "**/*_pb2.py",    # Excludes all files ending with _pb2.py
+  "**/*_pb2.pyi",   # Excludes generated mypy stubs for _pb2 modules
   "**/*.pyc",       # Excludes all compiled Python files
   "**/__pycache__/*" # Excludes all files in __pycache__ directories
 ]
