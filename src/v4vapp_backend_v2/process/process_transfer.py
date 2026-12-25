@@ -63,6 +63,14 @@ from v4vapp_backend_v2.process.process_errors import CustomJsonToLightningError
 _TEMP_DEV_FORCE_FOLLOW_ON_PAY_FAIL = False
 
 
+def lightning_conversion_limit_exceeded(message: str) -> bool:
+    """True when a customer is over a rolling Lightning conversion limit.
+
+    That refusal is expected. Payment failures and decode errors stay errors.
+    """
+    return message.startswith("Lightning conversions for ") and ", exceeded)" in message
+
+
 async def follow_on_transfer(
     tracked_op: TrackedTransferWithCustomJson, nobroadcast: bool = False
 ) -> None:
@@ -412,7 +420,10 @@ async def follow_on_transfer(
                 tracked_op, "amount", AmountPyd(amount=Amount("0.001 HIVE"))
             )
         return_details.reason_str = f"Processing error: {e} {tracked_op.short_id}"
-        logger.error(
+        # Rolling conversion limits are an expected refusal. Keep payment and
+        # decode failures at error.
+        log = logger.info if lightning_conversion_limit_exceeded(str(e)) else logger.error
+        log(
             return_details.reason_str,
             extra={"notification": False, **tracked_op.log_extra},
         )
