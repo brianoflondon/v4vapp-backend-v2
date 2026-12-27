@@ -1158,16 +1158,189 @@ def pending_split_chart(
     }
 
 
+def _side_customer_rate(
+    orders: list[dict[str, str]], record: PendingRebalance | None
+) -> Decimal | None:
+    """Sats per base on the remaining quantity.
+
+    The attached orders are the original deposits. Their quantity-weighted
+    rate is applied to whatever quantity is still pending. The stored quote
+    is only the fallback, and it can be a stale exchange print.
+    """
+    if record is None or record.pending_qty <= 0:
+        return None
+    rate = _orders_customer_rate(orders)
+    if rate is not None and rate > 0:
+        return rate
+    weighted = Decimal(0)
+    weight = Decimal(0)
+    priced = bool(orders)
+    for order in orders:
+        rate_i = _decimal_or_zero(order.get("sats_per_hive"))
+        hive_qty = _decimal_or_zero(order.get("hive_qty"))
+        if rate_i <= 0 or hive_qty <= 0:
+            priced = False
+            break
+        weighted += hive_qty * rate_i
+        weight += hive_qty
+    if priced and weight > 0:
+        return weighted / weight
+    if record.quote_asset.upper() == "BTC" and record.pending_quote_value > 0:
+        return record.pending_quote_value * SATS_PER_BTC / record.pending_qty
+    return None
+
+
+def _whole_sats(amount: Decimal) -> str:
+    whole = abs(amount).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return f"{int(whole):,} sats"
+
+
+def _price_words(amount: Decimal) -> tuple[str, str]:
+    """Sign of leaving the cover unsent, and the whole-sat size of that sign.
+
+    Positive means the book is in favour. A buy rate above the sell rate is
+    positive on the overlap, because those sats were taken in and the offset
+    sats were paid out. On a leftover net buy, a mark below the take-in rate
+    is positive. On a leftover net sell, a mark above the paid-out rate is
+    positive.
+    """
+    whole = amount.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    if whole == 0:
+        return "flat", "0 sats"
+    if whole > 0:
+        return "in favour", _whole_sats(whole)
+    return "against", _whole_sats(whole)
+
+
+def _one_decimal_rate(rate: Decimal, base_asset: str) -> str:
+    quantized = rate.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"{quantized:,.1f} sats/{base_asset.upper()}"
+
+
+def uncovered_book(
+    *,
+    buy_qty: Decimal,
+    sell_qty: Decimal,
+    buy_rate: Decimal | None,
+    sell_rate: Decimal | None,
+    mark: Decimal | None,
+    base_asset: str,
+) -> dict[str, Any]:
+    """Price of summing the pending book and not sending the Binance cover.
+
+    The overlapping quantity offsets. The leftover is the open net: a net buy
+    loses sats when the mark rises, and a net sell gains sats when it rises.
+    The swing size is that leftover times the move, so it does not need a mark.
+    """
+    if buy_qty < 0:
+        buy_qty = Decimal(0)
+    if sell_qty < 0:
+        sell_qty = Decimal(0)
+    if buy_qty == 0 and sell_qty == 0:
+        return {"show": False}
+
+    matched = min(buy_qty, sell_qty)
+    if buy_qty > sell_qty:
+        open_kind = "buy"
+        open_qty = buy_qty - sell_qty
+        open_rate = buy_rate
+        swing_rise = "against"
+    elif sell_qty > buy_qty:
+        open_kind = "sell"
+        open_qty = sell_qty - buy_qty
+        open_rate = sell_rate
+        swing_rise = "in favour"
+    else:
+        open_kind = "flat"
+        open_qty = Decimal(0)
+        open_rate = None
+        swing_rise = "flat"
+
+    spread_sign = ""
+    spread_fmt = ""
+    locked_sign = ""
+    locked_sats_fmt = ""
+    locked_amount: Decimal | None = None
+    if matched > 0 and buy_rate and sell_rate and buy_rate > 0 and sell_rate > 0:
+        gap = buy_rate - sell_rate
+        gap_shown = gap.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        if gap_shown == 0:
+            spread_sign = "flat"
+        elif gap_shown > 0:
+            spread_sign = "in favour"
+        else:
+            spread_sign = "against"
+        spread_fmt = _one_decimal_rate(abs(gap), base_asset)
+        locked_amount = matched * gap
+        locked_sign, locked_sats_fmt = _price_words(locked_amount)
+
+    open_amount: Decimal | None = None
+    open_sign = ""
+    open_sats_fmt = ""
+    mark_fmt = ""
+    if mark is not None and mark > 0:
+        mark_fmt = _one_decimal_rate(mark, base_asset)
+    if open_kind == "flat":
+        open_amount = Decimal(0)
+        open_sign, open_sats_fmt = "flat", "0 sats"
+    elif open_rate and open_rate > 0 and mark is not None and mark > 0:
+        if open_kind == "buy":
+            open_amount = open_qty * (open_rate - mark)
+        else:
+            open_amount = open_qty * (mark - open_rate)
+        open_sign, open_sats_fmt = _price_words(open_amount)
+    else:
+        open_sign = "unmarked"
+
+    total_sign = ""
+    total_sats_fmt = ""
+    if open_amount is not None and (locked_amount is not None or matched == 0):
+        total = open_amount if locked_amount is None else locked_amount + open_amount
+        total_sign, total_sats_fmt = _price_words(total)
+
+    swing = open_qty.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    swing_5 = (open_qty * Decimal(5)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return {
+        "show": True,
+        "has_match": matched > 0,
+        "matched_qty_fmt": format_base_asset(matched, base_asset),
+        "buy_avg_fmt": _one_decimal_rate(buy_rate, base_asset) if buy_rate and buy_rate > 0 else "",
+        "sell_avg_fmt": (
+            _one_decimal_rate(sell_rate, base_asset) if sell_rate and sell_rate > 0 else ""
+        ),
+        "spread_fmt": spread_fmt,
+        "spread_sign": spread_sign,
+        "locked_sign": locked_sign,
+        "locked_sats_fmt": locked_sats_fmt,
+        "open_kind": open_kind,
+        "open_qty_fmt": format_base_asset(open_qty, base_asset),
+        "open_rate_fmt": (
+            _one_decimal_rate(open_rate, base_asset) if open_rate and open_rate > 0 else ""
+        ),
+        "mark_fmt": mark_fmt,
+        "open_sign": open_sign,
+        "open_sats_fmt": open_sats_fmt,
+        "total_sign": total_sign,
+        "total_sats_fmt": total_sats_fmt,
+        "swing_rise": swing_rise,
+        "swing_sats_fmt": _whole_sats(swing),
+        "swing_5_fmt": _whole_sats(swing_5),
+    }
+
+
 def summarize_pending_rebalances(
     records: list[PendingRebalance],
     order_details: dict[str, dict[str, str]] | None = None,
+    marks: dict[str, Decimal] | None = None,
 ) -> dict[str, Any]:
     """Group pending rebalances into buy and sell sums, plus a net preview.
 
     Per-side progress is unchanged. A side's own quantity and notional are
     compared with the minimums stored on that side. The net preview is separate:
     HIVE/BTC and DASH/BTC trade abs(sell − buy), including from a confirmed
-    manual order while trading is held.
+    manual order while trading is held. ``marks`` is sats per base at the
+    Binance cover price, keyed by base asset. A missing mark still prices the
+    overlap and the size of a swing.
     """
     grouped: dict[tuple[str, str, str], dict[str, list[PendingRebalance]]] = {}
     for record in records:
@@ -1197,6 +1370,22 @@ def summarize_pending_rebalances(
         for record in (buy_record, sell_record):
             if record is not None and record.min_qty_threshold > min_qty:
                 min_qty = record.min_qty_threshold
+        if quote_asset.upper() == "BTC" and (buy_qty > 0 or sell_qty > 0):
+            mark = None
+            if marks:
+                raw_mark = marks.get(base_asset.upper())
+                if raw_mark is not None and raw_mark > 0:
+                    mark = raw_mark
+            uncovered = uncovered_book(
+                buy_qty=buy_qty,
+                sell_qty=sell_qty,
+                buy_rate=_side_customer_rate(buy["orders"], buy_record),
+                sell_rate=_side_customer_rate(sell["orders"], sell_record),
+                mark=mark,
+                base_asset=base_asset,
+            )
+        else:
+            uncovered = {"show": False}
         pair = {
             "exchange": exchange,
             "base_asset": base_asset,
@@ -1211,6 +1400,7 @@ def summarize_pending_rebalances(
                 min_qty=min_qty,
                 base_asset=base_asset,
             ),
+            "uncovered": uncovered,
         }
         pairs.append(pair)
         for side in (buy, sell):
@@ -1282,6 +1472,46 @@ async def lookup_rebalance_orders(short_ids: list[str]) -> dict[str, dict[str, s
     return details
 
 
+async def cover_marks(bases: list[str]) -> dict[str, Decimal]:
+    """Sats per base at the price a Binance cover would use.
+
+    One failed lookup is skipped. A failure to load the adapter returns no
+    marks, and the page still shows the overlap and the swing size.
+    """
+    wanted: list[str] = []
+    for base in bases:
+        asset = base.upper()
+        if asset and asset not in wanted:
+            wanted.append(asset)
+    if not wanted:
+        return {}
+    try:
+        adapter = get_exchange_adapter()
+    except Exception as exc:
+        logger.warning(f"Cover mark skipped: {exc}", extra={"notification": False})
+        return {}
+
+    def _one(asset: str) -> Decimal | None:
+        try:
+            price = adapter.get_current_price(asset, "BTC")
+        except Exception as exc:
+            logger.warning(
+                f"Cover mark for {asset} skipped: {exc}",
+                extra={"notification": False},
+            )
+            return None
+        if price is None or price <= 0:
+            return None
+        return price * SATS_PER_BTC
+
+    marks: dict[str, Decimal] = {}
+    for asset in wanted:
+        mark = await asyncio.to_thread(_one, asset)
+        if mark is not None and mark > 0:
+            marks[asset] = mark
+    return marks
+
+
 async def list_pending_rebalances() -> list[PendingRebalance]:
     """Read every pending rebalance document, including sides waiting at zero."""
     collection = PendingRebalance.collection()
@@ -1306,7 +1536,19 @@ async def dashboard_pending_rebalances() -> JSONResponse:
     except Exception as e:
         logger.warning(f"Rebalance order lookup failed: {e}", extra={"notification": False})
         order_details = {}
-    summary = summarize_pending_rebalances(records, order_details)
+    bases = sorted(
+        {
+            record.base_asset
+            for record in records
+            if record.quote_asset.upper() == "BTC" and record.pending_qty > 0
+        }
+    )
+    try:
+        marks = await cover_marks(bases)
+    except Exception as e:
+        logger.warning(f"Cover marks failed: {e}", extra={"notification": False})
+        marks = {}
+    summary = summarize_pending_rebalances(records, order_details, marks)
     summary["automatic_trading"] = await automatic_trading_state()
     summary["development"] = development_mode()
     summary["development_exchange"] = None

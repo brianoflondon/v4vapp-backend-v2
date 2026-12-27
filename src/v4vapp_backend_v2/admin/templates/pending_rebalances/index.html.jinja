@@ -504,6 +504,75 @@
             + button + '</div>';
     }
 
+    function renderUncovered(pair) {
+        const book = (pair && pair.uncovered) || {};
+        if (!book.show) return '';
+        const lines = [];
+        if (book.has_match) {
+            if (book.spread_sign) {
+                const gap = book.spread_sign === 'flat'
+                    ? 'the same average'
+                    : (escHtml(book.spread_fmt) + ' ' + escHtml(book.spread_sign));
+                const money = (book.locked_sign && book.locked_sign !== 'flat')
+                    ? (', ' + escHtml(book.locked_sats_fmt) + ' ' + escHtml(book.locked_sign))
+                    : '';
+                lines.push('Overlapping ' + escHtml(book.matched_qty_fmt)
+                    + ' offsets. Buy average ' + escHtml(book.buy_avg_fmt)
+                    + ', sell average ' + escHtml(book.sell_avg_fmt)
+                    + ', ' + gap + money + '.');
+            } else {
+                lines.push('Overlapping ' + escHtml(book.matched_qty_fmt)
+                    + ' offsets. One side has no average, so the gap is not priced.');
+            }
+        } else {
+            lines.push('No overlap. The pending quantity is all open.');
+        }
+        if (book.open_kind === 'flat') {
+            lines.push('The two sides match, so a price swing does not change the result.');
+        } else {
+            const kind = book.open_kind === 'sell' ? 'sell' : 'buy';
+            let open = 'Open net ' + kind + ' ' + escHtml(book.open_qty_fmt || '');
+            if (book.open_rate_fmt) {
+                open += kind === 'sell'
+                    ? (', paid out at ' + escHtml(book.open_rate_fmt))
+                    : (', taken in at ' + escHtml(book.open_rate_fmt));
+            }
+            if (book.mark_fmt) {
+                open += '. Mark ' + escHtml(book.mark_fmt);
+            }
+            if (book.open_sign === 'in favour' || book.open_sign === 'against') {
+                open += ', ' + escHtml(book.open_sats_fmt) + ' ' + escHtml(book.open_sign) + '.';
+            } else if (book.open_sign === 'flat') {
+                open += ', flat at the mark.';
+            } else {
+                open += '. No mark, so this open piece is not priced.';
+            }
+            lines.push(open);
+            if (book.swing_rise === 'in favour' || book.swing_rise === 'against') {
+                lines.push('A 1 sat rise moves that net ' + kind + ' '
+                    + escHtml(book.swing_sats_fmt) + ' ' + escHtml(book.swing_rise)
+                    + '. A 5 sat swing is ' + escHtml(book.swing_5_fmt) + '.');
+            }
+        }
+        let together = '';
+        if (book.total_sign === 'in favour' || book.total_sign === 'against') {
+            together = 'Leaving the Binance cover unsent: '
+                + escHtml(book.total_sats_fmt) + ' ' + escHtml(book.total_sign) + '.';
+        } else if (book.total_sign === 'flat') {
+            together = 'Leaving the Binance cover unsent: flat.';
+        }
+        let html = '<div class="small mt-3">';
+        html += '<div class="fw-semibold mb-1">If this is not covered on Binance</div>';
+        lines.forEach(function (line) {
+            html += '<div>' + line + '</div>';
+        });
+        if (together) {
+            html += '<div class="mt-1">' + together + '</div>';
+        }
+        html += '</div>';
+        return html;
+    }
+
     function renderPendingRebalances(data) {
         const section = document.getElementById('pending-rebalances-section');
         const statusEl = document.getElementById('pending-rebalances-status');
@@ -549,6 +618,7 @@
                 + '<div class="col-md-6">' + renderRebalanceSideHead(pair.sell || {}, 'Sell') + '</div>'
                 + '</div>'
                 + renderPendingSplit(pair)
+                + renderUncovered(pair)
                 + renderExchangeBalanceLine(pair)
                 + '<div class="row g-3 mt-2">'
                 + '<div class="col-md-6">' + renderRebalanceSideDetail(pair.buy || {}, 'buy') + '</div>'

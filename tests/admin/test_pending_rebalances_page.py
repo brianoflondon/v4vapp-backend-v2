@@ -101,11 +101,17 @@ def test_page_keeps_the_full_pending_card_and_a_scrolling_trade_list():
     skipped = html.index("if (!showZero && !pairHasPending(pair))")
     head = html.index("renderRebalanceSideHead(pair.buy")
     graph = html.index("+ renderPendingSplit(pair)")
+    uncovered = html.index("+ renderUncovered(pair)")
     exchange_line = html.index("+ renderExchangeBalanceLine(pair)")
     detail = html.index("renderRebalanceSideDetail(pair.buy || {}, 'buy')")
     sell_detail = html.index("renderRebalanceSideDetail(pair.sell || {}, 'sell')")
     net = html.index("+ renderNetTrade(pair, !!data.development)")
-    assert skipped < head < graph < exchange_line < detail < sell_detail < net
+    assert skipped < head < graph < uncovered < exchange_line < detail < sell_detail < net
+    assert "If this is not covered on Binance" in html
+    assert "A 1 sat rise moves that net " in html
+    assert "Leaving the Binance cover unsent:" in html
+    assert "in favour" in html
+    assert "against" in html
     assert "data-order-detail" in html
     assert "pending-segment-tip" in html
     assert "order.rate_fmt" in html

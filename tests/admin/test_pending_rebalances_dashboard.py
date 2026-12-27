@@ -200,6 +200,148 @@ def test_order_line_keeps_the_sats_the_customer_paid():
     assert buy["avg_rate_fmt"] == "59.5 sats/HIVE"
 
 
+def test_uncovered_book_prices_the_overlap_and_the_open_net_buy():
+    book = dashboard_api.uncovered_book(
+        buy_qty=Decimal(100),
+        sell_qty=Decimal(80),
+        buy_rate=Decimal(60),
+        sell_rate=Decimal(50),
+        mark=Decimal(70),
+        base_asset="HIVE",
+    )
+    assert book["show"] is True
+    assert book["has_match"] is True
+    assert book["matched_qty_fmt"] == "80.000 HIVE"
+    assert book["buy_avg_fmt"] == "60.0 sats/HIVE"
+    assert book["sell_avg_fmt"] == "50.0 sats/HIVE"
+    assert book["spread_sign"] == "in favour"
+    assert book["spread_fmt"] == "10.0 sats/HIVE"
+    assert book["locked_sign"] == "in favour"
+    assert book["locked_sats_fmt"] == "800 sats"
+    assert book["open_kind"] == "buy"
+    assert book["open_qty_fmt"] == "20.000 HIVE"
+    assert book["open_sign"] == "against"
+    assert book["open_sats_fmt"] == "200 sats"
+    assert book["mark_fmt"] == "70.0 sats/HIVE"
+    assert book["total_sign"] == "in favour"
+    assert book["total_sats_fmt"] == "600 sats"
+    assert book["swing_rise"] == "against"
+    assert book["swing_sats_fmt"] == "20 sats"
+    assert book["swing_5_fmt"] == "100 sats"
+
+
+def test_uncovered_book_is_unchanged_by_price_when_the_sides_match():
+    book = dashboard_api.uncovered_book(
+        buy_qty=Decimal(10),
+        sell_qty=Decimal(10),
+        buy_rate=Decimal(55),
+        sell_rate=Decimal(60),
+        mark=Decimal(90),
+        base_asset="HIVE",
+    )
+    assert book["open_kind"] == "flat"
+    assert book["spread_sign"] == "against"
+    assert book["locked_sats_fmt"] == "50 sats"
+    assert book["total_sign"] == "against"
+    assert book["total_sats_fmt"] == "50 sats"
+    assert book["swing_rise"] == "flat"
+    assert book["swing_sats_fmt"] == "0 sats"
+
+
+def test_uncovered_book_marks_an_open_net_sell_and_skips_a_missing_mark():
+    marked = dashboard_api.uncovered_book(
+        buy_qty=Decimal(10),
+        sell_qty=Decimal(25),
+        buy_rate=Decimal(40),
+        sell_rate=Decimal(50),
+        mark=Decimal(45),
+        base_asset="HIVE",
+    )
+    assert marked["open_kind"] == "sell"
+    assert marked["locked_sign"] == "against"
+    assert marked["locked_sats_fmt"] == "100 sats"
+    assert marked["open_sign"] == "against"
+    assert marked["open_sats_fmt"] == "75 sats"
+    assert marked["total_sats_fmt"] == "175 sats"
+    assert marked["swing_rise"] == "in favour"
+    assert marked["swing_sats_fmt"] == "15 sats"
+
+    unmarked = dashboard_api.uncovered_book(
+        buy_qty=Decimal(10),
+        sell_qty=Decimal(0),
+        buy_rate=Decimal(60),
+        sell_rate=None,
+        mark=None,
+        base_asset="HIVE",
+    )
+    assert unmarked["has_match"] is False
+    assert unmarked["open_kind"] == "buy"
+    assert unmarked["open_sign"] == "unmarked"
+    assert unmarked["total_sign"] == ""
+    assert unmarked["swing_rise"] == "against"
+    assert unmarked["swing_sats_fmt"] == "10 sats"
+    assert unmarked["swing_5_fmt"] == "50 sats"
+
+
+def test_summary_prices_the_uncovered_book_from_customer_rates():
+    stale = Decimal(60) * Decimal(111) / Decimal(100_000_000)
+    summary = dashboard_api.summarize_pending_rebalances(
+        [
+            _pending(
+                direction=RebalanceDirection.BUY_BASE_WITH_QUOTE,
+                qty="60",
+                quote=str(stale),
+                transactions=1,
+                transaction_ids=["buy-1"],
+            ),
+            _pending(
+                direction=RebalanceDirection.SELL_BASE_FOR_QUOTE,
+                qty="40",
+                quote=str(Decimal(40) * Decimal(111) / Decimal(100_000_000)),
+                transactions=1,
+                transaction_ids=["sell-1"],
+            ),
+        ],
+        order_details={
+            "buy-1": {
+                "sats": "3600",
+                "hive_qty": "60",
+                "sats_per_hive": "60",
+            },
+            "sell-1": {
+                "sats": "2000",
+                "hive_qty": "40",
+                "sats_per_hive": "50",
+            },
+        },
+        marks={"HIVE": Decimal(70)},
+    )
+    book = summary["pairs"][0]["uncovered"]
+    assert book["buy_avg_fmt"] == "60.0 sats/HIVE"
+    assert book["sell_avg_fmt"] == "50.0 sats/HIVE"
+    assert book["locked_sats_fmt"] == "400 sats"
+    assert book["open_kind"] == "buy"
+    assert book["open_sats_fmt"] == "200 sats"
+    assert book["total_sats_fmt"] == "200 sats"
+    assert book["mark_fmt"] == "70.0 sats/HIVE"
+
+
+def test_summary_hides_the_uncovered_book_when_nothing_is_pending():
+    summary = dashboard_api.summarize_pending_rebalances([])
+    assert summary["pairs"] == []
+    quiet = dashboard_api.summarize_pending_rebalances(
+        [
+            _pending(
+                direction=RebalanceDirection.BUY_BASE_WITH_QUOTE,
+                qty="0",
+                quote="0",
+                base_asset="DASH",
+            )
+        ]
+    )
+    assert quiet["pairs"][0]["uncovered"] == {"show": False}
+
+
 def test_order_lines_carry_the_hive_account_and_value():
     summary = dashboard_api.summarize_pending_rebalances(
         [
@@ -625,8 +767,12 @@ async def test_pending_rebalances_endpoint_returns_the_summary(monkeypatch):
     async def _details(_short_ids):
         return {"sell-a": {"account": "alice", "value_fmt": "40.000 HIVE"}}
 
+    async def _no_marks(_bases):
+        return {}
+
     monkeypatch.setattr(dashboard_api, "list_pending_rebalances", _records)
     monkeypatch.setattr(dashboard_api, "lookup_rebalance_orders", _details)
+    monkeypatch.setattr(dashboard_api, "cover_marks", _no_marks)
     response = await dashboard_api.dashboard_pending_rebalances()
     body = json.loads(response.body)
     assert body["pairs"][0]["sell"]["pending_qty_fmt"] == "40.000 HIVE"
@@ -634,6 +780,28 @@ async def test_pending_rebalances_endpoint_returns_the_summary(monkeypatch):
     assert body["pairs"][0]["sell"]["orders"][0]["account"] == "alice"
     assert body["pairs"][0]["sell"]["orders"][0]["value_fmt"] == "40.000 HIVE"
     assert body["closest"]["label"] == "SELL HIVE/BTC"
+    assert body["pairs"][0]["uncovered"]["open_kind"] == "sell"
+
+
+@pytest.mark.asyncio
+async def test_cover_marks_skip_a_failed_price(monkeypatch):
+    class Adapter:
+        def get_current_price(self, base, quote):
+            assert quote == "BTC"
+            if base == "HIVE":
+                raise RuntimeError("book down")
+            return Decimal("0.0006")
+
+    monkeypatch.setattr(dashboard_api, "get_exchange_adapter", lambda: Adapter())
+    marks = await dashboard_api.cover_marks(["HIVE", "DASH", "HIVE"])
+    assert "HIVE" not in marks
+    assert marks["DASH"] == Decimal(60_000)
+
+    def _no_adapter():
+        raise RuntimeError("no config")
+
+    monkeypatch.setattr(dashboard_api, "get_exchange_adapter", _no_adapter)
+    assert await dashboard_api.cover_marks(["HIVE"]) == {}
 
 
 @pytest.mark.asyncio
