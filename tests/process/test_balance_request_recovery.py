@@ -58,13 +58,17 @@ def _patch_send(monkeypatch, sent: dict):
     monkeypatch.setattr(Transfer, "short_id", property(lambda self: "sid"), raising=False)
     monkeypatch.setattr(Transfer, "save", AsyncMock())
     monkeypatch.setattr(Transfer, "add_reply", lambda self, **kwargs: None)
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.leftover_transfer_already_queued",
+        AsyncMock(return_value=False),
+    )
 
 
 @pytest.mark.asyncio
 async def test_balance_request_returns_hive_left_after_clearing_sats_debt(monkeypatch):
     sent = {}
 
-    async def fake_recover(tracked_op, cust_id, nobroadcast=False, quote=None):
+    async def fake_recover(tracked_op, cust_id, nobroadcast=False, quote=None, balance_msats=None):
         tracked_op.change_amount = AmountPyd(amount=Amount("19.000 HIVE"))
         tracked_op.change_memo = "converted"
         return Decimal(434_393)
@@ -207,3 +211,43 @@ async def test_balance_request_does_not_recheck_an_existing_change(monkeypatch):
 
     await reply_with_balance_request(transfer, nobroadcast=True)
     assert str(sent["transfer"]["amount"]) == "10.000 HIVE"
+
+
+@pytest.mark.asyncio
+async def test_balance_request_does_not_resend_a_queued_reply(monkeypatch):
+    transfer = _transfer()
+    transfer.change_amount = AmountPyd(amount=Amount("10.000 HIVE"))
+    transfer.change_memo = "stored reply"
+    send = AsyncMock()
+    recorded = {}
+
+    def fake_add_reply(self, **kwargs):
+        recorded.update(kwargs)
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        AsyncMock(return_value=Decimal(0)),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.keepsats_balance",
+        AsyncMock(return_value=(Decimal(1_000), type("B", (), {"msats": Decimal(1_000)})())),
+    )
+    monkeypatch.setattr("v4vapp_backend_v2.process.balance_request.send_transfer", send)
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.get_verified_hive_client",
+        AsyncMock(return_value=(object(), "v4vapp")),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.leftover_transfer_already_queued",
+        AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(Transfer, "add_reply", fake_add_reply)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "gid"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "sid"), raising=False)
+
+    await reply_with_balance_request(transfer, nobroadcast=True)
+    send.assert_not_called()
+    assert transfer.change_memo == "stored reply"
+    assert recorded["reply_id"] == "gid_leftover_pending"

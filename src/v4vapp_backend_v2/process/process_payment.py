@@ -155,11 +155,26 @@ async def hive_payment_conversion_msats(
     return recovery.net_msats
 
 
+def _receipt_server_id(tracked_op: TransferBase) -> str:
+    """Server account that holds this Hive or HBD deposit.
+
+    A deposit is booked on ``to_account`` only when that account is one of the
+    configured servers, including a server that is not this process's primary
+    account. A customer account is not used as the server side of the liability.
+    """
+    to_account = str(getattr(tracked_op, "to_account", "") or "")
+    configured = InternalConfig().config.hive_config.server_account_names
+    if to_account and to_account in configured:
+        return to_account
+    return InternalConfig().server_id or ""
+
+
 async def recover_negative_keepsats_from_receipt(
     tracked_op: TransferBase,
     cust_id: str,
     nobroadcast: bool = False,
     quote: QuoteResponse | None = None,
+    balance_msats: Decimal | None = None,
 ) -> Decimal:
     """Clear a negative keepsats balance from a Hive or HBD receipt being returned.
 
@@ -172,7 +187,8 @@ async def recover_negative_keepsats_from_receipt(
     ``change_amount`` means that conversion already ran. A closed Hive to
     Lightning gateway cannot convert, so this returns 0 and the receipt is
     returned in full. ``HiveConversionPaused`` is re-raised so the caller does
-    not send a second refund.
+    not send a second refund. ``balance_msats`` skips a second keepsats lookup
+    when the caller already has the raw balance.
 
     A failure before any recovery ledger row is written returns 0, and the
     original Hive or HBD still goes back. A failure after a row is written,
@@ -206,10 +222,12 @@ async def recover_negative_keepsats_from_receipt(
         return Decimal(0)
 
     try:
-        _, account_balance = await keepsats_balance(cust_id)
+        if balance_msats is None:
+            _, account_balance = await keepsats_balance(cust_id)
+            balance_msats = account_balance.msats
         recovery = net_msats_recovering_negative_balance(
             payment_cost_msats=Decimal(0),
-            balance_msats=account_balance.msats,
+            balance_msats=balance_msats,
             amount_minus_minimum=tracked_op.amount.minus_minimum,
             quote=quote,
             from_currency=Currency(tracked_op.amount.symbol_lower),
@@ -226,7 +244,7 @@ async def recover_negative_keepsats_from_receipt(
     if recovery.recovered_msats <= 0:
         return Decimal(0)
 
-    server_id = getattr(tracked_op, "to_account", None)
+    server_id = _receipt_server_id(tracked_op)
     if not server_id:
         logger.warning(
             f"No server account on § {tracked_op.short_id}, "
@@ -237,7 +255,7 @@ async def recover_negative_keepsats_from_receipt(
 
     logger.info(
         f"Recovering negative keepsats for {cust_id} from Hive receipt: "
-        f"balance {account_balance.msats:,.0f} msats, "
+        f"balance {balance_msats:,.0f} msats, "
         f"converting {recovery.recovered_msats:,.0f} msats "
         f"({recovery.change_before:.3f} -> {recovery.change_after:.3f} {symbol}) "
         f"§ {tracked_op.short_id}",

@@ -18,6 +18,7 @@ from v4vapp_backend_v2.accounting.ledger_entry_class import (
     LedgerEntry,
     LedgerEntryDuplicateException,
 )
+from v4vapp_backend_v2.config.setup import InternalConfig
 from v4vapp_backend_v2.conversion.calculate import (
     MINIMUM_CHANGE,
     hive_to_keepsats_calc,
@@ -225,7 +226,7 @@ def _receipt(deposit: str = "20.000 HIVE", change_amount=None):
     return SimpleNamespace(
         amount=AmountPyd(amount=Amount(deposit)),
         change_amount=change_amount,
-        to_account="v4vapp",
+        to_account="devser.v4vapp",
         timestamp=datetime.now(tz=UTC),
         short_id="6113_3c8199_1",
         log_extra={"short_id": "6113_3c8199_1"},
@@ -263,7 +264,68 @@ async def test_receipt_recovery_converts_the_debt():
     assert recovered == expected.recovered_msats
     assert convert.await_args.kwargs["msats"] == expected.net_msats
     assert convert.await_args.kwargs["cust_id"] == "canelo23"
-    assert convert.await_args.kwargs["server_id"] == "v4vapp"
+    assert convert.await_args.kwargs["server_id"] == "devser.v4vapp"
+
+
+async def test_receipt_recovery_does_not_book_a_customer_as_the_server():
+    tracked_op = _receipt()
+    tracked_op.to_account = "alice"
+    balance = SimpleNamespace(msats=Decimal(-434_393))
+    convert = AsyncMock()
+    with (
+        patch(
+            "v4vapp_backend_v2.process.process_payment.hive_to_lightning_gateway_closed",
+            return_value=False,
+        ),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.keepsats_balance",
+            new_callable=AsyncMock,
+            return_value=(Decimal(-434_393), balance),
+        ),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.conversion_hive_to_keepsats",
+            convert,
+        ),
+    ):
+        await recover_negative_keepsats_from_receipt(
+            tracked_op=tracked_op,
+            cust_id="canelo23",
+            quote=last_quote(),
+        )
+
+    assert convert.await_args.kwargs["server_id"] == InternalConfig().server_id
+    assert convert.await_args.kwargs["server_id"] != "alice"
+
+
+async def test_receipt_recovery_uses_a_balance_the_caller_already_fetched():
+    tracked_op = _receipt()
+    convert = AsyncMock()
+    lookup = AsyncMock(side_effect=AssertionError("balance was already fetched"))
+    with (
+        patch(
+            "v4vapp_backend_v2.process.process_payment.hive_to_lightning_gateway_closed",
+            return_value=False,
+        ),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.keepsats_balance",
+            lookup,
+        ),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.conversion_hive_to_keepsats",
+            convert,
+        ),
+    ):
+        recovered = await recover_negative_keepsats_from_receipt(
+            tracked_op=tracked_op,
+            cust_id="canelo23",
+            quote=last_quote(),
+            balance_msats=Decimal(-434_393),
+        )
+
+    lookup.assert_not_called()
+    expected = _recover("20.000 HIVE", 0, -434_393)
+    assert recovered == expected.recovered_msats
+    assert convert.await_args.kwargs["msats"] == expected.net_msats
 
 
 async def test_receipt_recovery_skips_a_non_negative_balance():

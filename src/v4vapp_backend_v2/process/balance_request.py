@@ -15,8 +15,11 @@ from v4vapp_backend_v2.hive.hive_extras import (
     send_transfer,
 )
 from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
-from v4vapp_backend_v2.hive_models.op_transfer import TransferBase
-from v4vapp_backend_v2.process.hive_notification import check_for_outstanding_hive_balance
+from v4vapp_backend_v2.process.hive_notification import (
+    check_for_outstanding_hive_balance,
+    leftover_transfer_already_queued,
+    record_leftover_transfer_pending,
+)
 
 
 async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: bool = False) -> None:
@@ -41,28 +44,28 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
     prior_change = getattr(transfer, "change_amount", None)
     prior_change_set = bool(prior_change and getattr(prior_change, "beam", None))
     recovered_msats = Decimal(0)
-    if isinstance(transfer, TransferBase):
-        try:
-            # Lazy import: process_payment imports reply_with_hive.
-            from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
-            from v4vapp_backend_v2.process.process_payment import (
-                ReceiptRecoveryBooked,
-                record_receipt_recovery_booked,
-                recover_negative_keepsats_from_receipt,
-            )
+    try:
+        # Lazy import: process_payment imports reply_with_hive.
+        from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
+        from v4vapp_backend_v2.process.process_payment import (
+            ReceiptRecoveryBooked,
+            record_receipt_recovery_booked,
+            recover_negative_keepsats_from_receipt,
+        )
 
-            recovered_msats = await recover_negative_keepsats_from_receipt(
-                tracked_op=transfer,
-                cust_id=transfer.cust_id,
-                nobroadcast=nobroadcast,
-            )
-        except HiveConversionPaused:
-            # The closed gateway already returned the deposit.
-            return
-        except ReceiptRecoveryBooked as exc:
-            # Ledger rows exist. Sending the original deposit would pay it twice.
-            await record_receipt_recovery_booked(transfer, exc)
-            return
+        recovered_msats = await recover_negative_keepsats_from_receipt(
+            tracked_op=transfer,
+            cust_id=transfer.cust_id,
+            nobroadcast=nobroadcast,
+            balance_msats=account_balance.msats,
+        )
+    except HiveConversionPaused:
+        # The closed gateway already returned the deposit.
+        return
+    except ReceiptRecoveryBooked as exc:
+        # Ledger rows exist. Sending the original deposit would pay it twice.
+        await record_receipt_recovery_booked(transfer, exc)
+        return
     change_amount = getattr(transfer, "change_amount", None)
     change_from_this_call = bool(
         not prior_change_set and change_amount and getattr(change_amount, "beam", None)
@@ -98,7 +101,13 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
             **transfer.log_extra,
         },
     )
-    transfer.change_memo = json.dumps(return_details_dict, ensure_ascii=False)
+    # A retry must keep the memo that was stored with the failed send.
+    # Rebuilding it changes the pending key, and the resend would pay twice.
+    stored_memo = getattr(transfer, "change_memo", None) if prior_change_set else None
+    if stored_memo:
+        transfer.change_memo = str(stored_memo)
+    else:
+        transfer.change_memo = json.dumps(return_details_dict, ensure_ascii=False)
     if prior_change_set:
         adjusted_amount = amount
     else:
@@ -107,8 +116,18 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
         )
     transfer.change_amount = AmountPyd(amount=adjusted_amount)
     await transfer.save()
+    server_account_name = ""
     try:
         hive_client, server_account_name = await get_verified_hive_client(nobroadcast=nobroadcast)
+        if await leftover_transfer_already_queued(
+            from_account=server_account_name,
+            to_account=transfer.cust_id,
+            amount=adjusted_amount,
+            memo=transfer.change_memo,
+            is_private=transfer.balance_request_private,
+        ):
+            await record_leftover_transfer_pending(transfer)
+            return
         trx = await send_transfer(
             hive_client=hive_client,
             from_account=server_account_name,
@@ -118,6 +137,19 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
             is_private=transfer.balance_request_private,
         )
     except HiveTransferError as e:
+        if await leftover_transfer_already_queued(
+            from_account=server_account_name,
+            to_account=transfer.cust_id,
+            amount=adjusted_amount,
+            memo=transfer.change_memo,
+            is_private=transfer.balance_request_private,
+        ):
+            logger.error(
+                f"Balance reply queued for resend: {e}",
+                extra={"notification": True, **transfer.log_extra},
+            )
+            await record_leftover_transfer_pending(transfer, e)
+            return
         error_message = f"Failed to send Hive transfer: {e}"
         logger.error(
             error_message,

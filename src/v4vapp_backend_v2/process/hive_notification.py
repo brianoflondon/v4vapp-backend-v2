@@ -16,6 +16,7 @@ from v4vapp_backend_v2.hive.hive_extras import (
     get_hive_amount_from_trx_reply,
     get_verified_hive_client,
     get_verified_hive_client_for_accounts,
+    pending_transfer_unique_key,
     send_custom_json,
     send_transfer,
 )
@@ -23,7 +24,10 @@ from v4vapp_backend_v2.hive_models.account_name_type import AccName
 from v4vapp_backend_v2.hive_models.custom_json_data import KeepsatsTransfer
 from v4vapp_backend_v2.hive_models.magi_json_data import VSCCall
 from v4vapp_backend_v2.hive_models.op_transfer import TransferBase
-from v4vapp_backend_v2.hive_models.pending_transaction_class import PendingCustomJson
+from v4vapp_backend_v2.hive_models.pending_transaction_class import (
+    PendingCustomJson,
+    PendingTransaction,
+)
 from v4vapp_backend_v2.hive_models.return_details_class import HiveReturnDetails, ReturnAction
 from v4vapp_backend_v2.magi.magi_balances import get_magi_btc_balance_by_account
 from v4vapp_backend_v2.models.tracked_forward_models import TrackedForwardEvent
@@ -69,6 +73,60 @@ async def check_for_outstanding_hive_balance(cust_id: CustIDType, amount: Amount
     to_send = max(to_send, Amount(f"0.001 {amount.symbol}"))
 
     return to_send
+
+
+async def leftover_transfer_already_queued(
+    from_account: str,
+    to_account: str,
+    amount: Amount,
+    memo: str,
+    is_private: bool = False,
+) -> bool:
+    """True when send_transfer already stored this exact transfer for resend."""
+    stored_memo = f"#{memo}" if is_private else memo
+    key = pending_transfer_unique_key(from_account, to_account, amount, stored_memo)
+    try:
+        return await PendingTransaction.find(unique_key=key) is not None
+    except Exception:
+        logger.exception(
+            f"Could not check the pending Hive transfer {from_account} -> {to_account}",
+            extra={"notification": False},
+        )
+        return False
+
+
+async def record_leftover_transfer_pending(
+    tracked_op: Any, error: BaseException | None = None
+) -> None:
+    """Mark a booked recovery whose leftover Hive transfer is waiting to be resent.
+
+    A later follow-on sees this reply and does not send the deposit again.
+    The pending resend loop delivers the one leftover transfer.
+    """
+    reply_id = f"{getattr(tracked_op, 'group_id', '') or 'receipt'}_leftover_pending"
+    message = (
+        "Keepsats recovery is booked; the leftover Hive or HBD transfer "
+        "is queued and will be resent"
+    )
+    try:
+        tracked_op.add_reply(
+            reply_id=reply_id,
+            reply_type=ReplyType.HIVE_ERROR,
+            reply_error=str(error) if error else message,
+            reply_message=message,
+        )
+        await tracked_op.save()
+    except ValueError:
+        logger.info(
+            f"Leftover-pending reply already recorded § {getattr(tracked_op, 'short_id', '')}",
+            extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+        )
+    except Exception:
+        logger.exception(
+            f"Could not record that the leftover Hive transfer is queued "
+            f"§ {getattr(tracked_op, 'short_id', '')}",
+            extra={"notification": True, **getattr(tracked_op, "log_extra", {})},
+        )
 
 
 def _refund_returns_the_receipt(details: HiveReturnDetails) -> bool:
@@ -251,6 +309,19 @@ async def reply_with_hive(details: HiveReturnDetails, nobroadcast: bool = False)
             adjusted_amount = await check_for_outstanding_hive_balance(
                 cust_id=details.pay_to_cust_id, amount=amount
             )
+        # send_transfer stores this row before it broadcasts, and the pending
+        # resend loop retries it. A second send of a booked leftover would pay
+        # the Hive again. TODO #151 still covers recording the reply when that
+        # resend succeeds.
+        leftover_booked = bool(getattr(details.tracked_op, "change_amount", None))
+        if leftover_booked and await leftover_transfer_already_queued(
+            from_account=server_account_name,
+            to_account=details.pay_to_cust_id,
+            amount=adjusted_amount,
+            memo=memo,
+        ):
+            await record_leftover_transfer_pending(details.tracked_op)
+            return {}
         try:
             trx = await send_transfer(
                 hive_client=hive_client,
@@ -260,6 +331,18 @@ async def reply_with_hive(details: HiveReturnDetails, nobroadcast: bool = False)
                 memo=memo,
             )
         except HiveTransferError as e:
+            if leftover_booked and await leftover_transfer_already_queued(
+                from_account=server_account_name,
+                to_account=details.pay_to_cust_id,
+                amount=adjusted_amount,
+                memo=memo,
+            ):
+                logger.error(
+                    f"Leftover Hive transfer queued for resend: {e}",
+                    extra={"notification": True, **details.tracked_op.log_extra},
+                )
+                await record_leftover_transfer_pending(details.tracked_op, e)
+                return {}
             error_message = f"Failed to send Hive transfer: {e}"
             logger.error(
                 error_message,

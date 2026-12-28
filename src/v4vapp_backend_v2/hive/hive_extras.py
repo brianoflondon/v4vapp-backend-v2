@@ -1297,6 +1297,13 @@ async def send_pending(
     )
 
 
+def pending_transfer_unique_key(
+    from_account: str, to_account: str, amount: Amount, memo: str
+) -> str:
+    """Key of the pending row ``send_transfer`` stores for this exact transfer."""
+    return f"{from_account}_{to_account}_{amount}_{memo}"
+
+
 async def send_transfer(
     to_account: str,
     amount: Amount,
@@ -1379,7 +1386,7 @@ async def send_transfer(
             memo=memo,
             nobroadcast=nobroadcast,
             is_private=is_private,
-            unique_key=f"{from_account}_{to_account}_{amount}_{memo}",
+            unique_key=pending_transfer_unique_key(from_account, to_account, amount, memo),
             in_flight=True,
             in_flight_since=datetime.now(tz=UTC),
         ).save()

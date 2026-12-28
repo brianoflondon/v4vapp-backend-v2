@@ -7,6 +7,7 @@ import pytest
 from nectar.amount import Amount
 
 from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
+from v4vapp_backend_v2.hive.hive_extras import HiveTransferError
 from v4vapp_backend_v2.hive.v4v_config import V4VConfig
 from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
 from v4vapp_backend_v2.hive_models.op_transfer import Transfer
@@ -209,6 +210,10 @@ async def test_refund_of_a_hive_receipt_clears_negative_keepsats(monkeypatch):
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.hive_notification.check_for_outstanding_hive_balance",
         AsyncMock(side_effect=lambda cust_id, amount: amount),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.PendingTransaction.find",
+        AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.hive_notification.get_hive_amount_from_trx_reply",
@@ -433,6 +438,98 @@ async def test_refund_does_not_convert_when_the_leftover_cannot_be_sent(
 
     assert called["recover"] is False
     assert called["custom"] is True
+
+
+def _patch_reply_shell(monkeypatch, recorded: dict):
+    def fake_add_reply(self, **kwargs):
+        recorded.update(kwargs)
+
+    monkeypatch.setattr(Transfer, "add_reply", fake_add_reply)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "dummy_group"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "dummy_short"), raising=False)
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.LockStr.is_hive",
+        True,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.get_verified_hive_client",
+        AsyncMock(return_value=(object(), "server")),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.check_for_outstanding_hive_balance",
+        AsyncMock(side_effect=lambda cust_id, amount: amount),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        AsyncMock(return_value=Decimal(0)),
+    )
+
+
+@pytest.mark.asyncio
+async def test_refund_does_not_send_a_leftover_that_is_already_queued(monkeypatch):
+    send = AsyncMock()
+    recorded = {}
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_transfer",
+        send,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.PendingTransaction.find",
+        AsyncMock(return_value=object()),
+    )
+    _patch_reply_shell(monkeypatch, recorded)
+
+    deposit = AmountPyd(amount=Amount("20.000 HIVE"))
+    op = _deposit()
+    op.amount = deposit
+    op.change_amount = AmountPyd(amount=Amount("19.000 HIVE"))
+    details = HiveReturnDetails(
+        tracked_op=op,
+        original_memo="deposit",
+        action=ReturnAction.REFUND,
+        reason_str="Processing error: over the limit",
+        amount=deposit,
+        pay_to_cust_id="alice",
+    )
+    assert await reply_with_hive(details) == {}
+    send.assert_not_called()
+    assert recorded["reply_id"] == "dummy_group_leftover_pending"
+    assert "queued and will be resent" in recorded["reply_message"]
+
+
+@pytest.mark.asyncio
+async def test_failed_leftover_send_is_left_on_the_resend_queue(monkeypatch):
+    send = AsyncMock(side_effect=HiveTransferError("not enough hive"))
+    recorded = {}
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_transfer",
+        send,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.PendingTransaction.find",
+        AsyncMock(side_effect=[None, object()]),
+    )
+    _patch_reply_shell(monkeypatch, recorded)
+
+    deposit = AmountPyd(amount=Amount("20.000 HIVE"))
+    op = _deposit()
+    op.amount = deposit
+    op.change_amount = AmountPyd(amount=Amount("19.000 HIVE"))
+    details = HiveReturnDetails(
+        tracked_op=op,
+        original_memo="deposit",
+        action=ReturnAction.REFUND,
+        reason_str="Processing error: over the limit",
+        amount=deposit,
+        pay_to_cust_id="alice",
+    )
+    assert await reply_with_hive(details) == {}
+    send.assert_called_once()
+    assert recorded["reply_id"] == "dummy_group_leftover_pending"
+    assert "not enough hive" in recorded["reply_error"]
 
 
 @pytest.mark.asyncio
