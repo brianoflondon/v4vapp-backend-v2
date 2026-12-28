@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
+from typing import NamedTuple
 
 from nectar.amount import Amount
 from pydantic import BaseModel
@@ -289,6 +290,95 @@ def hive_to_keepsats_calc(
         balance=Decimal(balance),
     )
     return answer
+
+
+# The Hive reply path sends at least 0.001 of the deposit symbol. Leave that
+# much unconverted so the receipt is still backed by Hive or HBD.
+MINIMUM_CHANGE = Decimal("0.001")
+
+
+class NegativeKeepsatsRecovery(NamedTuple):
+    """Extra net msats taken from change to repay a negative keepsats balance."""
+
+    net_msats: Decimal
+    recovered_msats: Decimal
+    change_before: Decimal
+    change_after: Decimal
+
+
+def net_msats_recovering_negative_balance(
+    payment_cost_msats: Decimal,
+    balance_msats: Decimal,
+    amount_minus_minimum: Amount,
+    quote: QuoteResponse,
+    from_currency: Currency,
+    original: Decimal,
+) -> NegativeKeepsatsRecovery:
+    """Net msats to convert so change repays a negative keepsats balance.
+
+    ``payment_cost_msats`` is the Lightning invoice plus the route fee already
+    paid. ``balance_msats`` is the customer's keepsats balance. A balance that
+    is not negative returns the payment cost and recovers nothing.
+
+    A negative balance converts extra net msats out of the Hive or HBD that
+    would have been returned as change. The service fee on those extra msats
+    also comes out of the change, so the customer receives the recovered msats
+    on top of the Lightning payment. Recovery stops when the debt is cleared
+    or when converting one more msat would leave less than 0.001 of change.
+    """
+    cost = Decimal(payment_cost_msats)
+    no_recovery = NegativeKeepsatsRecovery(
+        net_msats=cost,
+        recovered_msats=Decimal(0),
+        change_before=Decimal(0),
+        change_after=Decimal(0),
+    )
+    if balance_msats >= 0 or cost <= 0:
+        return no_recovery
+
+    debt = int((-Decimal(balance_msats)).to_integral_value(rounding=ROUND_UP))
+    if debt <= 0:
+        return no_recovery
+
+    def change_for(extra_msats: int) -> Decimal:
+        result = hive_to_keepsats_calc(
+            msats=cost + Decimal(extra_msats),
+            amount_minus_minimum=amount_minus_minimum,
+            quote=quote,
+            from_currency=from_currency,
+            to_currency=Currency.MSATS,
+            original=original,
+        )
+        return result.change
+
+    change_before = change_for(0)
+    if change_before < MINIMUM_CHANGE:
+        return NegativeKeepsatsRecovery(
+            net_msats=cost,
+            recovered_msats=Decimal(0),
+            change_before=change_before,
+            change_after=change_before,
+        )
+
+    # Change falls as the converted amount rises, so the largest extra that
+    # still leaves MINIMUM_CHANGE is the rightmost feasible point.
+    low = 0
+    high = debt
+    best = 0
+    while low <= high:
+        mid = (low + high) // 2
+        if change_for(mid) >= MINIMUM_CHANGE:
+            best = mid
+            low = mid + 1
+        else:
+            high = mid - 1
+
+    return NegativeKeepsatsRecovery(
+        net_msats=cost + Decimal(best),
+        recovered_msats=Decimal(best),
+        change_before=change_before,
+        change_after=change_for(best),
+    )
 
 
 async def calc_keepsats_to_hive(
