@@ -157,12 +157,20 @@ async def reply_with_hive(details: HiveReturnDetails, nobroadcast: bool = False)
     amount = Amount("0.001 HIVE")
 
     # A returned Hive or HBD receipt clears a negative keepsats balance before
-    # the leftover goes back. Imported here: process_payment imports this module.
-    if details.action == ReturnAction.REFUND and _refund_returns_the_receipt(details):
+    # the leftover goes back. Skip this when the reply is a custom_json: that
+    # path does not send change_amount, so the leftover Hive would stay here.
+    # Imported here: process_payment imports this module.
+    if (
+        details.action == ReturnAction.REFUND
+        and send_hive
+        and not details.force_custom_json
+        and _refund_returns_the_receipt(details)
+    ):
         try:
             from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
             from v4vapp_backend_v2.process.process_payment import (
                 ReceiptRecoveryBooked,
+                record_receipt_recovery_booked,
                 recover_negative_keepsats_from_receipt,
             )
 
@@ -175,8 +183,9 @@ async def reply_with_hive(details: HiveReturnDetails, nobroadcast: bool = False)
         except HiveConversionPaused:
             # The closed-gateway path already sent the one refund.
             return {}
-        except ReceiptRecoveryBooked:
+        except ReceiptRecoveryBooked as exc:
             # Ledger rows exist. Sending the original deposit would pay it twice.
+            await record_receipt_recovery_booked(details.tracked_op, exc)
             return {}
         if details.reason_str and getattr(details.tracked_op, "change_amount", None):
             # The conversion memo would otherwise replace the reason the Hive

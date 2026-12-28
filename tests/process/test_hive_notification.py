@@ -344,6 +344,13 @@ async def test_booked_recovery_does_not_refund_the_deposit(monkeypatch):
         "v4vapp_backend_v2.process.hive_notification.send_transfer",
         send,
     )
+    recorded = {}
+
+    def fake_add_reply(self, **kwargs):
+        recorded.update(kwargs)
+
+    monkeypatch.setattr(Transfer, "add_reply", fake_add_reply)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
     monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
     monkeypatch.setattr(Transfer, "group_id", property(lambda self: "dummy_group"), raising=False)
     monkeypatch.setattr(Transfer, "short_id", property(lambda self: "dummy_short"), raising=False)
@@ -361,6 +368,71 @@ async def test_booked_recovery_does_not_refund_the_deposit(monkeypatch):
     )
     assert await reply_with_hive(details) == {}
     send.assert_not_called()
+    assert recorded["reply_id"] == "dummy_group_recovery_booked"
+    assert recorded["reply_type"] == "hive_error"
+    assert "already on the ledger" in recorded["reply_message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("force_custom_json", "is_hive"),
+    [(True, True), (False, False)],
+)
+async def test_refund_does_not_convert_when_the_leftover_cannot_be_sent(
+    monkeypatch, force_custom_json, is_hive
+):
+    called = {"recover": False}
+
+    async def fake_recover(*args, **kwargs):
+        called["recover"] = True
+        return Decimal(0)
+
+    async def fake_send_custom_json(*args, **kwargs):
+        called["custom"] = True
+        return {"trx_id": "cj"}
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        fake_recover,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_custom_json",
+        fake_send_custom_json,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_transfer",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.LockStr.is_hive",
+        is_hive,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.get_verified_hive_client",
+        AsyncMock(return_value=(object(), "server")),
+    )
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "dummy_group"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "dummy_short"), raising=False)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
+
+    deposit = AmountPyd(amount=Amount("20.000 HIVE"))
+    op = _deposit()
+    op.amount = deposit
+    details = HiveReturnDetails(
+        tracked_op=op,
+        original_memo="deposit",
+        action=ReturnAction.REFUND,
+        reason_str="Processing error: over the limit",
+        amount=deposit,
+        pay_to_cust_id="alice",
+        force_custom_json=force_custom_json,
+    )
+    await reply_with_hive(details)
+
+    assert called["recover"] is False
+    assert called["custom"] is True
 
 
 @pytest.mark.asyncio

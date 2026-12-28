@@ -36,6 +36,10 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
     net_msats, account_balance = await keepsats_balance(
         cust_id=transfer.cust_id, line_items=False, notifications=False
     )
+    # A previous attempt may already have stored the leftover or the
+    # outstanding-adjusted amount. Running the check again would shrink it.
+    prior_change = getattr(transfer, "change_amount", None)
+    prior_change_set = bool(prior_change and getattr(prior_change, "beam", None))
     recovered_msats = Decimal(0)
     if isinstance(transfer, TransferBase):
         try:
@@ -43,6 +47,7 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
             from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
             from v4vapp_backend_v2.process.process_payment import (
                 ReceiptRecoveryBooked,
+                record_receipt_recovery_booked,
                 recover_negative_keepsats_from_receipt,
             )
 
@@ -54,12 +59,18 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
         except HiveConversionPaused:
             # The closed gateway already returned the deposit.
             return
-        except ReceiptRecoveryBooked:
+        except ReceiptRecoveryBooked as exc:
             # Ledger rows exist. Sending the original deposit would pay it twice.
+            await record_receipt_recovery_booked(transfer, exc)
             return
     change_amount = getattr(transfer, "change_amount", None)
-    if change_amount and change_amount.beam:
+    change_from_this_call = bool(
+        not prior_change_set and change_amount and getattr(change_amount, "beam", None)
+    )
+    if change_from_this_call:
         amount = change_amount.beam
+    elif prior_change_set:
+        amount = prior_change.beam
 
     # The keepsats credit lands when the custom_json is processed. Show the
     # balance after that credit. A sub-sat debt is zeroed on net_msats, so a
@@ -88,9 +99,12 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
         },
     )
     transfer.change_memo = json.dumps(return_details_dict, ensure_ascii=False)
-    adjusted_amount = await check_for_outstanding_hive_balance(
-        cust_id=transfer.cust_id, amount=amount
-    )
+    if prior_change_set:
+        adjusted_amount = amount
+    else:
+        adjusted_amount = await check_for_outstanding_hive_balance(
+            cust_id=transfer.cust_id, amount=amount
+        )
     transfer.change_amount = AmountPyd(amount=adjusted_amount)
     await transfer.save()
     try:

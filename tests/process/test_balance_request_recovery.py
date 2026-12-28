@@ -154,6 +154,11 @@ async def test_balance_request_stops_when_recovery_is_already_booked(monkeypatch
     async def fake_recover(*args, **kwargs):
         raise ReceiptRecoveryBooked("already booked")
 
+    recorded = {}
+
+    def fake_add_reply(self, **kwargs):
+        recorded.update(kwargs)
+
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
         fake_recover,
@@ -163,7 +168,42 @@ async def test_balance_request_stops_when_recovery_is_already_booked(monkeypatch
         AsyncMock(return_value=(Decimal(-1), type("B", (), {"msats": Decimal(-1)})())),
     )
     monkeypatch.setattr("v4vapp_backend_v2.process.balance_request.send_transfer", send)
+    monkeypatch.setattr(Transfer, "add_reply", fake_add_reply)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
     monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "gid"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "sid"), raising=False)
 
     await reply_with_balance_request(_transfer(), nobroadcast=True)
     send.assert_not_called()
+    assert recorded["reply_id"] == "gid_recovery_booked"
+    assert recorded["reply_type"] == "hive_error"
+    assert "already on the ledger" in recorded["reply_message"]
+
+
+@pytest.mark.asyncio
+async def test_balance_request_does_not_recheck_an_existing_change(monkeypatch):
+    """A retry must send the stored amount and must not shrink it again."""
+    sent = {}
+    transfer = _transfer()
+    transfer.change_amount = AmountPyd(amount=Amount("10.000 HIVE"))
+
+    async def fail_outstanding(cust_id, amount):
+        raise AssertionError("outstanding check must not run on a stored change")
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        AsyncMock(return_value=Decimal(0)),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.keepsats_balance",
+        AsyncMock(return_value=(Decimal(1_000), type("B", (), {"msats": Decimal(1_000)})())),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.check_for_outstanding_hive_balance",
+        fail_outstanding,
+    )
+    _patch_send(monkeypatch, sent)
+
+    await reply_with_balance_request(transfer, nobroadcast=True)
+    assert str(sent["transfer"]["amount"]) == "10.000 HIVE"

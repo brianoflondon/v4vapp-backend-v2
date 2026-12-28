@@ -50,6 +50,38 @@ class ReceiptRecoveryBooked(Exception):
     """The receipt conversion is already on the ledger, so the full deposit must not be refunded."""
 
 
+async def record_receipt_recovery_booked(tracked_op: TransferBase, error: BaseException) -> None:
+    """Mark the operation so a stuck receipt is visible without reading the logs.
+
+    A later follow-on sees this Hive error and does not refund the deposit again.
+    A second attempt keeps the existing reply.
+    """
+    reply_id = f"{getattr(tracked_op, 'group_id', '') or 'receipt'}_recovery_booked"
+    message = (
+        "Keepsats recovery is already on the ledger; "
+        "the Hive or HBD receipt was not refunded"
+    )
+    try:
+        tracked_op.add_reply(
+            reply_id=reply_id,
+            reply_type=ReplyType.HIVE_ERROR,
+            reply_error=str(error),
+            reply_message=message,
+        )
+        await tracked_op.save()
+    except ValueError:
+        logger.info(
+            f"Recovery-booked reply already recorded § {getattr(tracked_op, 'short_id', '')}",
+            extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+        )
+    except Exception:
+        logger.exception(
+            f"Could not record that keepsats recovery is booked "
+            f"§ {getattr(tracked_op, 'short_id', '')}",
+            extra={"notification": True, **getattr(tracked_op, "log_extra", {})},
+        )
+
+
 def _recovery_ledger_group_ids(group_id: str) -> list[str]:
     """Group ids written while converting part of a receipt to keepsats."""
     suffixes = (
