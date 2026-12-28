@@ -14,6 +14,7 @@ from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConv, CryptoConver
 from v4vapp_backend_v2.helpers.crypto_prices import QuoteResponse
 from v4vapp_backend_v2.helpers.currency_class import Currency
 from v4vapp_backend_v2.helpers.general_purpose_funcs import format_time_delta
+from v4vapp_backend_v2.lnd_grpc.payment_log import payment_dict_for_log
 from v4vapp_backend_v2.models.custom_records import DecodedCustomRecord, decode_all_custom_records
 from v4vapp_backend_v2.models.pydantic_helpers import BSONInt64, convert_datetime_fields
 from v4vapp_backend_v2.process.lock_str_class import CustIDType
@@ -462,8 +463,10 @@ class Payment(TrackedBaseModel):
         Returns:
             dict: A dictionary with additional information for logging.
         """
+        # Compact htlcs on the dumped copy. save() still writes the full model.
+        dumped = self.model_dump(exclude_none=True, exclude_unset=True, by_alias=True)
         return {
-            "payment": self.model_dump(exclude_none=True, exclude_unset=True, by_alias=True),
+            "payment": payment_dict_for_log(dumped),
             "group_id": self.payment_hash,
             "log_str": self.log_str,
         }
