@@ -47,6 +47,7 @@ from v4vapp_backend_v2.lnd_grpc.lnd_functions import (
     get_channel_name,
     get_node_alias_from_pay_request,
 )
+from v4vapp_backend_v2.lnd_grpc.payment_log import payment_dict_for_log
 from v4vapp_backend_v2.models.invoice_models import Invoice, InvoiceState, ListInvoiceResponse
 from v4vapp_backend_v2.models.lnd_balance_models import NodeBalances
 from v4vapp_backend_v2.models.payment_models import (
@@ -536,12 +537,17 @@ async def track_events(
             ans_dict["forward_success"] = forward_success
             if NOTIFICATION_QUITE_MODE:
                 notification = False
+            # Log a compact copy. ans_dict keeps the full event for model_validate.
+            log_ans_dict = {
+                **ans_dict,
+                "htlc_event_dict": payment_dict_for_log(htlc_event_dict),
+            }
             logger.info(
                 f"{lnd_client.icon} {message_str}",
                 extra={
                     "notification": notification,
                     "silent": silent,
-                    type(htlc_event).__name__: ans_dict,
+                    type(htlc_event).__name__: log_ans_dict,
                     "incoming_invoice": invoice_dict if incoming_invoice else None,
                 },
             )
@@ -879,7 +885,11 @@ async def payment_report(
             f"{creation_date:%H:%M:%S} status: {status} "
             f"{htlc_event.payment_hash}"
         ),
-        extra={"payment": MessageToDict(htlc_event, preserving_proto_field_name=True)},
+        extra={
+            "payment": payment_dict_for_log(
+                MessageToDict(htlc_event, preserving_proto_field_name=True)
+            )
+        },
     )
 
 

@@ -11,6 +11,7 @@ import v4vapp_backend_v2.lnd_grpc.lightning_pb2 as lnrpc
 import v4vapp_backend_v2.lnd_grpc.router_pb2 as routerrpc
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
 from v4vapp_backend_v2.lnd_grpc.lnd_client import LNDClient
+from v4vapp_backend_v2.lnd_grpc.payment_log import payment_dict_for_log
 
 config = InternalConfig().config
 
@@ -106,7 +107,7 @@ async def send_payment_v2(
                 f"Failure {lnrpc.PaymentFailureReason.Name(payment.failure_reason)}",
                 extra={
                     "notification": False,
-                    "payment": payment_dict,
+                    "payment": payment_dict_for_log(payment_dict),
                 },
             )
 

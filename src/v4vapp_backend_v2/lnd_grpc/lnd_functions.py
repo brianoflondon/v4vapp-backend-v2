@@ -13,6 +13,7 @@ from v4vapp_backend_v2.config.setup import InternalConfig, logger
 from v4vapp_backend_v2.grpc_models.lnd_events_group import LndChannelName
 from v4vapp_backend_v2.lnd_grpc.lnd_client import LNDClient
 from v4vapp_backend_v2.lnd_grpc.lnd_errors import LNDConnectionError
+from v4vapp_backend_v2.lnd_grpc.payment_log import payment_dict_for_log
 from v4vapp_backend_v2.models.pay_req import PayReq
 from v4vapp_backend_v2.models.payment_models import ListPaymentsResponse, Payment
 
@@ -694,7 +695,7 @@ async def log_payment_in_process(payment_id: str, response_queue: asyncio.Queue)
                     f"{payment_id} Status: {status} - Failure {failure_reason}",
                     extra={
                         "notification": False,
-                        "payment_dict": payment_dict,
+                        "payment_dict": payment_dict_for_log(payment_dict),
                     },
                 )
                 response_queue.task_done()
