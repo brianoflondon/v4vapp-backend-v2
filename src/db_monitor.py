@@ -40,6 +40,7 @@ from v4vapp_backend_v2.helpers.opening_balances import (
     reset_exchange_opening_balance,
     reset_lightning_opening_balance,
 )
+from v4vapp_backend_v2.lnd_grpc.payment_log import payment_dict_for_log
 from v4vapp_backend_v2.magi.magi_classes import (
     MagiIdentityInconsistency,
     assert_magi_identity_ready,
@@ -430,6 +431,25 @@ async def subscribe_stream(
         return outcome
 
 
+def change_for_log(change: Mapping[str, Any], collection_name: str) -> Mapping[str, Any]:
+    """Return a log copy of a payments change, with ``htlcs`` compacted.
+
+    A long payment retry stores every attempt on ``fullDocument.htlcs``. That
+    array alone has exceeded 100 KB on one JSON line. ``payment_dict_for_log``
+    keeps the rest of the document and replaces the attempts with ``htlc_count``,
+    a short failure record, and the full route on the succeeded or final HTLC.
+    Other collections are returned as-is. The original event is not mutated.
+    """
+    if collection_name != "payments":
+        return change
+    full_document = change.get("fullDocument")
+    if not isinstance(full_document, Mapping):
+        return change
+    logged = dict(change)
+    logged["fullDocument"] = payment_dict_for_log(full_document)
+    return logged
+
+
 async def _consume_change_stream(
     collection_name: str = "invoices",
     pipeline: Sequence[Mapping[str, Any]] | None = None,
@@ -515,7 +535,10 @@ async def _consume_change_stream(
                     group_id = full_document.get("group_id", None) or ""
                     logger.info(
                         f"{ICON}✳️ Change detected in {collection_name} {group_id}",
-                        extra={"notification": False, "change": change},
+                        extra={
+                            "notification": False,
+                            "change": change_for_log(change, collection_name),
+                        },
                     )
                     if ignore_changes(change, collection_name=collection_name):
                         pass
