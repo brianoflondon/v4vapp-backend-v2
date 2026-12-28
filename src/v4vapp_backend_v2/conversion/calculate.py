@@ -317,14 +317,18 @@ def net_msats_recovering_negative_balance(
     """Net msats to convert so change repays a negative keepsats balance.
 
     ``payment_cost_msats`` is the Lightning invoice plus the route fee already
-    paid. ``balance_msats`` is the customer's keepsats balance. A balance that
-    is not negative returns the payment cost and recovers nothing.
+    paid. Pass 0 when the receipt itself is being returned and there is no
+    Lightning payment to book. ``balance_msats`` is the customer's keepsats
+    balance. A balance that is not negative returns the payment cost and
+    recovers nothing.
 
     A negative balance converts extra net msats out of the Hive or HBD that
     would have been returned as change. The service fee on those extra msats
-    also comes out of the change, so the customer receives the recovered msats
-    on top of the Lightning payment. Recovery stops when the debt is cleared
-    or when converting one more msat would leave less than 0.001 of change.
+    also comes out of the change. Recovery stops when the debt is cleared or
+    when converting one more msat would leave less than 0.001 of change.
+
+    ``hive_to_keepsats_calc`` treats msats of 0 as "convert the whole receipt",
+    so a net of zero is reported as the untouched deposit.
     """
     cost = Decimal(payment_cost_msats)
     no_recovery = NegativeKeepsatsRecovery(
@@ -333,7 +337,7 @@ def net_msats_recovering_negative_balance(
         change_before=Decimal(0),
         change_after=Decimal(0),
     )
-    if balance_msats >= 0 or cost <= 0:
+    if balance_msats >= 0 or cost < 0:
         return no_recovery
 
     debt = int((-Decimal(balance_msats)).to_integral_value(rounding=ROUND_UP))
@@ -341,8 +345,13 @@ def net_msats_recovering_negative_balance(
         return no_recovery
 
     def change_for(extra_msats: int) -> Decimal:
+        net = cost + Decimal(extra_msats)
+        # msats of 0 means convert everything, which is the opposite of
+        # "nothing has been taken from this receipt yet".
+        if net <= 0:
+            return original
         result = hive_to_keepsats_calc(
-            msats=cost + Decimal(extra_msats),
+            msats=net,
             amount_minus_minimum=amount_minus_minimum,
             quote=quote,
             from_currency=from_currency,

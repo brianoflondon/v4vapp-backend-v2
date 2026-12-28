@@ -19,6 +19,7 @@ from v4vapp_backend_v2.conversion.calculate import net_msats_recovering_negative
 from v4vapp_backend_v2.conversion.hive_to_keepsats import (
     HiveConversionPaused,
     conversion_hive_to_keepsats,
+    hive_to_lightning_gateway_closed,
 )
 from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConversion
 from v4vapp_backend_v2.helpers.crypto_prices import QuoteResponse
@@ -94,6 +95,109 @@ async def hive_payment_conversion_msats(
         extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
     )
     return recovery.net_msats
+
+
+async def recover_negative_keepsats_from_receipt(
+    tracked_op: TransferBase,
+    cust_id: str,
+    nobroadcast: bool = False,
+    quote: QuoteResponse | None = None,
+) -> Decimal:
+    """Clear a negative keepsats balance from a Hive or HBD receipt being returned.
+
+    Converts enough of the deposit that the customer is credited the debt, and
+    leaves at least 0.001 of the deposit symbol. The caller then returns
+    ``tracked_op.change_amount``, which this conversion sets to the leftover.
+
+    A Lightning payment that already succeeded recovers from its own change in
+    ``hive_payment_conversion_msats`` and must not run this again: an existing
+    ``change_amount`` means that conversion already ran. A closed Hive to
+    Lightning gateway cannot convert, so this returns 0 and the receipt is
+    returned in full. ``HiveConversionPaused`` is re-raised so the caller does
+    not send a second refund. Any other failure is logged and returns 0, and
+    the original Hive or HBD still goes back.
+    """
+    if hive_to_lightning_gateway_closed():
+        return Decimal(0)
+    if not cust_id:
+        return Decimal(0)
+
+    symbol = str(getattr(tracked_op.amount, "symbol", "") or "").upper()
+    if symbol not in {"HIVE", "HBD"}:
+        return Decimal(0)
+    if getattr(tracked_op, "change_amount", None):
+        return Decimal(0)
+
+    if quote is None:
+        try:
+            quote = await TrackedBaseModel.nearest_quote(tracked_op.timestamp)
+        except Exception:
+            logger.exception(
+                f"Could not quote a negative keepsats recovery for {cust_id} "
+                f"§ {getattr(tracked_op, 'short_id', '')}",
+                extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+            )
+            return Decimal(0)
+    if quote is None:
+        return Decimal(0)
+
+    try:
+        _, account_balance = await keepsats_balance(cust_id)
+        recovery = net_msats_recovering_negative_balance(
+            payment_cost_msats=Decimal(0),
+            balance_msats=account_balance.msats,
+            amount_minus_minimum=tracked_op.amount.minus_minimum,
+            quote=quote,
+            from_currency=Currency(tracked_op.amount.symbol_lower),
+            original=Decimal(str(tracked_op.amount.amount_decimal)),
+        )
+    except Exception:
+        logger.exception(
+            f"Could not recover a negative keepsats balance for {cust_id} "
+            f"from Hive receipt § {tracked_op.short_id}",
+            extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+        )
+        return Decimal(0)
+
+    if recovery.recovered_msats <= 0:
+        return Decimal(0)
+
+    server_id = getattr(tracked_op, "to_account", None)
+    if not server_id:
+        logger.warning(
+            f"No server account on § {tracked_op.short_id}, "
+            f"skipping negative keepsats recovery for {cust_id}",
+            extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+        )
+        return Decimal(0)
+
+    logger.info(
+        f"Recovering negative keepsats for {cust_id} from Hive receipt: "
+        f"balance {account_balance.msats:,.0f} msats, "
+        f"converting {recovery.recovered_msats:,.0f} msats "
+        f"({recovery.change_before:.3f} -> {recovery.change_after:.3f} {symbol}) "
+        f"§ {tracked_op.short_id}",
+        extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+    )
+    try:
+        await conversion_hive_to_keepsats(
+            server_id=server_id,
+            cust_id=cust_id,
+            tracked_op=tracked_op,
+            msats=recovery.net_msats,
+            nobroadcast=nobroadcast,
+            quote=quote,
+        )
+    except HiveConversionPaused:
+        raise
+    except Exception:
+        logger.exception(
+            f"Negative keepsats recovery failed for {cust_id} "
+            f"§ {tracked_op.short_id}; returning the Hive receipt unchanged",
+            extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+        )
+        return Decimal(0)
+    return recovery.recovered_msats
 
 
 async def process_payment_success(

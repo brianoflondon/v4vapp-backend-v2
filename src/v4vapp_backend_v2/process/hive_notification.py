@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
@@ -70,6 +71,31 @@ async def check_for_outstanding_hive_balance(cust_id: CustIDType, amount: Amount
     return to_send
 
 
+def _refund_returns_the_receipt(details: HiveReturnDetails) -> bool:
+    """True when this refund is sending the Hive or HBD deposit back.
+
+    A failed-payment reply that carries no receipt amount stays at 0.001 and
+    must not be treated as the deposit. Recovering against the deposit in that
+    case would replace the dust reply with the leftover of the whole receipt.
+    """
+    refund = details.amount
+    deposit = getattr(details.tracked_op, "amount", None)
+    if refund is None or deposit is None:
+        return False
+    if not isinstance(details.tracked_op, TransferBase):
+        return False
+    refund_symbol = str(getattr(refund, "symbol", "") or "").upper()
+    deposit_symbol = str(getattr(deposit, "symbol", "") or "").upper()
+    if refund_symbol not in {"HIVE", "HBD"} or refund_symbol != deposit_symbol:
+        return False
+    try:
+        refund_decimal = Decimal(str(refund.amount_decimal))
+        deposit_decimal = Decimal(str(deposit.amount_decimal))
+    except Exception:
+        return False
+    return refund_decimal == deposit_decimal
+
+
 async def reply_with_hive(details: HiveReturnDetails, nobroadcast: bool = False) -> dict[str, str]:
     """
     Processes a Hive return or notification based on the provided details.
@@ -129,6 +155,29 @@ async def reply_with_hive(details: HiveReturnDetails, nobroadcast: bool = False)
     # This is where we will deal with the inbound memo for # clean need to do this.
 
     amount = Amount("0.001 HIVE")
+
+    # A returned Hive or HBD receipt clears a negative keepsats balance before
+    # the leftover goes back. Imported here: process_payment imports this module.
+    if details.action == ReturnAction.REFUND and _refund_returns_the_receipt(details):
+        try:
+            from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
+            from v4vapp_backend_v2.process.process_payment import (
+                recover_negative_keepsats_from_receipt,
+            )
+
+            cust_id = getattr(details.tracked_op, "cust_id", None) or details.pay_to_cust_id
+            await recover_negative_keepsats_from_receipt(
+                tracked_op=details.tracked_op,
+                cust_id=str(cust_id),
+                nobroadcast=nobroadcast,
+            )
+        except HiveConversionPaused:
+            # The closed-gateway path already sent the one refund.
+            return {}
+        if details.reason_str and getattr(details.tracked_op, "change_amount", None):
+            # The conversion memo would otherwise replace the reason the Hive
+            # is coming back. The keepsats custom_json already explains the sats.
+            details.tracked_op.change_memo = details.reason_str
 
     if details.action in [ReturnAction.REFUND, ReturnAction.CHANGE]:
         if details.amount:

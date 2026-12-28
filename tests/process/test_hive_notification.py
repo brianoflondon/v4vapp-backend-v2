@@ -1,9 +1,14 @@
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
+from nectar.amount import Amount
 
+from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
 from v4vapp_backend_v2.hive.v4v_config import V4VConfig
+from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
 from v4vapp_backend_v2.hive_models.op_transfer import Transfer
 from v4vapp_backend_v2.hive_models.return_details_class import HiveReturnDetails, ReturnAction
 from v4vapp_backend_v2.process.hive_notification import reply_with_hive
@@ -143,6 +148,185 @@ async def test_reply_with_hive_force_custom_json(monkeypatch):
     await reply_with_hive(details)
     assert sent["transfer"], "transfer should be used when force flag is cleared"
     assert not sent["custom"], "custom_json should not be used when not forced"
+
+
+def _deposit(amount: str = "20.000 HIVE") -> Transfer:
+    op = Transfer.model_construct(
+        group_id="GID",
+        short_id="SID",
+        op_type="transfer",
+        cust_id="alice",
+        to_account="v4vapp",
+        amount=AmountPyd(amount=Amount(amount)),
+        change_amount=None,
+        change_memo=None,
+        log_extra={},
+    )
+    return op
+
+
+@pytest.mark.asyncio
+async def test_refund_of_a_hive_receipt_clears_negative_keepsats(monkeypatch):
+    """The sats debt is taken from the deposit, and the refusal reason stays on the reply."""
+    sent = {}
+
+    async def fake_send_transfer(**kwargs):
+        sent["transfer"] = kwargs
+        return {"trx_id": "t"}
+
+    async def fake_recover(tracked_op, cust_id, nobroadcast=False, quote=None):
+        sent["cust_id"] = cust_id
+        tracked_op.change_amount = AmountPyd(amount=Amount("19.000 HIVE"))
+        tracked_op.change_memo = "Deposit 1.000 HIVE to 434 sats"
+        return Decimal(434_393)
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_transfer",
+        fake_send_transfer,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        fake_recover,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.LockStr.is_hive",
+        True,
+        raising=False,
+    )
+
+    async def fake_hive_client(nobroadcast=False):
+        return (object(), "server")
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.get_verified_hive_client",
+        fake_hive_client,
+    )
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "dummy_group"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "dummy_short"), raising=False)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.check_for_outstanding_hive_balance",
+        AsyncMock(side_effect=lambda cust_id, amount: amount),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.get_hive_amount_from_trx_reply",
+        lambda trx: Amount("19.000 HIVE"),
+    )
+    monkeypatch.setattr(Transfer, "update_quote", AsyncMock())
+    monkeypatch.setattr(Transfer, "last_quote", SimpleNamespace(), raising=False)
+
+    deposit = AmountPyd(amount=Amount("20.000 HIVE"))
+    op = _deposit()
+    op.amount = deposit
+    details = HiveReturnDetails(
+        tracked_op=op,
+        original_memo="lnbc limit",
+        action=ReturnAction.REFUND,
+        reason_str="Processing error: Lightning conversions for alice are over the limit",
+        amount=deposit,
+        pay_to_cust_id="v4vapp.sus",
+    )
+    trx = await reply_with_hive(details)
+
+    assert trx["trx_id"] == "t"
+    assert sent["cust_id"] == "alice"
+    assert str(sent["transfer"]["amount"]) == "19.000 HIVE"
+    assert sent["transfer"]["to_account"] == "v4vapp.sus"
+    memo = sent["transfer"]["memo"]
+    assert memo.startswith("Processing error: Lightning conversions for alice")
+    assert "Deposit 1.000 HIVE" not in memo
+
+
+@pytest.mark.asyncio
+async def test_dust_refund_does_not_convert_the_deposit(monkeypatch):
+    called = {"recover": False}
+
+    async def fake_recover(*args, **kwargs):
+        called["recover"] = True
+        return Decimal(0)
+
+    async def fake_send_transfer(**kwargs):
+        called["amount"] = kwargs["amount"]
+        return {"trx_id": "t"}
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        fake_recover,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_transfer",
+        fake_send_transfer,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.LockStr.is_hive",
+        True,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.get_verified_hive_client",
+        AsyncMock(return_value=(object(), "server")),
+    )
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "dummy_group"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "dummy_short"), raising=False)
+    monkeypatch.setattr(Transfer, "save", AsyncMock())
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.check_for_outstanding_hive_balance",
+        AsyncMock(side_effect=lambda cust_id, amount: amount),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.get_hive_amount_from_trx_reply",
+        lambda trx: Amount("0.001 HIVE"),
+    )
+    monkeypatch.setattr(Transfer, "update_quote", AsyncMock())
+    monkeypatch.setattr(Transfer, "last_quote", SimpleNamespace(), raising=False)
+
+    details = HiveReturnDetails(
+        tracked_op=_deposit("20.000 HIVE"),
+        original_memo="invoice",
+        action=ReturnAction.REFUND,
+        reason_str="Lightning payment failed",
+        amount=AmountPyd(amount=Amount("0.001 HIVE")),
+        pay_to_cust_id="alice",
+    )
+    await reply_with_hive(details)
+
+    assert called["recover"] is False
+    assert str(called["amount"]) == "0.001 HIVE"
+
+
+@pytest.mark.asyncio
+async def test_paused_recovery_does_not_send_a_second_refund(monkeypatch):
+    async def fake_recover(*args, **kwargs):
+        raise HiveConversionPaused("paused")
+
+    send = AsyncMock()
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        fake_recover,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_transfer",
+        send,
+    )
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "dummy_group"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "dummy_short"), raising=False)
+
+    deposit = AmountPyd(amount=Amount("5.000 HIVE"))
+    op = _deposit("5.000 HIVE")
+    op.amount = deposit
+    details = HiveReturnDetails(
+        tracked_op=op,
+        original_memo="deposit",
+        action=ReturnAction.REFUND,
+        reason_str="Conversions to Lightning Sats are temporarily paused",
+        amount=deposit,
+        pay_to_cust_id="alice",
+    )
+    assert await reply_with_hive(details) == {}
+    send.assert_not_called()
 
 
 @pytest.mark.asyncio

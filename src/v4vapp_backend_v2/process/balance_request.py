@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from colorama import Fore, Style
@@ -15,6 +15,7 @@ from v4vapp_backend_v2.hive.hive_extras import (
     send_transfer,
 )
 from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
+from v4vapp_backend_v2.hive_models.op_transfer import TransferBase
 from v4vapp_backend_v2.process.hive_notification import check_for_outstanding_hive_balance
 
 
@@ -32,19 +33,47 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
     """
 
     amount = Amount(str(transfer.amount))
-    net_msats, _ = await keepsats_balance(
+    net_msats, account_balance = await keepsats_balance(
         cust_id=transfer.cust_id, line_items=False, notifications=False
     )
+    recovered_msats = Decimal(0)
+    if isinstance(transfer, TransferBase):
+        try:
+            # Lazy import: process_payment imports reply_with_hive.
+            from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
+            from v4vapp_backend_v2.process.process_payment import (
+                recover_negative_keepsats_from_receipt,
+            )
 
-    net_sats = net_msats / Decimal(1000)
+            recovered_msats = await recover_negative_keepsats_from_receipt(
+                tracked_op=transfer,
+                cust_id=transfer.cust_id,
+                nobroadcast=nobroadcast,
+            )
+        except HiveConversionPaused:
+            # The closed gateway already returned the deposit.
+            return
+    if (
+        recovered_msats
+        and getattr(transfer, "change_amount", None)
+        and transfer.change_amount.beam
+    ):
+        amount = transfer.change_amount.beam
 
+    # The keepsats credit lands when the custom_json is processed. Show the
+    # balance after that credit. A sub-sat debt is zeroed on net_msats, so a
+    # recovery uses the raw msats figure.
+    reported_msats = account_balance.msats + recovered_msats if recovered_msats else net_msats
+    net_sats = reported_msats / Decimal(1000)
+
+    stamp = datetime.now(tz=UTC).isoformat()
     return_details_str = (
-        f"Current balance is {net_sats:,.0f} sats | timestamp {datetime.now(tz=timezone.utc).isoformat()} | "
-        f"{net_msats} msats | {net_sats:.3f} sats | § {transfer.short_id}"
+        f"Current balance is {net_sats:,.0f} sats | timestamp {stamp} | "
+        f"{reported_msats} msats | {net_sats:.3f} sats | § {transfer.short_id}"
     )
     return_details_dict = {
         "return_details_str": return_details_str,
-        "msats": int(net_msats),
+        "msats": int(reported_msats),
         "sats": f"{net_sats:.3f}",
         "reply_to": transfer.short_id,
         "original_memo": transfer.d_memo,
@@ -97,7 +126,7 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
             **transfer.log_extra,
         },
     )
-    msats = int(transfer.conv.msats) if transfer.conv else int(0)
+    msats = int(transfer.conv.msats) if transfer.conv else 0
     transfer.add_reply(
         reply_id=trx_id,
         reply_type=ReplyType.TRANSFER,
