@@ -11,6 +11,7 @@ from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
 from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
 from v4vapp_backend_v2.hive_models.op_transfer import Transfer
 from v4vapp_backend_v2.process.balance_request import reply_with_balance_request
+from v4vapp_backend_v2.process.process_payment import ReceiptRecoveryBooked
 
 
 @pytest.fixture(autouse=True)
@@ -130,6 +131,28 @@ async def test_balance_request_stops_when_recovery_pauses(monkeypatch):
 
     async def fake_recover(*args, **kwargs):
         raise HiveConversionPaused("paused")
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        fake_recover,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.keepsats_balance",
+        AsyncMock(return_value=(Decimal(-1), type("B", (), {"msats": Decimal(-1)})())),
+    )
+    monkeypatch.setattr("v4vapp_backend_v2.process.balance_request.send_transfer", send)
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+
+    await reply_with_balance_request(_transfer(), nobroadcast=True)
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_balance_request_stops_when_recovery_is_already_booked(monkeypatch):
+    send = AsyncMock()
+
+    async def fake_recover(*args, **kwargs):
+        raise ReceiptRecoveryBooked("already booked")
 
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",

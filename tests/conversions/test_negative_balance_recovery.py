@@ -4,6 +4,7 @@ A Lightning payment skims the debt from the change. A receipt that is returned
 with no payment uses a zero payment cost and skims the debt from the deposit.
 """
 
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -13,6 +14,10 @@ import pytest
 from nectar.amount import Amount
 
 from tests.get_last_quote import last_quote
+from v4vapp_backend_v2.accounting.ledger_entry_class import (
+    LedgerEntry,
+    LedgerEntryDuplicateException,
+)
 from v4vapp_backend_v2.conversion.calculate import (
     MINIMUM_CHANGE,
     hive_to_keepsats_calc,
@@ -22,7 +27,9 @@ from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
 from v4vapp_backend_v2.helpers.currency_class import Currency
 from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
 from v4vapp_backend_v2.process.process_payment import (
+    ReceiptRecoveryBooked,
     hive_payment_conversion_msats,
+    receipt_recovery_ledger_started,
     recover_negative_keepsats_from_receipt,
 )
 
@@ -332,9 +339,8 @@ async def test_receipt_recovery_skips_when_change_was_already_taken():
     convert.assert_not_called()
 
 
-async def test_receipt_recovery_failure_returns_zero():
-    balance = SimpleNamespace(msats=Decimal(-434_393))
-    convert = AsyncMock(side_effect=RuntimeError("ledger down"))
+@contextmanager
+def _negative_balance():
     with (
         patch(
             "v4vapp_backend_v2.process.process_payment.hive_to_lightning_gateway_closed",
@@ -343,11 +349,24 @@ async def test_receipt_recovery_failure_returns_zero():
         patch(
             "v4vapp_backend_v2.process.process_payment.keepsats_balance",
             new_callable=AsyncMock,
-            return_value=(Decimal(-434_393), balance),
+            return_value=(Decimal(-434_393), SimpleNamespace(msats=Decimal(-434_393))),
         ),
+    ):
+        yield
+
+
+async def test_receipt_recovery_failure_returns_zero_when_nothing_was_booked():
+    convert = AsyncMock(side_effect=RuntimeError("ledger down"))
+    with (
+        _negative_balance(),
         patch(
             "v4vapp_backend_v2.process.process_payment.conversion_hive_to_keepsats",
             convert,
+        ),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.receipt_recovery_ledger_started",
+            new_callable=AsyncMock,
+            return_value=False,
         ),
         patch("v4vapp_backend_v2.process.process_payment.logger"),
     ):
@@ -358,6 +377,110 @@ async def test_receipt_recovery_failure_returns_zero():
         )
 
     assert recovered == 0
+
+
+async def test_booked_recovery_failure_does_not_allow_a_full_refund():
+    convert = AsyncMock(side_effect=RuntimeError("write failed after the first entry"))
+    with (
+        _negative_balance(),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.conversion_hive_to_keepsats",
+            convert,
+        ),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.receipt_recovery_ledger_started",
+            new_callable=AsyncMock,
+            return_value=True,
+        ),
+        pytest.raises(ReceiptRecoveryBooked),
+    ):
+        await recover_negative_keepsats_from_receipt(
+            tracked_op=_receipt(),
+            cust_id="canelo23",
+            quote=last_quote(),
+        )
+
+
+async def test_duplicate_recovery_ledger_does_not_allow_a_full_refund():
+    convert = AsyncMock(side_effect=LedgerEntryDuplicateException("already saved"))
+    with (
+        _negative_balance(),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.conversion_hive_to_keepsats",
+            convert,
+        ),
+        pytest.raises(ReceiptRecoveryBooked),
+    ):
+        await recover_negative_keepsats_from_receipt(
+            tracked_op=_receipt(),
+            cust_id="canelo23",
+            quote=last_quote(),
+        )
+
+
+async def test_unknown_ledger_status_does_not_allow_a_full_refund():
+    convert = AsyncMock(side_effect=RuntimeError("connection reset"))
+    with (
+        _negative_balance(),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.conversion_hive_to_keepsats",
+            convert,
+        ),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.receipt_recovery_ledger_started",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("mongo down"),
+        ),
+        pytest.raises(ReceiptRecoveryBooked),
+    ):
+        await recover_negative_keepsats_from_receipt(
+            tracked_op=_receipt(),
+            cust_id="canelo23",
+            quote=last_quote(),
+        )
+
+
+async def test_failure_after_the_leftover_was_recorded_returns_zero():
+    tracked_op = _receipt()
+
+    async def fail_after_change(*args, **kwargs):
+        tracked_op.change_amount = AmountPyd(amount=Amount("19.000 HIVE"))
+        raise RuntimeError("custom_json failed")
+
+    with (
+        _negative_balance(),
+        patch(
+            "v4vapp_backend_v2.process.process_payment.conversion_hive_to_keepsats",
+            fail_after_change,
+        ),
+    ):
+        recovered = await recover_negative_keepsats_from_receipt(
+            tracked_op=tracked_op,
+            cust_id="canelo23",
+            quote=last_quote(),
+        )
+
+    assert recovered == 0
+    assert str(tracked_op.change_amount) == "19.000 HIVE"
+
+
+async def test_recovery_ledger_lookup_uses_the_conversion_group_ids():
+    seen = {}
+
+    class Collection:
+        async def find_one(self, query):
+            seen["query"] = query
+
+    with patch.object(LedgerEntry, "collection", return_value=Collection()):
+        started = await receipt_recovery_ledger_started(_receipt())
+
+    assert started is False
+    assert seen["query"]["group_id"]["$in"] == [
+        "gid_hold_k_fee",
+        "gid_h_conv_k",
+        "gid_h_contra_k",
+        "gid_cust_conv",
+    ]
 
 
 async def test_receipt_recovery_reraises_when_conversions_pause_mid_flight():

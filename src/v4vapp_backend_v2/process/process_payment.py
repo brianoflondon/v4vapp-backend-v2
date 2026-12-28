@@ -46,6 +46,32 @@ from v4vapp_backend_v2.process.process_magi import (
 )
 
 
+class ReceiptRecoveryBooked(Exception):
+    """The receipt conversion is already on the ledger, so the full deposit must not be refunded."""
+
+
+def _recovery_ledger_group_ids(group_id: str) -> list[str]:
+    """Group ids written while converting part of a receipt to keepsats."""
+    suffixes = (
+        f"{LedgerType.HOLD_KEEPSATS.value}_fee",
+        LedgerType.CONV_HIVE_TO_KEEPSATS.value,
+        LedgerType.CONTRA_HIVE_TO_KEEPSATS.value,
+        LedgerType.CONV_CUSTOMER.value,
+    )
+    return [f"{group_id}_{suffix}" for suffix in suffixes]
+
+
+async def receipt_recovery_ledger_started(tracked_op: TransferBase) -> bool:
+    """True when this receipt already has a recovery hold or conversion entry."""
+    group_id = getattr(tracked_op, "group_id", "") or ""
+    if not group_id:
+        return False
+    existing = await LedgerEntry.collection().find_one(
+        {"group_id": {"$in": _recovery_ledger_group_ids(group_id)}}
+    )
+    return existing is not None
+
+
 async def hive_payment_conversion_msats(
     payment_cost_msats: Decimal,
     cust_id: str,
@@ -114,8 +140,14 @@ async def recover_negative_keepsats_from_receipt(
     ``change_amount`` means that conversion already ran. A closed Hive to
     Lightning gateway cannot convert, so this returns 0 and the receipt is
     returned in full. ``HiveConversionPaused`` is re-raised so the caller does
-    not send a second refund. Any other failure is logged and returns 0, and
-    the original Hive or HBD still goes back.
+    not send a second refund.
+
+    A failure before any recovery ledger row is written returns 0, and the
+    original Hive or HBD still goes back. A failure after a row is written,
+    including a duplicate group id on retry, raises ``ReceiptRecoveryBooked``
+    so the caller does not refund the full deposit on top of the conversion.
+    If ``change_amount`` was saved first, this returns 0 and the caller sends
+    that leftover.
     """
     if hive_to_lightning_gateway_closed():
         return Decimal(0)
@@ -190,14 +222,57 @@ async def recover_negative_keepsats_from_receipt(
         )
     except HiveConversionPaused:
         raise
-    except Exception:
-        logger.exception(
-            f"Negative keepsats recovery failed for {cust_id} "
-            f"§ {tracked_op.short_id}; returning the Hive receipt unchanged",
-            extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
-        )
+    except Exception as exc:
+        await _raise_if_recovery_already_booked(tracked_op, cust_id, exc)
         return Decimal(0)
     return recovery.recovered_msats
+
+
+async def _raise_if_recovery_already_booked(
+    tracked_op: TransferBase, cust_id: str, exc: Exception
+) -> None:
+    """Return only when the failed conversion wrote nothing.
+
+    The caller refunds the whole receipt when this returns. Once a hold or
+    conversion row exists, that refund would pay the Hive again.
+    """
+    extra = {"notification": False, **getattr(tracked_op, "log_extra", {})}
+    if getattr(tracked_op, "change_amount", None):
+        logger.exception(
+            f"Negative keepsats recovery for {cust_id} § {tracked_op.short_id} "
+            f"failed after the leftover was recorded; returning that leftover",
+            extra=extra,
+        )
+        return
+
+    booked = isinstance(exc, LedgerEntryDuplicateException)
+    if not booked:
+        try:
+            booked = await receipt_recovery_ledger_started(tracked_op)
+        except Exception:
+            logger.exception(
+                f"Could not check recovery ledger rows for {cust_id} "
+                f"§ {tracked_op.short_id}; not refunding the full receipt",
+                extra={**extra, "notification": True},
+            )
+            raise ReceiptRecoveryBooked(
+                f"Recovery ledger status unknown for § {tracked_op.short_id}"
+            ) from exc
+    if booked:
+        logger.exception(
+            f"Negative keepsats recovery for {cust_id} § {tracked_op.short_id} "
+            f"is already on the ledger; not refunding the full receipt",
+            extra={**extra, "notification": True},
+        )
+        raise ReceiptRecoveryBooked(
+            f"Recovery already booked for § {tracked_op.short_id}"
+        ) from exc
+
+    logger.exception(
+        f"Negative keepsats recovery failed for {cust_id} "
+        f"§ {tracked_op.short_id}; returning the Hive receipt unchanged",
+        extra=extra,
+    )
 
 
 async def process_payment_success(

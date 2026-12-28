@@ -162,17 +162,21 @@ async def reply_with_hive(details: HiveReturnDetails, nobroadcast: bool = False)
         try:
             from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
             from v4vapp_backend_v2.process.process_payment import (
+                ReceiptRecoveryBooked,
                 recover_negative_keepsats_from_receipt,
             )
 
             cust_id = getattr(details.tracked_op, "cust_id", None) or details.pay_to_cust_id
             await recover_negative_keepsats_from_receipt(
                 tracked_op=details.tracked_op,
-                cust_id=str(cust_id),
+                cust_id=cust_id or "",
                 nobroadcast=nobroadcast,
             )
         except HiveConversionPaused:
             # The closed-gateway path already sent the one refund.
+            return {}
+        except ReceiptRecoveryBooked:
+            # Ledger rows exist. Sending the original deposit would pay it twice.
             return {}
         if details.reason_str and getattr(details.tracked_op, "change_amount", None):
             # The conversion memo would otherwise replace the reason the Hive

@@ -42,6 +42,7 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
             # Lazy import: process_payment imports reply_with_hive.
             from v4vapp_backend_v2.conversion.hive_to_keepsats import HiveConversionPaused
             from v4vapp_backend_v2.process.process_payment import (
+                ReceiptRecoveryBooked,
                 recover_negative_keepsats_from_receipt,
             )
 
@@ -53,12 +54,12 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
         except HiveConversionPaused:
             # The closed gateway already returned the deposit.
             return
-    if (
-        recovered_msats
-        and getattr(transfer, "change_amount", None)
-        and transfer.change_amount.beam
-    ):
-        amount = transfer.change_amount.beam
+        except ReceiptRecoveryBooked:
+            # Ledger rows exist. Sending the original deposit would pay it twice.
+            return
+    change_amount = getattr(transfer, "change_amount", None)
+    if change_amount and change_amount.beam:
+        amount = change_amount.beam
 
     # The keepsats credit lands when the custom_json is processed. Show the
     # balance after that credit. A sub-sat debt is zeroed on net_msats, so a

@@ -12,6 +12,7 @@ from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
 from v4vapp_backend_v2.hive_models.op_transfer import Transfer
 from v4vapp_backend_v2.hive_models.return_details_class import HiveReturnDetails, ReturnAction
 from v4vapp_backend_v2.process.hive_notification import reply_with_hive
+from v4vapp_backend_v2.process.process_payment import ReceiptRecoveryBooked
 
 
 @pytest.fixture(autouse=True)
@@ -322,6 +323,39 @@ async def test_paused_recovery_does_not_send_a_second_refund(monkeypatch):
         original_memo="deposit",
         action=ReturnAction.REFUND,
         reason_str="Conversions to Lightning Sats are temporarily paused",
+        amount=deposit,
+        pay_to_cust_id="alice",
+    )
+    assert await reply_with_hive(details) == {}
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_booked_recovery_does_not_refund_the_deposit(monkeypatch):
+    async def fake_recover(*args, **kwargs):
+        raise ReceiptRecoveryBooked("already booked")
+
+    send = AsyncMock()
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_payment.recover_negative_keepsats_from_receipt",
+        fake_recover,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.hive_notification.send_transfer",
+        send,
+    )
+    monkeypatch.setattr(Transfer, "log_extra", property(lambda self: {}), raising=False)
+    monkeypatch.setattr(Transfer, "group_id", property(lambda self: "dummy_group"), raising=False)
+    monkeypatch.setattr(Transfer, "short_id", property(lambda self: "dummy_short"), raising=False)
+
+    deposit = AmountPyd(amount=Amount("20.000 HIVE"))
+    op = _deposit("20.000 HIVE")
+    op.amount = deposit
+    details = HiveReturnDetails(
+        tracked_op=op,
+        original_memo="deposit",
+        action=ReturnAction.REFUND,
+        reason_str="Processing error: over the limit",
         amount=deposit,
         pay_to_cust_id="alice",
     )
