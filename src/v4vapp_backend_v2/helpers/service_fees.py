@@ -1,4 +1,4 @@
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from v4vapp_backend_v2.config.setup import InternalConfig
 from v4vapp_backend_v2.hive.v4v_config import V4VConfig
@@ -63,6 +63,39 @@ def calculate_fee_estimate_msats(msats: Decimal) -> Decimal:
         msats * Decimal(lnd_config.lightning_fee_estimate_ppm) / 1_000_000
     )
     return fee_estimate.quantize(Decimal(1), rounding=ROUND_HALF_UP)  # Round to nearest integer
+
+
+def max_principal_msats_within_fee_limit(
+    net_msats: Decimal,
+    fee_limit_ppm: int,
+    fee_base_msats: int,
+) -> Decimal:
+    """Largest invoice principal whose Lightning fee cap still fits in ``net_msats``.
+
+    LND's cap is ``int(principal * fee_limit_ppm / 1_000_000) + fee_base_msats``.
+    The returned principal is a whole number of msats, floored so that
+    principal plus that cap is at most ``net_msats``. A deposit that pays more
+    than this principal can be debited for a route fee the Hive amount does not
+    cover, which leaves a negative keepsats balance.
+    """
+    available = Decimal(net_msats)
+    base = Decimal(int(fee_base_msats))
+    ppm = Decimal(int(fee_limit_ppm))
+    if available <= base or ppm < 0:
+        return Decimal(0)
+
+    def route_fee(principal_msats: Decimal) -> Decimal:
+        # int() in the LND fee cap truncates toward zero. ROUND_DOWN matches that.
+        return (principal_msats * ppm / Decimal(1_000_000)).to_integral_value(rounding=ROUND_DOWN)
+
+    raw = (available - base) / (Decimal(1) + ppm / Decimal(1_000_000))
+    principal = raw.to_integral_value(rounding=ROUND_DOWN)
+    while principal > 0 and principal + route_fee(principal) + base > available:
+        principal -= 1
+    # Truncating the route fee can leave a few msats of room above the closed form.
+    while principal + route_fee(principal + 1) + base + 1 <= available:
+        principal += 1
+    return principal
 
 
 def limit_test(msats: Decimal = Decimal(0)) -> bool:

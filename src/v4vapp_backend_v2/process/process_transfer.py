@@ -338,6 +338,13 @@ async def follow_on_transfer(
                     f"(short_id={tracked_op.short_id}). "
                     "Set _TEMP_DEV_FORCE_FOLLOW_ON_PAY_FAIL=False before retrying pay."
                 )
+            if tracked_op.paywithsats:
+                amount_msat = tracked_op.conv.msats - tracked_op.conv.msats_fee
+            else:
+                # Zero-amount invoices pay this figure. It is the principal that
+                # still leaves the route-fee limit inside the deposit, so the
+                # fee cap LND is given cannot exceed what the Hive amount covers.
+                amount_msat = tracked_op.max_send_amount_msats()
             payment = await send_lightning_to_pay_req(
                 pay_req=pay_req,
                 lnd_client=lnd_client,
@@ -345,7 +352,7 @@ async def follow_on_transfer(
                 group_id=tracked_op.group_id_p,
                 cust_id=tracked_op.cust_id,
                 paywithsats=tracked_op.paywithsats,
-                amount_msat=tracked_op.conv.msats - tracked_op.conv.msats_fee,
+                amount_msat=amount_msat,
                 fee_limit_ppm=lnd_config.lightning_fee_limit_ppm,
             )
             logger.info(
@@ -706,8 +713,11 @@ async def check_amount_sent(
         # decode_incoming_and_checks against max_send (principal), not deposit conv.
         return ""
 
+    # No slack below max_send. That figure already is the largest principal
+    # whose route-fee limit fits in the deposit. Allowing the invoice a few
+    # sats past it is what leaves a negative keepsats balance after the route fee.
     surplus_msats = tracked_op.max_send_amount_msats() - pay_req.value_msat
-    if surplus_msats < -5_000:  # Allow a 5 sat buffer for rounding errors (5,000 msats, 5 sats)
+    if surplus_msats < 0:
         if tracked_op.unit == Currency.HIVE:
             surplus_hive = abs(
                 round(surplus_msats / Decimal(1_000) / tracked_op.conv.sats_hive, 3)

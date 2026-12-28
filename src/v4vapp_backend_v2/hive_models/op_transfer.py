@@ -19,6 +19,7 @@ from v4vapp_backend_v2.helpers.general_purpose_funcs import (
     seconds_only_time_diff,
 )
 from v4vapp_backend_v2.helpers.lightning_memo_class import LightningMemo
+from v4vapp_backend_v2.helpers.service_fees import max_principal_msats_within_fee_limit
 from v4vapp_backend_v2.hive.hive_extras import (
     decode_memo,
     get_transfer_cust_id,
@@ -346,26 +347,24 @@ class TransferBase(OpBase):
 
     def max_send_amount_msats(self) -> Decimal:
         """
-        Calculate the maximum amount that can be sent after deducting fees and estimating Lightning fees.
-        This method calculates the maximum amount that can be sent in millisatoshis (msats) based on
-        the Hive or HBD value of the transfer, the conversion to millisatoshis,
+        Maximum Lightning principal this transfer can pay.
 
-        Args:
-            self (TrackedTransfer): The tracked transfer object.
-
-        Returns:
-            Decimal: The maximum amount that can be sent after fees and fee estimates.
+        Pay-with-sats memos return the requested keepsats amount. A Hive or HBD
+        deposit returns the largest principal that still leaves the service fee
+        and the maximum Lightning route fee (the LND fee limit, not the lower
+        estimate) inside the deposit. Paying more than that debits the route fee
+        the deposit did not cover.
         """
         if self.paywithsats:
             return Decimal(self.paywithsats_amount * 1_000)
         lnd_config = InternalConfig().config.lnd_config
         if self.conv:
-            amount_sent = self.conv.msats - self.conv.msats_fee
-            max_payment_amount = amount_sent - Decimal(lnd_config.lightning_fee_base_msats)
-            fee_estimate = Decimal(
-                max_payment_amount * lnd_config.lightning_fee_estimate_ppm / 1_000_000
+            net_after_service_fee = self.conv.msats - self.conv.msats_fee
+            return max_principal_msats_within_fee_limit(
+                net_after_service_fee,
+                lnd_config.lightning_fee_limit_ppm,
+                lnd_config.lightning_fee_base_msats,
             )
-            return max_payment_amount - fee_estimate
         return Decimal(0)
 
     def get_cust_id(self) -> CustIDType:

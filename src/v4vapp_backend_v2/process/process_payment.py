@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from v4vapp_backend_v2.accounting.account_balances import keepsats_balance
 from v4vapp_backend_v2.accounting.ledger_account_classes import (
     AssetAccount,
     ExpenseAccount,
@@ -14,6 +15,7 @@ from v4vapp_backend_v2.accounting.ledger_entry_class import (
 from v4vapp_backend_v2.actions.tracked_any import TrackedAny
 from v4vapp_backend_v2.actions.tracked_models import ReplyType, TrackedBaseModel
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
+from v4vapp_backend_v2.conversion.calculate import net_msats_recovering_negative_balance
 from v4vapp_backend_v2.conversion.hive_to_keepsats import (
     HiveConversionPaused,
     conversion_hive_to_keepsats,
@@ -41,6 +43,57 @@ from v4vapp_backend_v2.process.process_magi import (
     magisats_fee_ledger_entry,
     return_magisats,
 )
+
+
+async def hive_payment_conversion_msats(
+    payment_cost_msats: Decimal,
+    cust_id: str,
+    tracked_op: TransferBase,
+    quote: QuoteResponse | None,
+) -> Decimal:
+    """Msats of this Hive or HBD deposit to convert after a Lightning payment.
+
+    The payment cost is always converted. When the customer already has a
+    negative keepsats balance, extra msats are taken from the change so that
+    debt is credited back. A balance lookup failure still returns the payment
+    cost: the Lightning payment has already been sent and must be booked.
+    """
+    if not cust_id or quote is None:
+        return payment_cost_msats
+
+    try:
+        _, account_balance = await keepsats_balance(cust_id)
+        # Use the raw msats. keepsats_balance() zeros a sub-sat deficit, which
+        # would leave that debt in place.
+        recovery = net_msats_recovering_negative_balance(
+            payment_cost_msats=payment_cost_msats,
+            balance_msats=account_balance.msats,
+            amount_minus_minimum=tracked_op.amount.minus_minimum,
+            quote=quote,
+            from_currency=Currency(tracked_op.amount.symbol_lower),
+            original=Decimal(str(tracked_op.amount.amount_decimal)),
+        )
+    except Exception:
+        logger.exception(
+            f"Could not recover a negative keepsats balance for {cust_id} "
+            f"from change on § {tracked_op.short_id}",
+            extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+        )
+        return payment_cost_msats
+
+    if recovery.recovered_msats <= 0:
+        return payment_cost_msats
+
+    symbol = tracked_op.amount.symbol
+    logger.info(
+        f"Recovering negative keepsats for {cust_id}: "
+        f"balance {account_balance.msats:,.0f} msats, "
+        f"converting an extra {recovery.recovered_msats:,.0f} msats from change "
+        f"({recovery.change_before:.3f} -> {recovery.change_after:.3f} {symbol}) "
+        f"§ {tracked_op.short_id}",
+        extra={"notification": False, **getattr(tracked_op, "log_extra", {})},
+    )
+    return recovery.net_msats
 
 
 async def process_payment_success(
@@ -105,12 +158,18 @@ async def process_payment_success(
         # First we must convert the correct amount of Hive to Keepsats
         # This will also send the answer reply (either a hive transfer or custom_json)
         cost_of_payment_msat = Decimal(payment.value_msat) + Decimal(payment.fee_msat)
+        msats_to_convert = await hive_payment_conversion_msats(
+            payment_cost_msats=cost_of_payment_msat,
+            cust_id=cust_id,
+            tracked_op=initiating_op,
+            quote=quote,
+        )
         try:
             await conversion_hive_to_keepsats(
                 server_id=initiating_op.to_account,
                 cust_id=cust_id,
                 tracked_op=initiating_op,
-                msats=cost_of_payment_msat,
+                msats=msats_to_convert,
                 nobroadcast=nobroadcast,
                 value_sat_rounded=payment.value_sat_rounded,
                 fee_sat_rounded=payment.fee_sat_rounded,
