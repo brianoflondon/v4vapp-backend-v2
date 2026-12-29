@@ -584,11 +584,12 @@ class TestPresets:
         resp = await get_presets()
         body = json.loads(resp.body)
         assert isinstance(body, list)
-        assert len(body) == 4
+        assert len(body) == 5
         assert body[0]["id"] == "exchange_to_lightning"
-        assert body[1]["id"] == "exchange_fee"
-        assert body[2]["id"] == "voltage_closeout_writeoff"
-        assert body[3]["id"] == "voltage_reclass_legion"
+        assert body[1]["id"] == "btc_withdrawal_umbrel"
+        assert body[2]["id"] == "exchange_fee"
+        assert body[3]["id"] == "voltage_closeout_writeoff"
+        assert body[4]["id"] == "voltage_reclass_legion"
 
     @pytest.mark.asyncio
     async def test_presets_contain_cust_id(self, monkeypatch):
@@ -606,17 +607,37 @@ class TestPresets:
 
         # exchange_to_lightning entry 1: cust_id = node_name
         assert body[0]["entries"][0]["cust_id"] == "test_node"
-        # exchange_to_lightning entry 2: cust_id = exchange_sub
-        assert body[0]["entries"][1]["cust_id"] == "binance_test"
+        # exchange_to_lightning entry 2: cust_id = exchange_sub, fee defaults to 100 sats
+        lightning_fee = body[0]["entries"][1]
+        assert "amount" not in body[0]["entries"][0]
+        assert lightning_fee["cust_id"] == "binance_test"
+        assert lightning_fee["amount"] == 100
+        assert lightning_fee["currency"] == "sats"
+        # BTC withdrawal to Umbrel: funding cust is umbrel, fee cust is the exchange
+        funding, fee = body[1]["entries"]
+        assert funding["cust_id"] == "umbrel"
+        assert funding["ledger_type"] == "funding"
+        assert funding["debit_name"] == "Owner Loan Payable"
+        assert funding["debit_sub"] == "binance_test"
+        assert funding["credit_name"] == "Exchange Holdings"
+        assert "amount" not in funding
+        assert funding["user_memo"] == "Withdrawal of xxxxxxxx sats to bc1xxxx"
+        assert funding["description"] == "Withdraw BTC from binance_test to Umbrel"
+        assert fee["cust_id"] == "binance_test"
+        assert fee["user_memo"] == "Withdrawal of xxxxxxxx sats to bc1xxxx"
+        assert fee["ledger_type"] == "exc_fee"
+        assert fee["amount"] == 2000
+        assert fee["currency"] == "sats"
+        assert fee["debit_name"] == "Withdrawal Fees Paid"
         # exchange_fee entry: cust_id = exchange_sub
-        assert body[1]["entries"][0]["cust_id"] == "binance_test"
+        assert body[2]["entries"][0]["cust_id"] == "binance_test"
         # voltage closeout write-off: fixed sub voltage
-        assert body[2]["entries"][0]["cust_id"] == "voltage"
-        assert body[2]["entries"][0]["credit_sub"] == "voltage"
-        # voltage reclass → current node
-        assert body[3]["entries"][0]["cust_id"] == "test_node"
-        assert body[3]["entries"][0]["debit_sub"] == "test_node"
+        assert body[3]["entries"][0]["cust_id"] == "voltage"
         assert body[3]["entries"][0]["credit_sub"] == "voltage"
+        # voltage reclass → current node
+        assert body[4]["entries"][0]["cust_id"] == "test_node"
+        assert body[4]["entries"][0]["debit_sub"] == "test_node"
+        assert body[4]["entries"][0]["credit_sub"] == "voltage"
 
     @pytest.mark.asyncio
     async def test_presets_use_config_names(self, monkeypatch):
@@ -671,16 +692,20 @@ class TestHelperFunctions:
             lambda: "nd",
         )
         presets = _build_editor_presets()
-        assert len(presets) == 4
-        # First preset has 2 entries (exchange → lightning + fee)
+        assert len(presets) == 5
+        # Exchange → lightning and BTC → Umbrel each post a transfer plus a fee
         assert len(presets[0]["entries"]) == 2
+        assert len(presets[1]["entries"]) == 2
+        assert presets[1]["id"] == "btc_withdrawal_umbrel"
+        assert "amount" not in presets[1]["entries"][0]
+        assert presets[1]["entries"][1]["amount"] == 2000
         # Remaining presets have 1 entry each
-        assert len(presets[1]["entries"]) == 1
         assert len(presets[2]["entries"]) == 1
         assert len(presets[3]["entries"]) == 1
-        assert presets[2]["id"] == "voltage_closeout_writeoff"
-        assert presets[3]["id"] == "voltage_reclass_legion"
-        assert presets[3]["entries"][0]["debit_sub"] == "nd"
+        assert len(presets[4]["entries"]) == 1
+        assert presets[3]["id"] == "voltage_closeout_writeoff"
+        assert presets[4]["id"] == "voltage_reclass_legion"
+        assert presets[4]["entries"][0]["debit_sub"] == "nd"
         # All entries have required keys
         for preset in presets:
             for entry in preset["entries"]:
