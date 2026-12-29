@@ -105,7 +105,7 @@ def _build_editor_presets() -> list[dict[str, Any]]:
             "entries": [
                 {
                     "ledger_type": LedgerType.FUNDING.value,
-                    "description": f"Withdraw BTC from {exchange_sub} to umbrel",
+                    "description": f"Withdraw BTC from {exchange_sub} to Umbrel",
                     "user_memo": umbrel_memo,
                     "debit_account_type": "Liability",
                     "debit_name": "Owner Loan Payable",
