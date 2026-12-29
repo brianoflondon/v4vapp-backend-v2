@@ -51,9 +51,7 @@ def _build_editor_presets() -> list[dict[str, Any]]:
     """Build presets using the config-driven exchange name."""
     exchange_sub = _get_exchange_sub()
     node_name = _get_node_name()
-    umbrel_memo = (
-        "Withdrawal to bc1pqkk65lx9qa47nsrnvg4gpnqyutvuhrly95fy8rhjlqhp8z2krccslh8cef"
-    )
+    umbrel_memo = "Withdrawal of xxxxxxxx sats to bc1xxxx"
     return [
         {
             "id": "exchange_to_lightning",

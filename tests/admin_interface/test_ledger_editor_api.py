@@ -617,7 +617,10 @@ class TestPresets:
         assert funding["debit_sub"] == "binance_test"
         assert funding["credit_name"] == "Exchange Holdings"
         assert "amount" not in funding
+        assert funding["user_memo"] == "Withdrawal of xxxxxxxx sats to bc1xxxx"
+        assert funding["description"] == "Withdraw BTC from binance_test to umbrel"
         assert fee["cust_id"] == "binance_test"
+        assert fee["user_memo"] == "Withdrawal of xxxxxxxx sats to bc1xxxx"
         assert fee["ledger_type"] == "exc_fee"
         assert fee["amount"] == 2000
         assert fee["currency"] == "sats"
