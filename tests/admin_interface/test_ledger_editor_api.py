@@ -607,8 +607,12 @@ class TestPresets:
 
         # exchange_to_lightning entry 1: cust_id = node_name
         assert body[0]["entries"][0]["cust_id"] == "test_node"
-        # exchange_to_lightning entry 2: cust_id = exchange_sub
-        assert body[0]["entries"][1]["cust_id"] == "binance_test"
+        # exchange_to_lightning entry 2: cust_id = exchange_sub, fee defaults to 100 sats
+        lightning_fee = body[0]["entries"][1]
+        assert "amount" not in body[0]["entries"][0]
+        assert lightning_fee["cust_id"] == "binance_test"
+        assert lightning_fee["amount"] == 100
+        assert lightning_fee["currency"] == "sats"
         # BTC withdrawal to Umbrel: funding cust is umbrel, fee cust is the exchange
         funding, fee = body[1]["entries"]
         assert funding["cust_id"] == "umbrel"

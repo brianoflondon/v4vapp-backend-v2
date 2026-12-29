@@ -60,7 +60,8 @@ def _build_editor_presets() -> list[dict[str, Any]]:
             "description": (
                 f"Move sats from Exchange Holdings ({exchange_sub}) "
                 f"to External Lightning Payments ({node_name}). "
-                f"Records withdrawal fee paid to {exchange_sub}."
+                f"Records withdrawal fee paid to {exchange_sub} "
+                f"(default 100 sats)."
             ),
             "entries": [
                 {
@@ -85,6 +86,7 @@ def _build_editor_presets() -> list[dict[str, Any]]:
                     "credit_name": "Exchange Holdings",
                     "credit_sub": exchange_sub,
                     "currency": "sats",
+                    "amount": 100,
                     "cust_id": exchange_sub,
                 },
             ],
