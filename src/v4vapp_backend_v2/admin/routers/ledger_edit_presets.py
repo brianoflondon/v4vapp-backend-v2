@@ -51,6 +51,9 @@ def _build_editor_presets() -> list[dict[str, Any]]:
     """Build presets using the config-driven exchange name."""
     exchange_sub = _get_exchange_sub()
     node_name = _get_node_name()
+    umbrel_memo = (
+        "Withdrawal to bc1pqkk65lx9qa47nsrnvg4gpnqyutvuhrly95fy8rhjlqhp8z2krccslh8cef"
+    )
     return [
         {
             "id": "exchange_to_lightning",
@@ -84,6 +87,47 @@ def _build_editor_presets() -> list[dict[str, Any]]:
                     "credit_name": "Exchange Holdings",
                     "credit_sub": exchange_sub,
                     "currency": "sats",
+                    "cust_id": exchange_sub,
+                },
+            ],
+        },
+        {
+            "id": "btc_withdrawal_umbrel",
+            "label": f"BTC withdrawal → Umbrel ({exchange_sub})",
+            "icon": "₿",
+            "description": (
+                f"On-chain BTC withdrawal from {exchange_sub} to Umbrel. "
+                f"Debit Owner Loan Payable / {exchange_sub} and credit "
+                f"Exchange Holdings / {exchange_sub}. The funding amount is left "
+                f"blank. The withdrawal fee defaults to 2,000 sats on {exchange_sub}. "
+                "This is not a Lightning transfer to the node."
+            ),
+            "entries": [
+                {
+                    "ledger_type": LedgerType.FUNDING.value,
+                    "description": f"Withdraw BTC from {exchange_sub} to umbrel",
+                    "user_memo": umbrel_memo,
+                    "debit_account_type": "Liability",
+                    "debit_name": "Owner Loan Payable",
+                    "debit_sub": exchange_sub,
+                    "credit_account_type": "Asset",
+                    "credit_name": "Exchange Holdings",
+                    "credit_sub": exchange_sub,
+                    "currency": "sats",
+                    "cust_id": "umbrel",
+                },
+                {
+                    "ledger_type": LedgerType.EXCHANGE_FEES.value,
+                    "description": "Exchange Withdrawal fee paid",
+                    "user_memo": umbrel_memo,
+                    "debit_account_type": "Expense",
+                    "debit_name": "Withdrawal Fees Paid",
+                    "debit_sub": exchange_sub,
+                    "credit_account_type": "Asset",
+                    "credit_name": "Exchange Holdings",
+                    "credit_sub": exchange_sub,
+                    "currency": "sats",
+                    "amount": 2000,
                     "cust_id": exchange_sub,
                 },
             ],
