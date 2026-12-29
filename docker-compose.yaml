@@ -206,13 +206,14 @@ services:
       start_period: 30s
 
   mongo-pytest-local:
-    # Huge issues setting this up: Mongodb replica sets require the internal and EXTERNAL names
-    # to both be resolvable at the same time. This is a nightmare.
-    # That is why it is vital that the port 27017 be used internally in the docker container and
-    # externally on the host. This allows the same 127.0.0.1:37017 address to work both within the
-    # docker container and externally on the host.
+    # Member host is the Tailscale MagicDNS name, which clients outside this
+    # container already resolve to LOCAL_TAILSCALE_IP. Inside the container that
+    # name must resolve to loopback, or mongod restarts as RSGhost: the Tailscale
+    # address is not a local interface, so the node refuses its own replset config.
     image: mongo:9.0
     container_name: mongo-pytest-local
+    extra_hosts:
+      - "${LOCAL_MACHINE_NAME}:127.0.0.1"
     command: >
       bash -c "
         mongod --replSet rsPytest --bind_ip_all --port 37017 &
@@ -224,7 +225,7 @@ services:
           echo 'Initializing replica set...';
           mongosh --port 37017 --eval 'rs.initiate({
             _id: \"rsPytest\",
-            members: [{ _id: 0, host: \"${LOCAL_TAILSCALE_IP}:37017\" }]
+            members: [{ _id: 0, host: \"${LOCAL_MACHINE_NAME}:37017\" }]
           })';
         else
           echo 'Replica set already initialized.';
