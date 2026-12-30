@@ -586,7 +586,8 @@ class V4VConfig:
         if public_api_host := InternalConfig().config.admin_config.public_api_host:
             try:
                 async with httpx.AsyncClient() as client:
-                    response = await client.get(f"{public_api_host}/v1/reload_config")
+                    headers = {"Authorization": f"Bearer {InternalConfig().config.admin_config.internal_api_auth}"}
+                    response = await client.get(f"{public_api_host}/v1/reload_config", headers=headers)
                     logger.info(
                         f"{ICON} Config updated on {public_api_host}: {response.status_code}",
                         extra={"response": response.json()},

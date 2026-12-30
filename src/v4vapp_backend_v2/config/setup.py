@@ -138,7 +138,7 @@ class BaseConfig(BaseModel):
 class AdminConfig(BaseConfig):
     highlight_users: list[str] = []
     public_api_host: str = ""
-
+    internal_api_auth: str = ""
 
 class LoggingConfig(BaseConfig):
     log_config_file: str = ""
