@@ -436,7 +436,7 @@ async def recover_negative_balance_from_hive_receipt(
 
     memo = _debt_kept_text(plan.retained, plan.leftover, receipt_unit)
     await _record_hive_debt_recovery(tracked_op, memo)
-    logger.info(
+    logger.warning(
         f"Kept {_format_amount(plan.retained, receipt_unit)} from {cust_id} "
         f"to clear a negative balance. Returning {_format_amount(plan.leftover, receipt_unit)}. "
         f"§ {tracked_op.short_id}",
