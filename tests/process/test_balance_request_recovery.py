@@ -15,6 +15,15 @@ from v4vapp_backend_v2.process.process_payment import ReceiptRecoveryBooked
 
 
 @pytest.fixture(autouse=True)
+def no_debt_settlement(monkeypatch: pytest.MonkeyPatch):
+    """These tests cover the older keepsats recovery. Debt settlement is separate."""
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.balance_request.recover_negative_balance_from_hive_receipt",
+        AsyncMock(return_value=False),
+    )
+
+
+@pytest.fixture(autouse=True)
 def set_base_config_path_combined(monkeypatch: pytest.MonkeyPatch):
     test_config_path = Path("tests/data/config")
     monkeypatch.setattr("v4vapp_backend_v2.config.setup.BASE_CONFIG_PATH", test_config_path)

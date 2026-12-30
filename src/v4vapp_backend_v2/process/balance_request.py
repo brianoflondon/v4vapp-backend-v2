@@ -20,6 +20,9 @@ from v4vapp_backend_v2.process.hive_notification import (
     leftover_transfer_already_queued,
     record_leftover_transfer_pending,
 )
+from v4vapp_backend_v2.process.settle_negative_balance import (
+    recover_negative_balance_from_hive_receipt,
+)
 
 
 async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: bool = False) -> None:
@@ -36,6 +39,8 @@ async def reply_with_balance_request(transfer: TrackedTransfer, nobroadcast: boo
     """
 
     amount = Amount(str(transfer.amount))
+    if await recover_negative_balance_from_hive_receipt(transfer, nobroadcast=nobroadcast):
+        return
     net_msats, account_balance = await keepsats_balance(
         cust_id=transfer.cust_id, line_items=False, notifications=False
     )

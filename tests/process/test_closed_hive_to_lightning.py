@@ -97,6 +97,10 @@ def follow_on_mocks(monkeypatch):
     send = AsyncMock()
     reply = AsyncMock(return_value={"trx_id": "refund"})
     monkeypatch.setattr(
+        "v4vapp_backend_v2.process.process_transfer.recover_negative_balance_from_hive_receipt",
+        AsyncMock(return_value=False),
+    )
+    monkeypatch.setattr(
         "v4vapp_backend_v2.process.process_transfer.perform_transfer_checks",
         AsyncMock(),
     )
