@@ -221,6 +221,14 @@ def _debt_kept_text(retained: Decimal, leftover: Decimal, unit: Currency) -> str
     return text
 
 
+def _unpriced_hold_text(amount: Decimal, unit: Currency) -> str:
+    """Note for a receipt held because another balance had no price."""
+    return (
+        f"Held {_format_amount(amount, unit)}. "
+        "A negative balance could not be priced, so this deposit was not converted."
+    )
+
+
 async def _annotate_hive_deposit(tracked_op: OpAllTransfers, memo: str) -> None:
     """Replace the invoice text on the deposit row that is already saved.
 
@@ -401,8 +409,10 @@ async def recover_negative_balance_from_hive_receipt(
     if not isinstance(tracked_op, OpAllTransfers):
         return False
     amount = getattr(tracked_op, "amount", None)
+    if amount is None:
+        return False
     symbol = str(getattr(amount, "symbol", "") or "").upper()
-    if symbol not in {"HIVE", "HBD"} or amount is None:
+    if symbol not in {"HIVE", "HBD"}:
         return False
     cust_id = str(getattr(tracked_op, "cust_id", "") or "")
     server_id = InternalConfig().server_id
@@ -438,6 +448,9 @@ async def recover_negative_balance_from_hive_receipt(
 
     for clear in plan.clears:
         if clear.unit == receipt_unit:
+            # Customer Hive In already credited this deposit. Booking it again
+            # would double-count. An unpriced Hive, HBD, or sats debt is not in
+            # this list: it has no price to journal, so the receipt stays put.
             continue
         await _book_clear(
             tracked_op=tracked_op,
@@ -449,12 +462,19 @@ async def recover_negative_balance_from_hive_receipt(
             quote=quote,
         )
 
-    memo = _debt_kept_text(plan.retained, plan.leftover, receipt_unit)
+    if plan.unpriced:
+        memo = _unpriced_hold_text(plan.retained, receipt_unit)
+        log_text = f"{memo} {cust_id}"
+    else:
+        memo = _debt_kept_text(plan.retained, plan.leftover, receipt_unit)
+        log_text = (
+            f"Kept {_format_amount(plan.retained, receipt_unit)} from {cust_id} "
+            f"to clear a negative balance. "
+            f"Returning {_format_amount(plan.leftover, receipt_unit)}."
+        )
     await _record_hive_debt_recovery(tracked_op, memo)
     logger.warning(
-        f"Kept {_format_amount(plan.retained, receipt_unit)} from {cust_id} "
-        f"to clear a negative balance. Returning {_format_amount(plan.leftover, receipt_unit)}. "
-        f"§ {tracked_op.short_id}",
+        f"{log_text} § {tracked_op.short_id}",
         extra={"notification": True, **getattr(tracked_op, "log_extra", {})},
     )
     if plan.leftover < HIVE_QUANTUM or plan.leftover >= receipt:
@@ -514,6 +534,10 @@ async def recover_negative_balance_from_lightning(invoice: Invoice) -> int | Non
         return None
 
     if plan.unpriced:
+        # Deposit Lightning credited the server, not the customer. A missing
+        # price drops every partial clear. Move the whole receipt from the
+        # server onto the customer as sats and stop. That is the one customer
+        # credit for this deposit, and it is not a payout.
         await _book_clear(
             tracked_op=invoice,
             cust_id=cust_id,

@@ -105,6 +105,7 @@ async def process_lightning_receipt(
         if debt_leftover_msats is not None:
             if debt_leftover_msats <= 0:
                 return ledger_entries_list
+            # Leftover still to convert, not the amount that cleared the debt.
             invoice.debt_recovery_msats = debt_leftover_msats
             await invoice.save()
         pay_msats = (

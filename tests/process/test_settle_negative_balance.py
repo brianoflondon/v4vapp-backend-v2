@@ -371,6 +371,63 @@ async def test_surplus_deposit_memo_says_what_is_returned(
 
 
 @pytest.mark.asyncio
+async def test_unpriced_hive_debt_holds_the_deposit_without_converting(
+    configured, monkeypatch, debt_recovery_calls
+):
+    op = _transfer(configured.server_id, "10.000 HBD")
+    deposit = LedgerEntry.model_construct(
+        group_id=op.group_id,
+        short_id=op.short_id,
+        ledger_type=LedgerType.CUSTOMER_HIVE_IN,
+        description="Deposit: 10.000 HBD from alice",
+        user_memo="repay",
+    )
+    saved: list[LedgerEntry] = []
+
+    async def load(group_id: str):
+        if group_id == op.group_id:
+            return deposit
+        return None
+
+    async def save(self, ignore_duplicates=False, upsert=False, reverse=False):
+        saved.append(self)
+
+    reply = AsyncMock()
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.keepsats_balance",
+        _balances(hive="-10", hbd="10"),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.TrackedBaseModel.nearest_quote",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.load",
+        load,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.save",
+        save,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.reply_with_hive",
+        reply,
+    )
+
+    assert await recover_negative_balance_from_hive_receipt(op, nobroadcast=True) is True
+
+    reply.assert_not_called()
+    assert saved == [deposit]
+    assert deposit.ledger_type is LedgerType.CUSTOMER_HIVE_IN
+    assert deposit.user_memo == (
+        "Held 10.000 HBD. A negative balance could not be priced, "
+        "so this deposit was not converted."
+    )
+    assert "lnbc" not in deposit.description
+    assert debt_recovery_calls == [(op.group_id, op.short_id, "hive_debt_recovery")]
+
+
+@pytest.mark.asyncio
 async def test_cross_currency_debt_is_journaled_once(configured, monkeypatch):
     reply = AsyncMock(return_value={"trx_id": "back"})
     saved: list[LedgerEntry] = []
