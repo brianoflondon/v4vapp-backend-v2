@@ -213,6 +213,58 @@ def _format_amount(amount: Decimal, unit: Currency) -> str:
     return f"{amount:.3f} {unit.value.upper()}"
 
 
+def _debt_kept_text(retained: Decimal, leftover: Decimal, unit: Currency) -> str:
+    """Customer-facing note for a receipt that paid down a negative balance."""
+    text = f"Kept {_format_amount(retained, unit)} to clear a negative balance."
+    if leftover >= HIVE_QUANTUM:
+        text += f" Returning {_format_amount(leftover, unit)}."
+    return text
+
+
+async def _annotate_hive_deposit(tracked_op: OpAllTransfers, memo: str) -> None:
+    """Replace the invoice text on the deposit row that is already saved.
+
+    process_hive writes Customer Hive In before this recovery runs, so the
+    card still shows the Lightning memo unless that row is updated. The same
+    group id is the deposit, not a new debt journal.
+    """
+    group_id = str(getattr(tracked_op, "group_id", "") or "")
+    if not group_id:
+        return
+    loaded = await LedgerEntry.load(group_id)
+    if not isinstance(loaded, LedgerEntry):
+        return
+    if loaded.ledger_type is not LedgerType.CUSTOMER_HIVE_IN:
+        return
+    amount_str = str(getattr(tracked_op, "amount_str", "") or "")
+    from_account = str(getattr(tracked_op, "from_account", "") or "")
+    to_account = str(getattr(tracked_op, "to_account", "") or "")
+    if amount_str and from_account and to_account:
+        loaded.description = f"{memo} Deposit: {amount_str} from {from_account} to {to_account}."
+    else:
+        loaded.description = memo
+    loaded.user_memo = memo
+    await loaded.save(upsert=True)
+
+
+async def _record_hive_debt_recovery(tracked_op: OpAllTransfers, memo: str) -> None:
+    """Note the recovery on the deposit and close the open Overwatch flows."""
+    short_id = str(getattr(tracked_op, "short_id", "") or "")
+    try:
+        await _annotate_hive_deposit(tracked_op, memo)
+    except Exception:
+        logger.exception(f"Could not note debt recovery on {short_id}")
+    try:
+        from v4vapp_backend_v2.process.process_overwatch import Overwatch
+
+        await Overwatch().complete_debt_recovery(
+            str(getattr(tracked_op, "group_id", "") or ""),
+            short_id,
+        )
+    except Exception:
+        logger.exception(f"Could not complete the debt-recovery flow for {short_id}")
+
+
 async def _customer_balances(cust_id: str) -> tuple[Decimal, Decimal, Decimal]:
     _net_msats, details = await keepsats_balance(
         cust_id=cust_id, line_items=False, notifications=False
@@ -382,6 +434,8 @@ async def recover_negative_balance_from_hive_receipt(
             quote=quote,
         )
 
+    memo = _debt_kept_text(plan.retained, plan.leftover, receipt_unit)
+    await _record_hive_debt_recovery(tracked_op, memo)
     logger.info(
         f"Kept {_format_amount(plan.retained, receipt_unit)} from {cust_id} "
         f"to clear a negative balance. Returning {_format_amount(plan.leftover, receipt_unit)}. "
@@ -395,10 +449,7 @@ async def recover_negative_balance_from_hive_receipt(
         tracked_op=tracked_op,
         original_memo=str(getattr(tracked_op, "d_memo", "") or ""),
         action=ReturnAction.CHANGE,
-        reason_str=(
-            f"Kept {_format_amount(plan.retained, receipt_unit)} to clear a negative balance. "
-            f"Returning {_format_amount(plan.leftover, receipt_unit)}"
-        ),
+        reason_str=memo,
         amount=AmountPyd(amount=Amount(f"{plan.leftover:.3f} {symbol}")),
         pay_to_cust_id=cust_id,
         nobroadcast=nobroadcast,

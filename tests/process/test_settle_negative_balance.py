@@ -19,6 +19,7 @@ from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
 from v4vapp_backend_v2.hive_models.op_transfer import Transfer
 from v4vapp_backend_v2.hive_models.return_details_class import ReturnAction
 from v4vapp_backend_v2.models.invoice_models import Invoice, InvoiceState
+from v4vapp_backend_v2.process.process_overwatch import Overwatch
 from v4vapp_backend_v2.process.settle_negative_balance import (
     plan_debt_settlement,
     recover_negative_balance_from_hive_receipt,
@@ -163,6 +164,18 @@ def test_lightning_clears_sats_then_hbd_and_continues_the_surplus():
     assert plan.leftover == Decimal(70_000)
 
 
+@pytest.fixture(autouse=True)
+def debt_recovery_calls(monkeypatch):
+    """Settlement tests do not write Overwatch state to Redis."""
+    calls: list[tuple[str, str]] = []
+
+    async def complete(self, trigger_group_id: str, trigger_short_id: str = ""):
+        calls.append((trigger_group_id, trigger_short_id))
+
+    monkeypatch.setattr(Overwatch, "complete_debt_recovery", complete)
+    return calls
+
+
 @pytest.fixture
 def configured(monkeypatch):
     monkeypatch.setattr(
@@ -234,6 +247,117 @@ async def test_hive_receipt_returns_only_the_surplus(configured, monkeypatch):
     assert details.pay_to_cust_id == "alice"
     assert details.nobroadcast is True
     assert "Kept 95.714 HBD" in details.reason_str
+
+
+@pytest.mark.asyncio
+async def test_kept_deposit_replaces_the_invoice_memo(
+    configured, monkeypatch, debt_recovery_calls
+):
+    op = _transfer(configured.server_id, "10.000 HBD")
+    deposit = LedgerEntry.model_construct(
+        group_id=op.group_id,
+        short_id=op.short_id,
+        ledger_type=LedgerType.CUSTOMER_HIVE_IN,
+        description="Deposit: 10.000 HBD from alice ⚡️lnbc747690n1invoice",
+        user_memo="⚡️lnbc747690n1invoice",
+    )
+    saved: list[tuple[LedgerEntry, bool]] = []
+
+    async def load(group_id: str):
+        if group_id == op.group_id:
+            return deposit
+        return None
+
+    async def save(self, ignore_duplicates=False, upsert=False, reverse=False):
+        saved.append((self, upsert))
+
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.keepsats_balance",
+        _balances(hbd="-5"),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.TrackedBaseModel.nearest_quote",
+        AsyncMock(return_value=QUOTE),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.load",
+        load,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.save",
+        save,
+    )
+    reply = AsyncMock()
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.reply_with_hive",
+        reply,
+    )
+
+    assert await recover_negative_balance_from_hive_receipt(op, nobroadcast=True) is True
+
+    reply.assert_not_called()
+    assert saved == [(deposit, True)]
+    assert deposit.ledger_type is LedgerType.CUSTOMER_HIVE_IN
+    assert deposit.user_memo == "Kept 10.000 HBD to clear a negative balance."
+    assert deposit.description.startswith(deposit.user_memo)
+    assert f"from alice to {configured.server_id}" in deposit.description
+    assert "lnbc" not in deposit.user_memo
+    assert "lnbc" not in deposit.description
+    assert debt_recovery_calls == [(op.group_id, op.short_id)]
+
+
+@pytest.mark.asyncio
+async def test_surplus_deposit_memo_says_what_is_returned(
+    configured, monkeypatch, debt_recovery_calls
+):
+    op = _transfer(configured.server_id, "100.000 HBD")
+    deposit = LedgerEntry.model_construct(
+        group_id=op.group_id,
+        short_id=op.short_id,
+        ledger_type=LedgerType.CUSTOMER_HIVE_IN,
+        description="Deposit: 100.000 HBD from alice ⚡️lnbc747690n1invoice",
+        user_memo="⚡️lnbc747690n1invoice",
+    )
+    saved: list[LedgerEntry] = []
+
+    async def load(group_id: str):
+        if group_id == op.group_id:
+            return deposit
+        return None
+
+    async def save(self, ignore_duplicates=False, upsert=False, reverse=False):
+        saved.append(self)
+
+    reply = AsyncMock(return_value={"trx_id": "back"})
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.keepsats_balance",
+        _balances(hbd="4.286", msats="-1"),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.TrackedBaseModel.nearest_quote",
+        AsyncMock(return_value=QUOTE),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.load",
+        load,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.save",
+        save,
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.reply_with_hive",
+        reply,
+    )
+
+    assert await recover_negative_balance_from_hive_receipt(op, nobroadcast=True) is True
+
+    assert saved == [deposit]
+    assert deposit.ledger_type is LedgerType.CUSTOMER_HIVE_IN
+    assert deposit.user_memo == "Kept 95.714 HBD to clear a negative balance. Returning 4.286 HBD."
+    assert reply.await_args.kwargs["details"].reason_str == deposit.user_memo
+    assert "lnbc" not in deposit.description
+    assert debt_recovery_calls == [(op.group_id, op.short_id)]
 
 
 @pytest.mark.asyncio
@@ -341,6 +465,10 @@ async def test_follow_on_stops_before_lightning(configured, monkeypatch):
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.settle_negative_balance.TrackedBaseModel.nearest_quote",
         AsyncMock(return_value=QUOTE),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.load",
+        AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
         "v4vapp_backend_v2.process.settle_negative_balance.reply_with_hive",

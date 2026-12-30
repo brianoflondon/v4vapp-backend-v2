@@ -1195,6 +1195,32 @@ HIVE_TRANSFER_FAILURE_FLOW = FlowDefinition(
 )
 
 
+# A deposit kept to clear a negative balance never pays the invoice, so the
+# payment candidates would sit at the deposit stage. Overwatch records this
+# flow from complete_debt_recovery. It must not auto-start: the deposit
+# ledger arrives before settlement knows the receipt is paying debt.
+HIVE_DEBT_RECOVERY_FLOW = FlowDefinition(
+    name="hive_debt_recovery",
+    description="Hive or HBD deposit kept to clear a negative balance",
+    trigger_op_type="transfer",
+    auto_start=False,
+    stages=[
+        FlowStage(
+            name="trigger_transfer",
+            event_type="op",
+            op_type="transfer",
+            group="primary",
+        ),
+        FlowStage(
+            name="customer_hive_in",
+            event_type="ledger",
+            ledger_type=LedgerType.CUSTOMER_HIVE_IN,
+            group="primary",
+        ),
+    ],
+)
+
+
 # ---------------------------------------------------------------------------
 # External Lightning to MagiSats (VSC) forwarding flow
 # ---------------------------------------------------------------------------
@@ -1375,5 +1401,6 @@ FLOW_DEFINITIONS = {
     "hive_transfer_paywithsats": HIVE_TRANSFER_PAYWITHSATS_FLOW,
     "balance_request": BALANCE_REQUEST_FLOW,
     "hive_transfer_failure": HIVE_TRANSFER_FAILURE_FLOW,
+    "hive_debt_recovery": HIVE_DEBT_RECOVERY_FLOW,
     "dash_to_lightning": DASH_TO_LIGHTNING_FLOW,
 }
