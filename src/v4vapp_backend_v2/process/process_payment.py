@@ -181,6 +181,8 @@ async def recover_negative_keepsats_from_receipt(
     Converts enough of the deposit that the customer is credited the debt, and
     leaves at least 0.001 of the deposit symbol. The caller then returns
     ``tracked_op.change_amount``, which this conversion sets to the leftover.
+    The keepsats custom_json is marked so processing it does not send that
+    leftover a second time.
 
     A Lightning payment that already succeeded recovers from its own change in
     ``hive_payment_conversion_msats`` and must not run this again: an existing
@@ -269,6 +271,7 @@ async def recover_negative_keepsats_from_receipt(
             msats=recovery.net_msats,
             nobroadcast=nobroadcast,
             quote=quote,
+            caller_returns_hive_change=True,
         )
     except HiveConversionPaused:
         raise
