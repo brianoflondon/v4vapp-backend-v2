@@ -167,10 +167,15 @@ def test_lightning_clears_sats_then_hbd_and_continues_the_surplus():
 @pytest.fixture(autouse=True)
 def debt_recovery_calls(monkeypatch):
     """Settlement tests do not write Overwatch state to Redis."""
-    calls: list[tuple[str, str]] = []
+    calls: list[tuple[str, str, str]] = []
 
-    async def complete(self, trigger_group_id: str, trigger_short_id: str = ""):
-        calls.append((trigger_group_id, trigger_short_id))
+    async def complete(
+        self,
+        trigger_group_id: str,
+        trigger_short_id: str = "",
+        flow_name: str = "hive_debt_recovery",
+    ):
+        calls.append((trigger_group_id, trigger_short_id, flow_name))
 
     monkeypatch.setattr(Overwatch, "complete_debt_recovery", complete)
     return calls
@@ -306,7 +311,7 @@ async def test_kept_deposit_replaces_the_invoice_memo(
     assert f"from alice to {configured.server_id}" in deposit.description
     assert "lnbc" not in deposit.user_memo
     assert "lnbc" not in deposit.description
-    assert debt_recovery_calls == [(op.group_id, op.short_id)]
+    assert debt_recovery_calls == [(op.group_id, op.short_id, "hive_debt_recovery")]
 
 
 @pytest.mark.asyncio
@@ -362,7 +367,7 @@ async def test_surplus_deposit_memo_says_what_is_returned(
         f"Recovering previous overpayment. {deposit.user_memo}"
     )
     assert "lnbc" not in deposit.description
-    assert debt_recovery_calls == [(op.group_id, op.short_id)]
+    assert debt_recovery_calls == [(op.group_id, op.short_id, "hive_debt_recovery")]
 
 
 @pytest.mark.asyncio
@@ -532,7 +537,9 @@ def _invoice(**kwargs) -> Invoice:
 
 
 @pytest.mark.asyncio
-async def test_lightning_journals_the_debt_and_returns_the_surplus(monkeypatch):
+async def test_lightning_journals_the_debt_and_returns_the_surplus(
+    monkeypatch, debt_recovery_calls
+):
     saved: list[LedgerEntry] = []
 
     async def save(self):
@@ -577,10 +584,51 @@ async def test_lightning_journals_the_debt_and_returns_the_surplus(monkeypatch):
     assert saved[1].credit_amount == Decimal(10)
     assert saved[1].debit_amount == Decimal(80_000)
     assert all(entry.is_completed for entry in saved)
+    assert debt_recovery_calls == []
 
 
 @pytest.mark.asyncio
-async def test_unpriced_lightning_debt_keeps_every_sat(monkeypatch):
+async def test_lightning_debt_that_uses_the_receipt_closes_overwatch(
+    monkeypatch, debt_recovery_calls
+):
+    invoice = _invoice(value_msat=15_000_000, value=15_000)
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.InternalConfig",
+        lambda: SimpleNamespace(server_id="v4vapp"),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.keepsats_balance",
+        _balances(hbd="-20"),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.TrackedBaseModel.nearest_quote",
+        AsyncMock(
+            return_value=QuoteResponse(
+                hive_usd=Decimal("0.2"),
+                hbd_usd=Decimal(1),
+                btc_usd=Decimal(100_000),
+                source="test",
+                fetch_date=datetime(2026, 12, 30, tzinfo=UTC),
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.load",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "v4vapp_backend_v2.process.settle_negative_balance.LedgerEntry.save",
+        AsyncMock(),
+    )
+
+    leftover = await recover_negative_balance_from_lightning(invoice)
+
+    assert leftover == 0
+    assert debt_recovery_calls == [(invoice.group_id, invoice.short_id, "lightning_debt_recovery")]
+
+
+@pytest.mark.asyncio
+async def test_unpriced_lightning_debt_keeps_every_sat(monkeypatch, debt_recovery_calls):
     saved: list[LedgerEntry] = []
 
     async def save(self):
@@ -607,9 +655,11 @@ async def test_unpriced_lightning_debt_keeps_every_sat(monkeypatch):
         save,
     )
 
-    leftover = await recover_negative_balance_from_lightning(_invoice())
+    invoice = _invoice()
+    leftover = await recover_negative_balance_from_lightning(invoice)
 
     assert leftover == 0
+    assert debt_recovery_calls == [(invoice.group_id, invoice.short_id, "lightning_debt_recovery")]
     assert len(saved) == 1
     assert saved[0].credit_unit is Currency.MSATS
     assert saved[0].credit_amount == Decimal(200_000)

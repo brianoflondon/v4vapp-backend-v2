@@ -6,12 +6,17 @@ import pytest
 
 from v4vapp_backend_v2.accounting.ledger_type_class import LedgerType
 from v4vapp_backend_v2.process.overwatch_flows import (
+    EXTERNAL_TO_HIVE_FLOW,
+    EXTERNAL_TO_HIVE_LOOPBACK_FLOW,
+    EXTERNAL_TO_KEEPSATS_FLOW,
+    EXTERNAL_TO_KEEPSATS_LOOPBACK_FLOW,
     FLOW_DEFINITIONS,
     HIVE_DEBT_RECOVERY_FLOW,
     HIVE_TO_KEEPSATS_EXTERNAL_FLOW,
     HIVE_TO_KEEPSATS_FLOW,
     HIVE_TRANSFER_FAILURE_FLOW,
     HIVE_TRANSFER_PAYWITHSATS_FLOW,
+    LIGHTNING_DEBT_RECOVERY_FLOW,
 )
 from v4vapp_backend_v2.process.process_overwatch import FlowEvent, FlowStatus, Overwatch
 
@@ -130,3 +135,50 @@ async def test_debt_recovery_does_nothing_when_no_flow_is_open():
     ow = _register()
     await ow.complete_debt_recovery("gid_missing", "3391_d3d338_1")
     assert ow.flow_instances == []
+
+
+def _register_lightning() -> Overwatch:
+    Overwatch.reset()
+    ow = Overwatch()
+    for definition in (
+        EXTERNAL_TO_KEEPSATS_FLOW,
+        EXTERNAL_TO_HIVE_FLOW,
+        EXTERNAL_TO_KEEPSATS_LOOPBACK_FLOW,
+        EXTERNAL_TO_HIVE_LOOPBACK_FLOW,
+        LIGHTNING_DEBT_RECOVERY_FLOW,
+    ):
+        Overwatch.register_flow(definition)
+    Overwatch._loaded_from_redis = True
+    return ow
+
+
+def test_lightning_debt_recovery_does_not_auto_start():
+    assert FLOW_DEFINITIONS["lightning_debt_recovery"] is LIGHTNING_DEBT_RECOVERY_FLOW
+    assert LIGHTNING_DEBT_RECOVERY_FLOW.auto_start is False
+
+
+@pytest.mark.asyncio
+async def test_lightning_debt_recovery_closes_the_payout_candidates():
+    ow = _register_lightning()
+    invoice = _op_event("invoice", group_id="3nMd6DKAP/", short_id="3nMd6DKAP/")
+    await ow._try_create_flow(invoice, _fake_op(group_id="3nMd6DKAP/", short_id="3nMd6DKAP/"))
+    await ow._dispatch(
+        _ledger_event(LedgerType.DEPOSIT_LIGHTNING, group_id="3nMd6DKAP/", short_id="3nMd6DKAP/")
+    )
+    assert len(ow.active_flows) == 4
+
+    await ow.complete_debt_recovery(
+        "3nMd6DKAP/", "3nMd6DKAP/", flow_name="lightning_debt_recovery"
+    )
+
+    assert ow.active_flows == []
+    assert len(ow.completed_flows) == 1
+    done = ow.completed_flows[0]
+    assert done.flow_definition.name == "lightning_debt_recovery"
+    assert done.status is FlowStatus.COMPLETED
+    assert done.progress == "2/2 required stages complete"
+
+    await ow.complete_debt_recovery(
+        "3nMd6DKAP/", "3nMd6DKAP/", flow_name="lightning_debt_recovery"
+    )
+    assert len(ow.completed_flows) == 1

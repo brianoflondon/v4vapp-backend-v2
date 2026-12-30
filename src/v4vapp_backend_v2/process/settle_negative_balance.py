@@ -247,6 +247,21 @@ async def _annotate_hive_deposit(tracked_op: OpAllTransfers, memo: str) -> None:
     await loaded.save(upsert=True)
 
 
+async def _complete_lightning_debt_recovery(invoice: Invoice) -> None:
+    """Close the Lightning payout flows when the receipt was used up."""
+    short_id = str(getattr(invoice, "short_id", "") or "")
+    try:
+        from v4vapp_backend_v2.process.process_overwatch import Overwatch
+
+        await Overwatch().complete_debt_recovery(
+            str(getattr(invoice, "group_id", "") or ""),
+            short_id,
+            flow_name="lightning_debt_recovery",
+        )
+    except Exception:
+        logger.exception(f"Could not complete the Lightning debt-recovery flow for {short_id}")
+
+
 async def _record_hive_debt_recovery(tracked_op: OpAllTransfers, memo: str) -> None:
     """Note the recovery on the deposit and close the open Overwatch flows."""
     short_id = str(getattr(tracked_op, "short_id", "") or "")
@@ -513,6 +528,7 @@ async def recover_negative_balance_from_lightning(invoice: Invoice) -> int | Non
             "a negative Hive or HBD balance could not be priced",
             extra={"notification": True, **invoice.log_extra},
         )
+        await _complete_lightning_debt_recovery(invoice)
         return 0
 
     for clear in plan.clears:
@@ -531,4 +547,6 @@ async def recover_negative_balance_from_lightning(invoice: Invoice) -> int | Non
         f"{_format_amount(plan.leftover, Currency.MSATS)} continues. § {invoice.short_id}",
         extra={"notification": True, **invoice.log_extra},
     )
+    if plan.leftover <= 0:
+        await _complete_lightning_debt_recovery(invoice)
     return int(plan.leftover)

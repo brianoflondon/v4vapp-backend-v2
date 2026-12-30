@@ -1221,6 +1221,31 @@ HIVE_DEBT_RECOVERY_FLOW = FlowDefinition(
 )
 
 
+# Incoming Lightning that is entirely kept to clear a negative balance never
+# reaches the keepsats or Hive payout. Overwatch records this from
+# complete_debt_recovery only when no sats remain. It must not auto-start.
+LIGHTNING_DEBT_RECOVERY_FLOW = FlowDefinition(
+    name="lightning_debt_recovery",
+    description="Incoming Lightning sats kept to clear a negative balance",
+    trigger_op_type="invoice",
+    auto_start=False,
+    stages=[
+        FlowStage(
+            name="trigger_invoice",
+            event_type="op",
+            op_type="invoice",
+            group="primary",
+        ),
+        FlowStage(
+            name="deposit_lightning",
+            event_type="ledger",
+            ledger_type=LedgerType.DEPOSIT_LIGHTNING,
+            group="primary",
+        ),
+    ],
+)
+
+
 # ---------------------------------------------------------------------------
 # External Lightning to MagiSats (VSC) forwarding flow
 # ---------------------------------------------------------------------------
@@ -1402,5 +1427,6 @@ FLOW_DEFINITIONS = {
     "balance_request": BALANCE_REQUEST_FLOW,
     "hive_transfer_failure": HIVE_TRANSFER_FAILURE_FLOW,
     "hive_debt_recovery": HIVE_DEBT_RECOVERY_FLOW,
+    "lightning_debt_recovery": LIGHTNING_DEBT_RECOVERY_FLOW,
     "dash_to_lightning": DASH_TO_LIGHTNING_FLOW,
 }
