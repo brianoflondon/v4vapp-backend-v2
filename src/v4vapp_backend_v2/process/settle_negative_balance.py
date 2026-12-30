@@ -525,7 +525,7 @@ async def recover_negative_balance_from_lightning(invoice: Invoice) -> int | Non
             receipt_unit=Currency.MSATS,
             quote=quote,
         )
-    logger.info(
+    logger.warning(
         f"Kept {_format_amount(plan.retained, Currency.MSATS)} from Lightning "
         f"for {cust_id} to clear a negative balance. "
         f"{_format_amount(plan.leftover, Currency.MSATS)} continues. § {invoice.short_id}",
