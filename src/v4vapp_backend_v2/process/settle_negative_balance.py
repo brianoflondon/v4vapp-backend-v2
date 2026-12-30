@@ -449,7 +449,7 @@ async def recover_negative_balance_from_hive_receipt(
         tracked_op=tracked_op,
         original_memo=str(getattr(tracked_op, "d_memo", "") or ""),
         action=ReturnAction.CHANGE,
-        reason_str=memo,
+        reason_str=f"Recovering previous overpayment. {memo}",
         amount=AmountPyd(amount=Amount(f"{plan.leftover:.3f} {symbol}")),
         pay_to_cust_id=cust_id,
         nobroadcast=nobroadcast,

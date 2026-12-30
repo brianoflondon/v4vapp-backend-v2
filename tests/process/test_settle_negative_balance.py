@@ -246,7 +246,10 @@ async def test_hive_receipt_returns_only_the_surplus(configured, monkeypatch):
     assert str(details.amount) == "4.286 HBD"
     assert details.pay_to_cust_id == "alice"
     assert details.nobroadcast is True
-    assert "Kept 95.714 HBD" in details.reason_str
+    assert details.reason_str == (
+        "Recovering previous overpayment. "
+        "Kept 95.714 HBD to clear a negative balance. Returning 4.286 HBD."
+    )
 
 
 @pytest.mark.asyncio
@@ -355,7 +358,9 @@ async def test_surplus_deposit_memo_says_what_is_returned(
     assert saved == [deposit]
     assert deposit.ledger_type is LedgerType.CUSTOMER_HIVE_IN
     assert deposit.user_memo == "Kept 95.714 HBD to clear a negative balance. Returning 4.286 HBD."
-    assert reply.await_args.kwargs["details"].reason_str == deposit.user_memo
+    assert reply.await_args.kwargs["details"].reason_str == (
+        f"Recovering previous overpayment. {deposit.user_memo}"
+    )
     assert "lnbc" not in deposit.description
     assert debt_recovery_calls == [(op.group_id, op.short_id)]
 
