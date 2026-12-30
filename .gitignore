@@ -3,6 +3,7 @@ archive_data/*
 d_vol/
 balance_sheet.rtf
 tmp/*
+docs/private/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
