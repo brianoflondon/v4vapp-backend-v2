@@ -56,6 +56,9 @@ from v4vapp_backend_v2.models.pay_req import PayReq
 from v4vapp_backend_v2.process.hive_notification import reply_with_hive, send_transfer_custom_json
 from v4vapp_backend_v2.process.hold_release_keepsats import hold_keepsats, release_keepsats
 from v4vapp_backend_v2.process.process_errors import CustomJsonToLightningError
+from v4vapp_backend_v2.process.settle_negative_balance import (
+    recover_negative_balance_from_hive_receipt,
+)
 
 # Intentional local/dev test hook for Replay Hive Deposit recovery drills.
 # Must stay False in production. Flip True only while inducing a stuck cust_h_in.
@@ -180,6 +183,16 @@ async def follow_on_transfer(
     lnd_config = InternalConfig().config.lnd_config
     lnd_client = LNDClient(connection_name=lnd_config.default)
     try:
+        # A negative Hive, HBD, or sats balance keeps what this deposit can
+        # clear. The surplus is returned and nothing else is done with it.
+        debt_settled = isinstance(
+            tracked_op, OpAllTransfers
+        ) and await recover_negative_balance_from_hive_receipt(tracked_op, nobroadcast=nobroadcast)
+        if debt_settled:
+            return_details.reason_str = ""
+            release_hold = False
+            return
+
         # Check if the customer is on the bad accounts list
 
         await perform_transfer_checks(

@@ -1704,6 +1704,18 @@ async def ledger_pipeline_result(
     return ans
 
 
+def apply_extra_spend(limit_check: LimitCheckResult, extra_spend_sats: Decimal) -> None:
+    """Add the payment being attempted to each window.
+
+    The ledger sum stays on ``sats``. ``limit_ok`` reads ``sats + extra_spend_sats``,
+    so a payment that would cross the cap is refused before it is booked.
+    """
+    if extra_spend_sats <= 0:
+        return
+    for period in limit_check.periods.values():
+        period.extra_spend_sats = extra_spend_sats
+
+
 async def check_hive_conversion_limits(
     cust_id: CustIDType, extra_spend_msats: Decimal = Decimal(0), line_items: bool = False
 ) -> LimitCheckResult:
@@ -1711,27 +1723,26 @@ async def check_hive_conversion_limits(
     Checks if a Hive account's recent Lightning conversions are within configured rate limits.
     Args:
         cust_id (str): The Hive account name to check conversion limits for.
-        extra_spend_sats (int, optional): Additional satoshis to consider in the limit check. Defaults to 0.
+        extra_spend_msats (Decimal, optional): Millisatoshis of the payment being
+            attempted. Added to the booked total before the limit decision. Defaults to 0.
         line_items (bool, optional): Whether to include line item details in the conversion summary. Defaults to False.
     Returns:
-        List[LightningLimitSummary]: A list of LightningLimitSummary objects, each representing the conversion summary and limit status for a configured time window.
-    Raises:
-        None
+        LimitCheckResult: Booked usage per window, with the pending spend included in the decision.
     Notes:
-        - If Lightning rate limits are not configured, a warning is logged and an empty list is returned.
-        - The function checks conversions for each configured limit window and determines if the account is within limits.
+        - The booked sum is kept separate from the pending spend.
+        - A window is within its limit only when booked sats plus the pending spend
+          are at or under that window's cap.
     """
     extra_spend_sats = extra_spend_msats // Decimal(1000)  # Convert msats to sats
 
-    pipeline = limit_check_pipeline(
-        cust_id=cust_id, details=False, extra_spend_sats=extra_spend_sats
-    )
+    pipeline = limit_check_pipeline(cust_id=cust_id, details=False)
     cursor = await LedgerEntry.collection().aggregate(pipeline=pipeline)
     results = await cursor.to_list(length=None)
     results = convert_decimal128_to_decimal(results)
     limit_check = LimitCheckResult.model_validate(results[0]) if results else LimitCheckResult()
+    apply_extra_spend(limit_check, extra_spend_sats)
     if not limit_check.limit_ok:
-        expiry_info = await get_next_limit_expiry(cust_id)
+        expiry_info = await get_next_limit_expiry(cust_id, extra_spend_sats=extra_spend_sats)
         if expiry_info:
             limit_check.expiry, limit_check.sats_freed = expiry_info
             expires_in = limit_check.expiry - datetime.now(tz=UTC)
@@ -1740,7 +1751,9 @@ async def check_hive_conversion_limits(
     return limit_check
 
 
-async def get_next_limit_expiry(cust_id: CustIDType) -> tuple[datetime, Decimal] | None:
+async def get_next_limit_expiry(
+    cust_id: CustIDType, extra_spend_sats: Decimal = Decimal(0)
+) -> tuple[datetime, Decimal] | None:
     """
     Determines when the next rate limit will expire for a given customer and the amount that will be freed.
     Checks all over-limit periods and returns the soonest expiry across them.
@@ -1749,6 +1762,8 @@ async def get_next_limit_expiry(cust_id: CustIDType) -> tuple[datetime, Decimal]
 
     Args:
         cust_id (str): The customer ID to check the limit expiry for.
+        extra_spend_sats (Decimal): Sats of the payment being attempted. A window that
+            is under its cap until this spend is added still counts as over the limit.
 
     Returns:
         Tuple[datetime, Decimal] | None: A tuple of (expiry_datetime, sats_freed), or None if no limits or no transactions.
@@ -1766,6 +1781,7 @@ async def get_next_limit_expiry(cust_id: CustIDType) -> tuple[datetime, Decimal]
         return None
 
     limit_check = LimitCheckResult.model_validate(results[0])
+    apply_extra_spend(limit_check, extra_spend_sats)
     result = results[0]
     periods = result.get("periods", {})
 

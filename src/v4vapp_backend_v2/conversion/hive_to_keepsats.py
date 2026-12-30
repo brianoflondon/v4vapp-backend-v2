@@ -146,6 +146,7 @@ async def conversion_hive_to_keepsats(
     value_sat_rounded: Decimal = Decimal(0),
     fee_sat_rounded: Decimal = Decimal(0),
     payment_already_sent: bool = False,
+    caller_returns_hive_change: bool = False,
 ) -> None:
     """
     Converts a HIVE or HBD deposit to Keepsats (Lightning msats) and records the corresponding ledger entries.
@@ -318,13 +319,18 @@ async def conversion_hive_to_keepsats(
     # should be the FULL amount (including the fee)
     # Then the fee will be a separate custom json
     memo = f"Paid {lightning_memo(tracked_op.d_memo)}"
-    transfer = KeepsatsTransfer(
-        from_account=server_id,
-        to_account=cust_id,
-        msats=int(conv_result.to_convert_conv.msats_rounded),
-        memo=memo,
-        parent_id=tracked_op.group_id,  # This is the group_id of the original transfer
-    )
+    # A receipt refund sends the leftover itself after this returns. The
+    # keepsats custom_json must not send that same Hive or HBD again.
+    transfer_fields = {
+        "from_account": server_id,
+        "to_account": cust_id,
+        "msats": int(conv_result.to_convert_conv.msats_rounded),
+        "memo": memo,
+        "parent_id": tracked_op.group_id,
+    }
+    if caller_returns_hive_change:
+        transfer_fields["hive_change_sent_by_caller"] = True
+    transfer = KeepsatsTransfer(**transfer_fields)
     trx = await send_transfer_custom_json(transfer=transfer, nobroadcast=nobroadcast)
     logger.debug(
         f"Sent main transfer custom_json: {trx['trx_id']}",

@@ -15,23 +15,33 @@ class PeriodResult(BaseModel):
     usd: Decimal = Decimal(0)
     limit_hours: int = 0
     limit_sats: int = 0
+    # Sats of the payment being attempted. `sats` stays the amount already booked
+    # so a usage display with no pending payment is unchanged.
+    extra_spend_sats: Decimal = Decimal(0)
     details: List[LedgerEntry] | None = None
 
     @property
+    def spend_sats(self) -> Decimal:
+        """Booked conversions plus the payment being attempted."""
+        return self.sats + self.extra_spend_sats
+
+    @property
     def limit_ok(self) -> bool:
-        return self.limit_percent <= 100
+        if not self.limit_sats or self.limit_sats <= 0:
+            return True
+        return self.spend_sats <= self.limit_sats
 
     def limit_text(self, period: str, cust_id: str) -> str:
         ok_str = "ok" if self.limit_ok else "exceeded"
         if self.limit_sats is not None:
-            return f"Lightning conversions for {cust_id} in the last {period} hours: {self.sats:,.0f} sats (limit: {self.limit_sats:,.0f} sats, {ok_str})"
+            return f"Lightning conversions for {cust_id} in the last {period} hours: {self.spend_sats:,.0f} sats (limit: {self.limit_sats:,.0f} sats, {ok_str})"
         else:
-            return f"Lightning conversions for {cust_id} in the last {period} hours: {self.sats:,.0f} sats"
+            return f"Lightning conversions for {cust_id} in the last {period} hours: {self.spend_sats:,.0f} sats"
 
     @property
     def limit_percent(self) -> int:
         if self.limit_sats and self.limit_sats > 0:
-            return int((self.sats / self.limit_sats) * 100)
+            return int((self.spend_sats / self.limit_sats) * 100)
         return 0
 
 

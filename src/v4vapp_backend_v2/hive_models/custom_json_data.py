@@ -88,6 +88,13 @@ class KeepsatsTransfer(BaseModel):
     parent_id: str | None = Field(
         None, description="The group_id of the parent transaction, if applicable"
     )
+    hive_change_sent_by_caller: bool = Field(
+        False,
+        description=(
+            "The operation that created this transfer also returns the parent's "
+            "Hive or HBD leftover. Processing this custom_json must not send it again."
+        ),
+    )
     hive: Decimal | None = Field(
         default=None,
         description="If converting from Keepsats to Hive/HBD, this amount will be used to calculate how many keepsats to debit",

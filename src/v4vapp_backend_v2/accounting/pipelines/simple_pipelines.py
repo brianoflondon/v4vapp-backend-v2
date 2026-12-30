@@ -1,6 +1,5 @@
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from typing import Any
 
 from v4vapp_backend_v2.accounting.ledger_account_classes import LedgerAccount
@@ -96,7 +95,6 @@ def filter_by_account_as_of_date_query(
 # Modify the limit_check_pipeline function to include cust_id in the output
 def limit_check_pipeline(
     cust_id: str,
-    extra_spend_sats: Decimal = Decimal(0),
     lightning_rate_limits: list[V4VConfigRateLimits] | None = None,
     details: bool = False,
 ) -> list[Mapping[str, Any]]:
@@ -104,11 +102,11 @@ def limit_check_pipeline(
     Look up the sum of lightning conversion credits for a given customer ID across multiple time periods defined in the configuration.
     This is used to check if a customer has exceeded their lightning conversion limits in any of the
     defined periods. The pipeline dynamically generates facets for each configured time period,
-    summing the relevant fields and checking against the limits.
+    summing the relevant fields. The payment being attempted is added in Python, where the
+    limit decision is made.
 
     Args:
         cust_id (str): The customer ID to check the limits for.
-        extra_spend_sats (Decimal, optional): Additional sats to include in the limit check (e.g., pending transactions). Defaults to Decimal(0).
         lightning_rate_limits (list[V4VConfigRateLimits], optional): A list of rate limit configurations to use for the check. If not provided,
             it will use the rate limits from the V4VConfig. Defaults to None.
         details (bool, optional): Whether to include detailed transaction information in the output. Defaults to False.
@@ -174,8 +172,6 @@ def limit_check_pipeline(
             # No $match for the last (longest) period
             facet_dict[facet_name] = [{"$group": group_stage}]
 
-    extra_spend_sats_str = str(extra_spend_sats)
-
     # Generate the pipeline dynamically
     pipeline: list[Mapping[str, Any]] = [
         {"$match": top_level_match},
@@ -193,9 +189,6 @@ def limit_check_pipeline(
                         "hbd": {"$ifNull": [f"${f'{limit.hours}'}.totalCreditConvSumHBD", 0]},
                         "limit_hours": f"{limit.hours}",
                         "limit_sats": f"{limit.sats}",
-                        "limit_ok": {
-                            "$lt": [{"$add": ["$sats", extra_spend_sats_str]}, str(limit.sats)]
-                        },
                         **(
                             {"details": {"$ifNull": [f"${f'{limit.hours}'}.details", []]}}
                             if details

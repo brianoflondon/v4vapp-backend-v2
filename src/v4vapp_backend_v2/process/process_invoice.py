@@ -16,6 +16,9 @@ from v4vapp_backend_v2.models.invoice_models import Invoice, InvoiceState
 from v4vapp_backend_v2.process.hive_notification import reply_with_hive, send_transfer_custom_json
 from v4vapp_backend_v2.process.process_magi import forward_magisats
 from v4vapp_backend_v2.process.process_transfer import check_user_limits
+from v4vapp_backend_v2.process.settle_negative_balance import (
+    recover_negative_balance_from_lightning,
+)
 
 
 async def process_lightning_receipt(
@@ -96,6 +99,21 @@ async def process_lightning_receipt(
     # Now we send it to the customer (if there is one) and the custom_json receiver needs to process.
 
     if invoice.cust_id and invoice.is_lndtohive:
+        # Clear negative Hive, HBD, or sats before the payout. The surplus is
+        # what continues, including a bad-actor hold of that surplus.
+        debt_leftover_msats = await recover_negative_balance_from_lightning(invoice)
+        if debt_leftover_msats is not None:
+            if debt_leftover_msats <= 0:
+                return ledger_entries_list
+            # Leftover still to convert, not the amount that cleared the debt.
+            invoice.debt_recovery_msats = debt_leftover_msats
+            await invoice.save()
+        pay_msats = (
+            debt_leftover_msats
+            if debt_leftover_msats is not None
+            else int(invoice.value_msat or 0)
+        )
+
         # check if cust_id is on the bad accounts list and if so, send to the v4vapp.sus account instead of the customer
         try:
             bad_account = await check_bad_hive_accounts([invoice.cust_id])
@@ -122,7 +140,7 @@ async def process_lightning_receipt(
         transfer = KeepsatsTransfer(
             from_account=server_id,
             to_account=invoice.cust_id,
-            msats=invoice.value_msat,
+            msats=pay_msats,
             memo=invoice.memo,
             parent_id=invoice.group_id,  # This is the group_id of the original transfer
         )
@@ -159,8 +177,18 @@ async def process_lightning_receipt_stage_2(invoice: Invoice, nobroadcast: bool 
 
     force_keepsats_limit_fail = False
     if invoice.cust_id and invoice.is_lndtohive:
+        if invoice.debt_recovery_msats is None:
+            process_msats = Decimal(invoice.value_msat or 0)
+        else:
+            process_msats = Decimal(invoice.debt_recovery_msats)
+        if process_msats <= 0:
+            logger.info(
+                f"Lightning receipt {invoice.short_id} was used to clear a negative balance",
+                extra={"notification": False, **invoice.log_extra},
+            )
+            return
         check_user_limits_result = await check_user_limits(
-            extra_spend_msats=Decimal(invoice.value_msat), cust_id=invoice.cust_id
+            extra_spend_msats=process_msats, cust_id=invoice.cust_id
         )
 
         if check_user_limits_result:
@@ -194,6 +222,7 @@ async def process_lightning_receipt_stage_2(invoice: Invoice, nobroadcast: bool 
                     server_id=server_id,
                     cust_id=invoice.cust_id,
                     tracked_op=invoice,
+                    msats=process_msats,
                     to_currency=invoice.recv_currency,
                     nobroadcast=nobroadcast,
                 )
@@ -217,14 +246,14 @@ async def process_lightning_receipt_stage_2(invoice: Invoice, nobroadcast: bool 
                 )
                 return
 
-            sats = Decimal(invoice.value or 0)
+            sats = process_msats / Decimal(1000)
             threshold = V4VConfig().data.force_custom_json_payment_sats
             force_flag = sats < threshold
 
             details = HiveReturnDetails(
                 tracked_op=invoice,
                 original_memo=invoice.memo,
-                reason_str=received_lightning_message(invoice.memo, Decimal(invoice.value)),
+                reason_str=received_lightning_message(invoice.memo, sats),
                 action=ReturnAction.CHANGE,
                 pay_to_cust_id=invoice.cust_id,
                 nobroadcast=nobroadcast,

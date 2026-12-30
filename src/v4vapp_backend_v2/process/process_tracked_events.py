@@ -20,7 +20,8 @@ on-chain or off-chain operation) and routes it to the appropriate handler:
 
 Concurrency is managed via :class:`~v4vapp_backend_v2.process.lock_str_class.LockStr` —
 the outer lock is keyed on ``group_id`` (preventing duplicate ledger entries) and the inner
-lock is keyed on ``cust_id`` (serialising operations per customer).
+lock is keyed on ``cust_id`` (serialising operations per customer). The customer lock has
+no expiry. A dead holder leaves ``lock_str:pte_{cust_id}`` until that key is deleted.
 
 ``CustomJsonRetryError`` triggers up to 3 automatic retries with an exponential back-off.
 Failed Lightning payments trigger a Hive refund via
@@ -83,9 +84,6 @@ SUCCESS_ICON = "✅"
 FAILURE_ICON = "❌"
 ICON = "📊"
 CUST_ID_LOCK_PREFIX = "pte"
-CUST_ID_LOCK_TIMEOUT = 30  # seconds
-# used only for the cust_id lock so if a customer's transfer genuinely takes a long time,
-# a different transaction can be started.
 
 # Operator-only Lightning memo tags for owner-loan FUNDING ledger entries.
 # Customer invoices must not trip this path; generic words like "funding" are ignored.
@@ -201,8 +199,11 @@ async def process_tracked_event(tracked_op: TrackedAny, attempts: int = 0) -> li
         )
         logger.debug(f"{'=*=' * 10} {cust_id} {'=*=' * 10}")
         try:
+            # No expiry. The next receipt for this customer waits until this
+            # one has booked. Delete lock_str:pte_{cust_id} by hand if the
+            # holder dies.
             async with LockStr(f"{CUST_ID_LOCK_PREFIX}_{cust_id}").locked(
-                timeout=CUST_ID_LOCK_TIMEOUT,
+                timeout=None,
                 blocking_timeout=None,
                 request_details=tracked_op.log_str,
             ):

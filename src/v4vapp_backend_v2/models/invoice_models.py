@@ -199,6 +199,13 @@ class Invoice(TrackedBaseModel):
         default=BSONInt64(0),
         description="The value of this invoice in millisatoshis. The fields value and value_msat are mutually exclusive.",
     )
+    debt_recovery_msats: int | None = Field(
+        default=None,
+        description=(
+            "Millisatoshis still to process after a negative-balance recovery. "
+            "None means recovery did not run. Zero means the receipt cleared debt and nothing continues."
+        ),
+    )
     settled: bool = Field(
         default=False,
         deprecated=True,

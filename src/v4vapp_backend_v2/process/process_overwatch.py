@@ -326,6 +326,13 @@ class FlowDefinition(BaseModel):
     name: str = Field(..., description="Flow type identifier (e.g. 'hive_to_keepsats')")
     description: str = Field("", description="Human-readable description")
     trigger_op_type: str = Field(..., description="The op_type that initiates this flow")
+    auto_start: bool = Field(
+        True,
+        description=(
+            "Create a candidate when the trigger operation arrives. "
+            "A flow that is completed by an explicit call stays out of that list."
+        ),
+    )
     stages: list[FlowStage] = Field(
         default_factory=list, description="Ordered list of expected stages"
     )
@@ -1301,6 +1308,8 @@ class Overwatch:
         first_result: str | None = None
         candidates: list[str] = []
         for defn in self._flow_definitions.values():
+            if not defn.auto_start:
+                continue
             if event.op_type == defn.trigger_op_type and event.group == "primary":
                 # If the first (trigger) stage has an event_filter, check it
                 # before creating an instance.  Without this guard a rejected
@@ -1394,6 +1403,110 @@ class Overwatch:
             logger.info(
                 f"{ICON} 🗑️ Removed candidate '{flow.flow_definition.name}' "
                 f"({flow.trigger_short_id}) — completed by notification reply",
+                extra={"notification": False, **flow.log_extra},
+            )
+
+    async def complete_debt_recovery(
+        self,
+        trigger_group_id: str,
+        trigger_short_id: str = "",
+        flow_name: str = "hive_debt_recovery",
+    ) -> None:
+        """Close the payment candidates for a receipt that cleared a debt.
+
+        A Hive deposit opens the Hive payment candidates, and an incoming
+        Lightning payment opens the external payout candidates. A later write
+        of the same deposit is a duplicate, so it cannot finish those flows.
+        Completing one of them would report a payout that did not happen.
+        This records one finished debt-recovery flow and removes the rest.
+        Those flows do not auto-start, so an ordinary receipt still opens
+        only the payment candidates. A Lightning payment with sats left over
+        must not call this: that remainder still follows the payout flow.
+        """
+        await self._ensure_loaded()
+        if not trigger_group_id and not trigger_short_id:
+            return
+        matching = [
+            flow for flow in self.active_flows if flow.trigger_group_id == trigger_group_id
+        ]
+        if not matching and trigger_short_id:
+            matching = [
+                flow for flow in self.active_flows if flow.trigger_short_id == trigger_short_id
+            ]
+        if not matching:
+            return
+
+        group_id = trigger_group_id or matching[0].trigger_group_id
+        already = any(
+            flow.flow_definition.name == flow_name
+            and flow.trigger_group_id == group_id
+            and flow.status == FlowStatus.COMPLETED
+            for flow in self.flow_instances
+        )
+        if not already:
+            definition = self._flow_definitions.get(flow_name)
+            if definition is None:
+                # Local import: overwatch_flows imports the models defined above.
+                from v4vapp_backend_v2.process.overwatch_flows import (
+                    HIVE_DEBT_RECOVERY_FLOW,
+                    LIGHTNING_DEBT_RECOVERY_FLOW,
+                )
+
+                definition = {
+                    "hive_debt_recovery": HIVE_DEBT_RECOVERY_FLOW,
+                    "lightning_debt_recovery": LIGHTNING_DEBT_RECOVERY_FLOW,
+                }.get(flow_name)
+            if definition is None:
+                return
+            seen: set[tuple[str, str, str, str | None]] = set()
+            events: list[FlowEvent] = []
+            for flow in matching:
+                for event in flow.events:
+                    key = (
+                        event.event_type,
+                        event.group_id,
+                        str(event.ledger_type or ""),
+                        event.op_type,
+                    )
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    events.append(event.model_copy())
+            instance = FlowInstance(
+                flow_definition=definition,
+                trigger_group_id=group_id,
+                trigger_short_id=trigger_short_id or matching[0].trigger_short_id,
+                cust_id=matching[0].cust_id,
+                started_at=min(flow.started_at for flow in matching),
+            )
+            for event in events:
+                instance.add_event(event)
+            if instance.status != FlowStatus.COMPLETED:
+                instance.status = FlowStatus.COMPLETED
+                instance.completed_at = datetime.now(tz=UTC)
+            self.flow_instances.append(instance)
+            await self._persist_flow(instance)
+            logger.info(
+                f"{ICON} ✅ {Fore.WHITE}Flow '{flow_name}' "
+                f"({instance.trigger_short_id}) completed — negative balance recovered"
+                f"{Fore.RESET}",
+                extra={
+                    "notification": True,
+                    "notification_str": f"{ICON} ✅ {instance.notification_str}",
+                    **instance.log_extra,
+                },
+            )
+
+        for flow in list(matching):
+            if flow.flow_definition.name == flow_name:
+                continue
+            flow.status = FlowStatus.FAILED
+            if flow in self.flow_instances:
+                self.flow_instances.remove(flow)
+            await self._remove_active_flow(flow)
+            logger.info(
+                f"{ICON} 🗑️ Removed candidate '{flow.flow_definition.name}' "
+                f"({flow.trigger_short_id}) — negative balance recovered",
                 extra={"notification": False, **flow.log_extra},
             )
 

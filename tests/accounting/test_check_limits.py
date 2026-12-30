@@ -25,6 +25,7 @@ from v4vapp_backend_v2.accounting.account_balances import (
     get_next_limit_expiry,
 )
 from v4vapp_backend_v2.accounting.ledger_entry_class import LedgerEntry
+from v4vapp_backend_v2.accounting.limit_check_classes import PeriodResult
 from v4vapp_backend_v2.hive.v4v_config import V4VConfigRateLimits
 
 # ---------------------------------------------------------------------------
@@ -89,7 +90,7 @@ def _period(
         "hbd": Decimal(str(hbd)),
         "limit_hours": str(limit_hours),
         "limit_sats": str(limit_sats),
-        "limit_ok": True,  # computed by MongoDB $lt; model property is the source of truth
+        "limit_ok": True,  # ignored; PeriodResult.limit_ok is booked sats plus any pending spend
     }
     if details is not None:
         data["details"] = details
@@ -414,6 +415,69 @@ async def test_check_limits_no_results_in_db(mock_v4v_config):
 
     assert result.limit_ok is True
     assert result.periods == {}
+
+
+def test_pending_spend_is_counted_against_the_cap():
+    """Booked usage under the cap still refuses a payment that would cross it."""
+    under = PeriodResult(sats=Decimal(350_670), limit_hours=1, limit_sats=360_000)
+    crossing = PeriodResult(
+        sats=Decimal(350_670),
+        limit_hours=1,
+        limit_sats=360_000,
+        extra_spend_sats=Decimal(170_000),
+    )
+    exact = PeriodResult(
+        sats=Decimal(190_000),
+        limit_hours=1,
+        limit_sats=360_000,
+        extra_spend_sats=Decimal(170_000),
+    )
+    one_sat_over = PeriodResult(
+        sats=Decimal(190_001),
+        limit_hours=1,
+        limit_sats=360_000,
+        extra_spend_sats=Decimal(170_000),
+    )
+
+    assert under.limit_ok is True
+    assert crossing.limit_ok is False
+    assert crossing.sats == Decimal(350_670)
+    assert "520,670" in crossing.limit_text("1", "for91days")
+    assert "exceeded" in crossing.limit_text("1", "for91days")
+    assert exact.spend_sats == Decimal(360_000)
+    assert exact.limit_ok is True
+    assert one_sat_over.limit_ok is False
+
+
+@pytest.mark.asyncio
+async def test_pending_spend_still_reports_when_the_window_frees(mock_v4v_config):
+    """Refusing a payment that crosses the cap still names the oldest booked conversion."""
+    booked = Decimal(350_670)
+    oldest = NOW - timedelta(minutes=7)
+    periods = {
+        "1": _period(
+            booked,
+            booked * 1000,
+            0,
+            0,
+            0,
+            1,
+            360_000,
+            details=[_detail_entry(oldest, 175_334_868, "for91days")],
+        )
+    }
+    mock_col = _make_collection(_pipeline_result("for91days", periods))
+    with patch.object(LedgerEntry, "collection", return_value=mock_col):
+        result = await check_hive_conversion_limits(
+            "for91days", extra_spend_msats=Decimal(170_000_000)
+        )
+
+    assert result.limit_ok is False
+    assert result.periods["1"].extra_spend_sats == Decimal(170_000)
+    assert result.expiry is not None
+    assert abs((result.expiry - (oldest + timedelta(hours=1))).total_seconds()) < 2
+    assert result.sats_freed == Decimal(175_334)
+    assert "175,334 sats" in result.next_limit_expiry
 
 
 # ===========================================================================

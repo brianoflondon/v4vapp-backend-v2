@@ -37,6 +37,22 @@ from v4vapp_backend_v2.process.process_invoice import process_lightning_receipt_
 from v4vapp_backend_v2.process.process_transfer import follow_on_transfer
 
 
+def caller_already_returns_parent_hive(
+    keepsats_transfer: KeepsatsTransfer, parent_op: object
+) -> bool:
+    """True when this custom_json must not send the parent's Hive or HBD leftover.
+
+    A receipt refund converts a negative keepsats balance, then returns the
+    leftover itself. That conversion marks the keepsats transfer. A transfer
+    reply already stored on the parent is the same payout, including a
+    custom_json broadcast before the mark existed.
+    """
+    if keepsats_transfer.hive_change_sent_by_caller:
+        return True
+    replies = getattr(parent_op, "replies", None) or []
+    return any(getattr(reply, "reply_type", None) == ReplyType.TRANSFER for reply in replies)
+
+
 # MARK: CustomJson Operations
 async def process_custom_json_func(
     custom_json: CustomJson, nobroadcast: bool = False
@@ -398,6 +414,7 @@ async def custom_json_internal_transfer(
                 "fill_recurrent_transfer",
             ]
             and not fee_transfer
+            and not caller_already_returns_parent_hive(keepsats_transfer, parent_op)
         ):
             return_details = HiveReturnDetails(
                 tracked_op=parent_op,
@@ -407,6 +424,16 @@ async def custom_json_internal_transfer(
                 pay_to_cust_id=parent_op.cust_id,
                 amount=parent_op.change_amount,
                 nobroadcast=nobroadcast,
+            )
+        elif (
+            parent_op
+            and not fee_transfer
+            and caller_already_returns_parent_hive(keepsats_transfer, parent_op)
+        ):
+            logger.info(
+                f"Not sending Hive change for {custom_json.short_id}; "
+                f"parent {keepsats_transfer.parent_id} already returns that leftover",
+                extra={"notification": False, **custom_json.log_extra},
             )
     elif not fee_transfer:
         # If there is no parent_id, we assume this is a new transfer but we don't acknowledge fees
