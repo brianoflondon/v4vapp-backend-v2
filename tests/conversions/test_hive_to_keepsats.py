@@ -107,6 +107,47 @@ async def test_conversion_hive_to_keepsats_with_change(mock_hive_to_keepsats_dep
     # Assert the mocks were called
     assert mock_hive_to_keepsats_deps["send_transfer"].called
     assert mock_hive_to_keepsats_deps["ledger_save"].call_count == 4
+    main_transfer = mock_hive_to_keepsats_deps["send_transfer"].await_args_list[0].kwargs[
+        "transfer"
+    ]
+    assert main_transfer.hive_change_sent_by_caller is False
+    assert (
+        "hive_change_sent_by_caller"
+        not in main_transfer.model_dump(exclude_none=True, exclude_unset=True)
+    )
+
+
+async def test_receipt_recovery_marks_the_keepsats_transfer(mock_hive_to_keepsats_deps):
+    TrackedBaseModel.last_quote = last_quote()
+    tracked_op = Transfer(
+        from_account="for91days",
+        to_account="devser.v4vapp",
+        amount=Amount("97.474 HBD"),
+        memo="lightning invoice",
+        timestamp=datetime.now(timezone.utc),
+        trx_id=fake_trx_id(),
+        op_type="transfer",
+        block_num=latest_block_num(),
+    )
+    await conversion_hive_to_keepsats(
+        server_id="devser.v4vapp",
+        cust_id="for91days",
+        tracked_op=tracked_op,
+        msats=Decimal(50_000),
+        quote=last_quote(),
+        caller_returns_hive_change=True,
+    )
+    sends = mock_hive_to_keepsats_deps["send_transfer"].await_args_list
+    main_transfer = sends[0].kwargs["transfer"]
+    fee_transfer = sends[1].kwargs["transfer"]
+    dumped = main_transfer.model_dump(exclude_none=True, exclude_unset=True)
+    assert main_transfer.hive_change_sent_by_caller is True
+    assert dumped["hive_change_sent_by_caller"] is True
+    assert fee_transfer.hive_change_sent_by_caller is False
+    assert (
+        "hive_change_sent_by_caller"
+        not in fee_transfer.model_dump(exclude_none=True, exclude_unset=True)
+    )
 
 
 async def test_conversion_hive_to_keepsats_msats(mock_hive_to_keepsats_deps):

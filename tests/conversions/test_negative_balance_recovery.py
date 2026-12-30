@@ -265,6 +265,7 @@ async def test_receipt_recovery_converts_the_debt():
     assert convert.await_args.kwargs["msats"] == expected.net_msats
     assert convert.await_args.kwargs["cust_id"] == "canelo23"
     assert convert.await_args.kwargs["server_id"] == "devser.v4vapp"
+    assert convert.await_args.kwargs["caller_returns_hive_change"] is True
 
 
 async def test_receipt_recovery_does_not_book_a_customer_as_the_server():
