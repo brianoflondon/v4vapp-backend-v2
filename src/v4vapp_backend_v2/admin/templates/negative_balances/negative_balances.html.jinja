@@ -1,0 +1,322 @@
+{% extends "base.html.jinja" %}
+
+{% block content %}
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex align-items-start justify-content-between">
+                    <div>
+                        <h5 class="mb-0">
+                            <i class="bi bi-exclamation-triangle me-2"></i>
+                            Negative Balances
+                        </h5>
+                        <small class="text-muted">
+                            Customers past the significant negative balance thresholds:
+                            Hive below {{ thresholds.hive }} HIVE, HBD below {{ thresholds.hbd }} HBD,
+                            or keepsats below {{ thresholds.sats }} sats
+                        </small>
+                    </div>
+                    <div class="d-flex align-items-center">
+                        <input type="text" id="search-input" class="form-control form-control-sm"
+                            placeholder="Search users..." value="" style="width: 200px;">
+                        <button id="refresh-button" class="btn btn-sm btn-outline-secondary ms-2">
+                            <i class="bi bi-arrow-clockwise"></i> Refresh
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body mt-3 position-relative">
+                    <!-- Loading Overlay -->
+                    <div id="loading-overlay" class="table-loading-overlay">
+                        <div class="loading-content">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <div class="loading-text mt-3">
+                                <h5>Loading negative balances...</h5>
+                                <p class="text-muted">Checking Hive, HBD, and keepsats balances</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="result-message" class="mb-3" style="display: none;"></div>
+
+                    <!-- Summary Stats -->
+                    <div class="row mt-2 mb-4">
+                        <div class="col-md-6">
+                            <div class="card bg-light">
+                                <div class="card-body text-center">
+                                    <div class="h4 text-warning" id="total-listed">0</div>
+                                    <small class="text-muted">Customers Listed</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card bg-light">
+                                <div class="card-body text-center">
+                                    <div class="h4 text-success" id="total-convertible">0</div>
+                                    <small class="text-muted">Convertible (negative Hive, positive keepsats)</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th scope="col">User</th>
+                                    <th scope="col" class="text-end">Hive</th>
+                                    <th scope="col" class="text-end">HBD</th>
+                                    <th scope="col" class="text-end">Keepsats</th>
+                                    <th scope="col" class="text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="balances-tbody">
+                                <!-- Data will be populated by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const searchInput = document.getElementById('search-input');
+        const tbody = document.getElementById('balances-tbody');
+        const totalListedEl = document.getElementById('total-listed');
+        const totalConvertibleEl = document.getElementById('total-convertible');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const resultMessage = document.getElementById('result-message');
+
+        let rowsData = [];
+
+        function showMessage(type, text) {
+            resultMessage.style.display = 'block';
+            resultMessage.className = type === 'error'
+                ? 'alert alert-danger mb-3'
+                : 'alert alert-success mb-3';
+            resultMessage.textContent = text;
+        }
+
+        function hideMessage() {
+            resultMessage.style.display = 'none';
+        }
+
+        function fmtBalance(value, negativeClass) {
+            const num = parseFloat(value);
+            if (num < 0) {
+                return `<span class="text-danger fw-bold">${num.toFixed(3)}</span>`;
+            }
+            return `<span class="${negativeClass}">${num.toFixed(3)}</span>`;
+        }
+
+        function fmtSats(sats) {
+            if (sats < 0) {
+                return `<span class="text-danger fw-bold">${sats.toLocaleString()}</span>`;
+            }
+            return `<span class="text-success">${sats.toLocaleString()}</span>`;
+        }
+
+        function fmtMsatsAsSats(msats) {
+            if (!msats) return '0';
+            return (msats / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 });
+        }
+
+        async function loadData() {
+            try {
+                loadingOverlay.style.display = 'flex';
+                loadingOverlay.style.opacity = '1';
+                hideMessage();
+
+                const response = await fetch('/admin/negative-balances/data');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                rowsData = data.rows || [];
+
+                totalListedEl.textContent = data.summary ? data.summary.total_listed : rowsData.length;
+                totalConvertibleEl.textContent = data.summary ? data.summary.total_convertible : 0;
+
+                populateTable(rowsData);
+
+                setTimeout(function () {
+                    loadingOverlay.style.opacity = '0';
+                    setTimeout(function () {
+                        loadingOverlay.style.display = 'none';
+                    }, 300);
+                }, 300);
+            } catch (error) {
+                console.error('Error loading negative balances:', error);
+                loadingOverlay.style.display = 'none';
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="text-center py-5">
+                            <div class="h1 text-danger mb-3">⚠️</div>
+                            <h4 class="text-danger">Error Loading Negative Balances</h4>
+                            <p class="text-muted small">Error details: ${error.message}</p>
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+
+        function populateTable(data) {
+            tbody.innerHTML = '';
+
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            const filtered = data.filter(row => row.sub.toLowerCase().includes(searchTerm));
+
+            if (filtered.length === 0) {
+                const emptyRow = document.createElement('tr');
+                emptyRow.innerHTML = `
+                    <td colspan="5" class="text-center py-5">
+                        <div class="h1 text-success mb-3">✅</div>
+                        <h4 class="text-muted">No Significant Negative Balances</h4>
+                        <p class="text-muted">No customers are currently past the negative balance thresholds.</p>
+                    </td>
+                `;
+                tbody.appendChild(emptyRow);
+                return;
+            }
+
+            filtered.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.setAttribute('data-sub', row.sub);
+
+                let actionHtml = `<a href="/admin/accounts/balance/user/${row.sub}" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-eye me-1"></i>Details
+                    </a>`;
+
+                if (row.can_convert) {
+                    let convertLabel = 'Convert keepsats to Hive';
+                    if (row.shortfall_msats && row.shortfall_msats > 0) {
+                        convertLabel = `Convert (short ${fmtMsatsAsSats(row.shortfall_msats)} sats)`;
+                    }
+                    actionHtml += `
+                        <button class="btn btn-sm btn-warning ms-2 convert-button" data-sub="${row.sub}">
+                            <i class="bi bi-arrow-left-right me-1"></i>${convertLabel}
+                        </button>`;
+                }
+
+                tr.innerHTML = `
+                    <td>
+                        <strong>
+                            <a href="/admin/accounts/balance/user/${row.sub}" class="text-decoration-none">
+                                ${row.sub}
+                            </a>
+                        </strong>
+                    </td>
+                    <td class="text-end">${fmtBalance(row.hive, 'text-success')}</td>
+                    <td class="text-end">${fmtBalance(row.hbd, 'text-success')}</td>
+                    <td class="text-end">${fmtSats(row.sats)}</td>
+                    <td class="text-center">${actionHtml}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            tbody.querySelectorAll('.convert-button').forEach(button => {
+                button.addEventListener('click', function () {
+                    const sub = this.getAttribute('data-sub');
+                    const row = rowsData.find(r => r.sub === sub);
+                    let confirmText = `Convert keepsats to Hive for ${sub} to cover the negative Hive balance of ${row ? row.hive : ''} HIVE?\n\n`;
+                    if (row && row.required_msats) {
+                        confirmText += `This converts ${fmtMsatsAsSats(row.required_msats)} sats to Hive in place, with no fee.`;
+                        if (row.shortfall_msats && row.shortfall_msats > 0) {
+                            confirmText += `\nOnly ${fmtMsatsAsSats(row.shortfall_msats)} sats short are available, so a shortfall will remain.`;
+                        }
+                        confirmText += '\n\nThis cannot be undone. Are you sure?';
+                    } else {
+                        confirmText += 'This cannot be undone. Are you sure?';
+                    }
+                    if (confirm(confirmText)) {
+                        runConversion(sub, this);
+                    }
+                });
+            });
+        }
+
+        async function runConversion(sub, button) {
+            button.disabled = true;
+            hideMessage();
+            try {
+                const response = await fetch('/admin/negative-balances/convert', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cust_id: sub })
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.detail || `HTTP error! status: ${response.status}`);
+                }
+                let message = `Converted ${fmtMsatsAsSats(data.converted_msats)} sats to ${data.credited_hive} HIVE in place for ${sub}, with no fee.`;
+                if (data.shortfall_hive !== '0') {
+                    message += ` A shortfall of ${data.shortfall_hive} HIVE remains.`;
+                }
+                showMessage('success', message);
+                await loadData();
+            } catch (error) {
+                showMessage('error', `Conversion failed for ${sub}: ${error.message}`);
+                button.disabled = false;
+            }
+        }
+
+        searchInput.addEventListener('input', function () {
+            populateTable(rowsData);
+        });
+        document.getElementById('refresh-button').addEventListener('click', loadData);
+
+        loadData();
+    });
+</script>
+
+<style>
+    .table-loading-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(255, 255, 255, 0.95);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 10;
+        backdrop-filter: blur(2px);
+        transition: opacity 0.3s ease-out;
+        border-radius: 0.375rem;
+        padding: 2rem;
+    }
+
+    .table-loading-overlay .loading-content {
+        text-align: center;
+        padding: 2rem;
+        background-color: white;
+        border-radius: 0.5rem;
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+        max-width: 400px;
+        width: 100%;
+    }
+
+    .table-loading-overlay .loading-content .spinner-border {
+        width: 3rem;
+        height: 3rem;
+    }
+
+    .table-loading-overlay .loading-text h5 {
+        color: #495057;
+        margin-bottom: 0.5rem;
+    }
+
+    .table-loading-overlay .loading-text p {
+        color: #6c757d;
+        margin-bottom: 0;
+    }
+</style>
+
+{% endblock %}

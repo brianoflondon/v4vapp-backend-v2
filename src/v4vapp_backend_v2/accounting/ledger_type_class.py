@@ -82,6 +82,9 @@ class LedgerType(StrEnum):
 
     MANUAL_FIX = "manual_fix"  # Manual fix entry for accounting adjustments
     DEBT_SETTLE = "debt_set"  # Apply a receipt to a negative Hive, HBD, or sats balance
+    DEBT_CONVERSION = (
+        "debt_conv"  # Customer keepsats converted in place to clear a negative Hive balance
+    )
 
     @property
     def printout(self) -> str:
@@ -182,6 +185,7 @@ LedgerTypeIcon: dict[LedgerType, str] = {
     LedgerType.MAGI_CHANGE: "🧙‍♂️",  # Change returned to Magi (e.g., when returning excess Magisats after a conversion)
     LedgerType.MANUAL_FIX: "🛠️",  # Manual fix entry for accounting adjustments
     LedgerType.DEBT_SETTLE: "⚖️",  # Receipt applied to a negative balance
+    LedgerType.DEBT_CONVERSION: "🔄",  # Keepsats converted in place to clear a negative Hive balance
 }
 
 LedgerTypeStr: dict[LedgerType, str] = {
@@ -202,6 +206,7 @@ LedgerTypeStr: dict[LedgerType, str] = {
     LedgerType.MAGI_CHANGE: "Magi Change",  # Change returned to Magi (e.g., when returning excess Magisats after a conversion)
     LedgerType.MANUAL_FIX: "Manual Fix",  # Manual fix entry for accounting adjustments
     LedgerType.DEBT_SETTLE: "Debt Clear",
+    LedgerType.DEBT_CONVERSION: "Debt Conversion",
 }
 
 

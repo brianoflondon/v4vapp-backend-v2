@@ -53,6 +53,14 @@ class NavigationManager:
                 badge_color="info",
             ),
             NavigationItem(
+                name="Negative Balances",
+                url="/admin/negative-balances",
+                icon="⚠️",
+                description="Customers with a significant negative Hive, HBD, or sats balance",
+                badge="Debts",
+                badge_color="danger",
+            ),
+            NavigationItem(
                 name="Account Balances",
                 url="/admin/accounts",
                 icon="🏦",
