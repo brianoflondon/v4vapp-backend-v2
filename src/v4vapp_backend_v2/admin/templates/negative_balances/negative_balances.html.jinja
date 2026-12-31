@@ -255,8 +255,8 @@
                     throw new Error(data.detail || `HTTP error! status: ${response.status}`);
                 }
                 let message = `Converted ${fmtMsatsAsSats(data.converted_msats)} sats to ${data.credited_hive} HIVE in place for ${sub}, with no fee.`;
-                if (data.shortfall_sats > 0 || data.shortfall_hive !== '0') {
-                    message += ` Keepsats were not enough: a shortfall remains.`;
+                if (data.shortfall_hive !== '0') {
+                    message += ` A shortfall of ${data.shortfall_hive} HIVE remains.`;
                 }
                 showMessage('success', message);
                 await loadData();

@@ -23,7 +23,7 @@ check in ``settle_negative_balance`` and is intentionally not used here.
 import asyncio
 import uuid
 from datetime import UTC, datetime
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from timeit import default_timer as timer
 from typing import Any
 
@@ -52,7 +52,7 @@ router = APIRouter()
 # A customer is listed when any of these balances is below the threshold.
 HIVE_THRESHOLD = Decimal("-0.003")
 HBD_THRESHOLD = Decimal("-0.003")
-SATSS_THRESHOLD_MSATS = Decimal(-500) * Decimal(1000)  # -500 sats in msats
+SATS_THRESHOLD_MSATS = Decimal(-500) * Decimal(1000)  # -500 sats in msats
 
 templates: Jinja2Templates | None = None
 nav_manager: NavigationManager | None = None
@@ -132,7 +132,7 @@ async def negative_balances_data_api() -> dict[str, Any]:
         hbd = account.hbd
         msats = account.msats
         sats = account.sats
-        if not (hive < HIVE_THRESHOLD or hbd < HBD_THRESHOLD or msats < SATSS_THRESHOLD_MSATS):
+        if not (hive < HIVE_THRESHOLD or hbd < HBD_THRESHOLD or msats < SATS_THRESHOLD_MSATS):
             continue
 
         can_convert = hive < 0 and sats > 0
@@ -145,7 +145,8 @@ async def negative_balances_data_api() -> dict[str, Any]:
                 required = required_msats_for_hive_debt(-hive, quote)
                 if required is not None:
                     required_msats = int(required)
-                    shortfall = required - min(required, msats)
+                    available = msats.to_integral_value(rounding=ROUND_FLOOR)
+                    shortfall = required - min(required, available)
                     if shortfall > 0:
                         shortfall_msats = int(shortfall)
 
@@ -215,7 +216,9 @@ async def convert_keepsats_to_hive_endpoint(payload: dict = PAYLOAD_BODY) -> JSO
     if required_msats is None or required_msats <= 0:
         raise _bad_request(f"Could not price the {debt_hive:.3f} HIVE debt") from None
 
-    convert_msats = min(required_msats, msats)
+    # keepsats_balance sums Decimals; floor so the entry stays in whole msats.
+    available_msats = msats.to_integral_value(rounding=ROUND_FLOOR)
+    convert_msats = min(required_msats, available_msats)
     shortfall_msats = required_msats - convert_msats
 
     # The Hive value of the sats actually moved; equals the debt when the
@@ -224,6 +227,9 @@ async def convert_keepsats_to_hive_endpoint(payload: dict = PAYLOAD_BODY) -> JSO
         value=convert_msats, conv_from=Currency.MSATS, quote=quote
     ).conversion
     credited_hive = hive_conv.hive
+    # Rounding in the conversion can leave a residue below the debt even when
+    # the msats covered it, so the shortfall is taken from the actual delta.
+    residual_hive = max(Decimal(0), debt_hive - credited_hive)
 
     # One random string reused everywhere: the short_id is capped at 10 chars.
     random_part = uuid.uuid4().hex[:10]
@@ -249,6 +255,7 @@ async def convert_keepsats_to_hive_endpoint(payload: dict = PAYLOAD_BODY) -> JSO
     )
     await entry.save()
 
+    fetch_date = getattr(quote, "fetch_date", None)
     result = {
         "success": True,
         "cust_id": cust_id,
@@ -257,9 +264,14 @@ async def convert_keepsats_to_hive_endpoint(payload: dict = PAYLOAD_BODY) -> JSO
         "credited_hive": str(credited_hive),
         "debt_hive": str(debt_hive),
         "shortfall_sats": int(shortfall_msats / Decimal(1000)) if shortfall_msats > 0 else 0,
-        "shortfall_hive": str(debt_hive - credited_hive) if shortfall_msats > 0 else "0",
+        "shortfall_hive": str(residual_hive) if residual_hive > 0 else "0",
+        "quote_fetch_date": fetch_date.isoformat() if isinstance(fetch_date, datetime) else None,
     }
-    clearing_text = "clearing the full" if shortfall_msats <= 0 else "clearing part of the"
+    clearing_text = (
+        "clearing the full"
+        if residual_hive <= 0 and shortfall_msats <= 0
+        else "clearing part of the"
+    )
     logger.warning(
         f"Admin debt conversion for {cust_id}: {convert_msats / Decimal(1000):,.0f} sats "
         f"converted in place to {credited_hive:.3f} HIVE, {clearing_text} "

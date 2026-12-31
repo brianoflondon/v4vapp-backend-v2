@@ -166,9 +166,9 @@ class _FakeCryptoConversion:
         return self._hive
 
 
-def _conversion_mocks(monkeypatch, *, hive: str, msats: int):
+def _conversion_mocks(monkeypatch, *, hive: str, msats):
     """Patch the conversion endpoint's dependencies."""
-    details = SimpleNamespace(hive=Decimal(hive), hbd=Decimal(0), msats=Decimal(msats))
+    details = SimpleNamespace(hive=Decimal(hive), hbd=Decimal(0), msats=Decimal(str(msats)))
 
     async def fake_keepsats_balance(**kwargs):
         return Decimal(0), details
@@ -238,6 +238,19 @@ def test_convert_caps_at_available_keepsats_and_reports_shortfall(monkeypatch, s
     entry = saved_entries[0]
     assert entry["debit_amount"] == Decimal(200)
     assert entry["credit_amount"] == Decimal(200) / RATE_MSATS_PER_HIVE
+
+
+def test_convert_floors_fractional_keepsats_to_whole_msats(monkeypatch, stub_config):
+    saved_entries = _conversion_mocks(monkeypatch, hive="-0.010", msats=559.9)
+    client = TestClient(_app())
+
+    response = client.post("/admin/negative-balances/convert", json={"cust_id": "customer.one"})
+
+    assert response.status_code == 200
+    body = response.json()
+    # The 559.9 available msats are floored to 559 whole msats in the entry.
+    assert body["converted_msats"] == 559
+    assert saved_entries[0]["debit_amount"] == Decimal(559)
 
 
 def test_convert_refuses_when_hive_is_not_negative(monkeypatch, stub_config):
