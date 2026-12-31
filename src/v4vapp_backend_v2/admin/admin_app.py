@@ -199,6 +199,16 @@ class AdminApp:
         users.set_templates_and_nav(self.templates, self.nav_manager)
         self.app.include_router(users.router, prefix="/admin/users", tags=["Users"])
 
+        # Negative balances: customers past the Hive/HBD/sats negative thresholds
+        from v4vapp_backend_v2.admin.routers import negative_balances
+
+        negative_balances.set_templates_and_nav(self.templates, self.nav_manager)
+        self.app.include_router(
+            negative_balances.router,
+            prefix="/admin/negative-balances",
+            tags=["Negative Balances"],
+        )
+
         # Transaction reports written by an outside system
         from v4vapp_backend_v2.admin.routers import transaction_reports
 
