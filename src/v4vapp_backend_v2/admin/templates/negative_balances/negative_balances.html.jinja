@@ -44,7 +44,7 @@
 
                     <!-- Summary Stats -->
                     <div class="row mt-2 mb-4">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <div class="card bg-light">
                                 <div class="card-body text-center">
                                     <div class="h4 text-warning" id="total-listed">0</div>
@@ -52,11 +52,19 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <div class="card bg-light">
                                 <div class="card-body text-center">
                                     <div class="h4 text-success" id="total-convertible">0</div>
-                                    <small class="text-muted">Convertible (negative Hive, positive keepsats)</small>
+                                    <small class="text-muted">Convertible to Hive (negative Hive, positive keepsats)</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="card bg-light">
+                                <div class="card-body text-center">
+                                    <div class="h4 text-success" id="total-convertible-hbd">0</div>
+                                    <small class="text-muted">Convertible to HBD (negative HBD, positive keepsats)</small>
                                 </div>
                             </div>
                         </div>
@@ -90,6 +98,7 @@
         const tbody = document.getElementById('balances-tbody');
         const totalListedEl = document.getElementById('total-listed');
         const totalConvertibleEl = document.getElementById('total-convertible');
+        const totalConvertibleHbdEl = document.getElementById('total-convertible-hbd');
         const loadingOverlay = document.getElementById('loading-overlay');
         const resultMessage = document.getElementById('result-message');
 
@@ -142,6 +151,7 @@
 
                 totalListedEl.textContent = data.summary ? data.summary.total_listed : rowsData.length;
                 totalConvertibleEl.textContent = data.summary ? data.summary.total_convertible : 0;
+                totalConvertibleHbdEl.textContent = data.summary ? data.summary.total_convertible_hbd : 0;
 
                 populateTable(rowsData);
 
@@ -199,7 +209,18 @@
                         convertLabel = `Convert (short ${fmtMsatsAsSats(row.shortfall_msats)} sats)`;
                     }
                     actionHtml += `
-                        <button class="btn btn-sm btn-warning ms-2 convert-button" data-sub="${row.sub}">
+                        <button class="btn btn-sm btn-warning ms-2 convert-button" data-sub="${row.sub}" data-target="hive">
+                            <i class="bi bi-arrow-left-right me-1"></i>${convertLabel}
+                        </button>`;
+                }
+
+                if (row.can_convert_hbd) {
+                    let convertLabel = 'Convert keepsats to HBD';
+                    if (row.shortfall_msats_hbd && row.shortfall_msats_hbd > 0) {
+                        convertLabel = `Convert (short ${fmtMsatsAsSats(row.shortfall_msats_hbd)} sats)`;
+                    }
+                    actionHtml += `
+                        <button class="btn btn-sm btn-warning ms-2 convert-hbd-button" data-sub="${row.sub}" data-target="hbd">
                             <i class="bi bi-arrow-left-right me-1"></i>${convertLabel}
                         </button>`;
                 }
@@ -220,32 +241,40 @@
                 tbody.appendChild(tr);
             });
 
-            tbody.querySelectorAll('.convert-button').forEach(button => {
+            tbody.querySelectorAll('.convert-button, .convert-hbd-button').forEach(button => {
                 button.addEventListener('click', function () {
                     const sub = this.getAttribute('data-sub');
+                    const target = this.getAttribute('data-target');
                     const row = rowsData.find(r => r.sub === sub);
-                    let confirmText = `Convert keepsats to Hive for ${sub} to cover the negative Hive balance of ${row ? row.hive : ''} HIVE?\n\n`;
-                    if (row && row.required_msats) {
-                        confirmText += `This converts ${fmtMsatsAsSats(row.required_msats)} sats to Hive in place, with no fee.`;
-                        if (row.shortfall_msats && row.shortfall_msats > 0) {
-                            confirmText += `\nOnly ${fmtMsatsAsSats(row.shortfall_msats)} sats short are available, so a shortfall will remain.`;
+                    const currency = target === 'hbd' ? 'HBD' : 'HIVE';
+                    const balance = row ? (target === 'hbd' ? row.hbd : row.hive) : '';
+                    const required = row ? (target === 'hbd' ? row.required_msats_hbd : row.required_msats) : null;
+                    const shortfall = row ? (target === 'hbd' ? row.shortfall_msats_hbd : row.shortfall_msats) : null;
+                    let confirmText = `Convert keepsats to ${currency} for ${sub} to cover the negative ${currency} balance of ${balance} ${currency}?\n\n`;
+                    if (required) {
+                        confirmText += `This converts ${fmtMsatsAsSats(required)} sats to ${currency} in place, with no fee.`;
+                        if (shortfall && shortfall > 0) {
+                            confirmText += `\nOnly ${fmtMsatsAsSats(shortfall)} sats short are available, so a shortfall will remain.`;
                         }
                         confirmText += '\n\nThis cannot be undone. Are you sure?';
                     } else {
                         confirmText += 'This cannot be undone. Are you sure?';
                     }
                     if (confirm(confirmText)) {
-                        runConversion(sub, this);
+                        runConversion(sub, target, this);
                     }
                 });
             });
         }
 
-        async function runConversion(sub, button) {
+        async function runConversion(sub, target, button) {
             button.disabled = true;
             hideMessage();
+            const endpoint = target === 'hbd'
+                ? '/admin/negative-balances/convert-hbd'
+                : '/admin/negative-balances/convert';
             try {
-                const response = await fetch('/admin/negative-balances/convert', {
+                const response = await fetch(endpoint, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ cust_id: sub })
@@ -254,9 +283,9 @@
                 if (!response.ok) {
                     throw new Error(data.detail || `HTTP error! status: ${response.status}`);
                 }
-                let message = `Converted ${fmtMsatsAsSats(data.converted_msats)} sats to ${data.credited_hive} HIVE in place for ${sub}, with no fee.`;
-                if (data.shortfall_hive !== '0') {
-                    message += ` A shortfall of ${data.shortfall_hive} HIVE remains.`;
+                let message = `Converted ${fmtMsatsAsSats(data.converted_msats)} sats to ${data.credited_amount} ${data.credited_currency} in place for ${sub}, with no fee.`;
+                if (data.shortfall_amount !== '0') {
+                    message += ` A shortfall of ${data.shortfall_amount} ${data.credited_currency} remains.`;
                 }
                 showMessage('success', message);
                 await loadData();
