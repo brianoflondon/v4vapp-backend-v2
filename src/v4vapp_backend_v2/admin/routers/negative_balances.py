@@ -225,12 +225,13 @@ async def convert_keepsats_to_hive_endpoint(payload: dict = PAYLOAD_BODY) -> JSO
     ).conversion
     credited_hive = hive_conv.hive
 
-    ref = f"admin-debt-convert-{uuid.uuid4().hex[:16]}"
+    # One random string reused everywhere: the short_id is capped at 10 chars.
+    random_part = uuid.uuid4().hex[:10]
     entry = LedgerEntry(
         cust_id=cust_id,
-        short_id=ref,
+        short_id=random_part,
         ledger_type=LedgerType.DEBT_CONVERSION,
-        group_id=ref,
+        group_id=f"admin-debt-convert-{random_part}",
         timestamp=datetime.now(tz=UTC),
         description=(
             f"Convert {convert_msats / Decimal(1000):,.0f} sats to {credited_hive:.3f} HIVE "

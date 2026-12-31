@@ -211,6 +211,9 @@ def test_convert_writes_one_fee_free_entry_when_keepsats_are_enough(monkeypatch,
     entry = saved_entries[0]
     assert entry["ledger_type"] == LedgerType.DEBT_CONVERSION
     assert entry["cust_id"] == "customer.one"
+    # short_id is capped at 10 chars and the group_id reuses the same random part.
+    assert len(entry["short_id"]) <= 10
+    assert entry["group_id"] == f"admin-debt-convert-{entry['short_id']}"
     assert entry["debit"].sub == "customer.one"
     assert entry["credit"].sub == "customer.one"
     assert entry["debit"].name == "VSC Liability"
