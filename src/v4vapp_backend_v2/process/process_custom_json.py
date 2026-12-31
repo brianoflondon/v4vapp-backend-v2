@@ -53,6 +53,21 @@ def caller_already_returns_parent_hive(
     return any(getattr(reply, "reply_type", None) == ReplyType.TRANSFER for reply in replies)
 
 
+def drop_untrusted_parent_id(custom_json: CustomJson, keepsats_transfer: KeepsatsTransfer) -> None:
+    """Clear ``parent_id`` unless a server account signed this custom_json.
+
+    ``parent_id`` is the link this server writes on its own change and fee
+    transfers. Hive lists an account in ``required_auths`` only when that
+    account signed. A posting-only operation has an empty list, and a customer
+    listed ahead of a server account did not make this server the signer.
+    """
+    auths = custom_json.required_auths or []
+    server_accounts = InternalConfig().config.hive_config.server_account_names
+    signed_by_server = bool(auths and auths[0] and auths[0] in server_accounts)
+    if not signed_by_server:
+        keepsats_transfer.parent_id = None
+
+
 # MARK: CustomJson Operations
 async def process_custom_json_func(
     custom_json: CustomJson, nobroadcast: bool = False
@@ -95,6 +110,7 @@ async def process_custom_json_func(
 
     if custom_json.cj_id == InternalConfig().config.hive_config.custom_json_prefix + "_transfer":
         keepsats_transfer = KeepsatsTransfer.model_validate(custom_json.json_data)
+        drop_untrusted_parent_id(custom_json, keepsats_transfer)
         keepsats_transfer.msats = (
             Decimal(keepsats_transfer.sats * 1000)
             if keepsats_transfer.sats and not keepsats_transfer.msats

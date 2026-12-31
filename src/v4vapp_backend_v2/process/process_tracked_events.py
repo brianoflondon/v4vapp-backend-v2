@@ -20,8 +20,10 @@ on-chain or off-chain operation) and routes it to the appropriate handler:
 
 Concurrency is managed via :class:`~v4vapp_backend_v2.process.lock_str_class.LockStr` —
 the outer lock is keyed on ``group_id`` (preventing duplicate ledger entries) and the inner
-lock is keyed on ``cust_id`` (serialising operations per customer). The customer lock has
-no expiry. A dead holder leaves ``lock_str:pte_{cust_id}`` until that key is deleted.
+lock is keyed on ``cust_id`` (serialising operations per customer). An authorised
+custom_json that spends a customer's Keepsats locks on that sending account instead,
+because its ``cust_id`` is ``{receiver}:{sender}``. The customer lock has no expiry.
+A dead holder leaves ``lock_str:pte_{lock_id}`` until that key is deleted.
 
 ``CustomJsonRetryError`` triggers up to 3 automatic retries with an exponential back-off.
 Failed Lightning payments trigger a Hive refund via
@@ -104,6 +106,29 @@ def _has_valid_cust_id(cust_id: object | None) -> bool:
     if cust_id is None:
         return False
     return bool(str(cust_id).strip())
+
+
+def customer_lock_id(tracked_op: TrackedAny, cust_id: str) -> str:
+    """Return the account whose Keepsats this operation spends.
+
+    A transfer between two customers has ``cust_id`` ``{receiver}:{sender}``.
+    Locking on that id lets one sender run several transfers at once, and each
+    of them reads the balance before the others are booked.
+
+    The spender is ``from_account`` on an authorised custom_json, including one
+    this server signed for the customer (``#paywithsats``). ``parent_id`` is a
+    separate gate and stays unused unless a server account signed. A transfer
+    whose ``from_account`` is the server keeps ``cust_id``, which already names
+    the other party.
+    """
+    if not isinstance(tracked_op, CustomJson):
+        return cust_id
+    sender = tracked_op.from_account
+    if not tracked_op.authorized or not sender:
+        return cust_id
+    if sender == InternalConfig().server_id:
+        return cust_id
+    return str(sender)
 
 
 async def process_tracked_event(tracked_op: TrackedAny, attempts: int = 0) -> list[LedgerEntry]:
@@ -200,9 +225,10 @@ async def process_tracked_event(tracked_op: TrackedAny, attempts: int = 0) -> li
         logger.debug(f"{'=*=' * 10} {cust_id} {'=*=' * 10}")
         try:
             # No expiry. The next receipt for this customer waits until this
-            # one has booked. Delete lock_str:pte_{cust_id} by hand if the
+            # one has booked. Delete lock_str:pte_{lock_id} by hand if the
             # holder dies.
-            async with LockStr(f"{CUST_ID_LOCK_PREFIX}_{cust_id}").locked(
+            lock_id = customer_lock_id(tracked_op, cust_id)
+            async with LockStr(f"{CUST_ID_LOCK_PREFIX}_{lock_id}").locked(
                 timeout=None,
                 blocking_timeout=None,
                 request_details=tracked_op.log_str,
