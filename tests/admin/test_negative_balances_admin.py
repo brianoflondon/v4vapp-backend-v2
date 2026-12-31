@@ -12,8 +12,10 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
+from v4vapp_backend_v2.accounting.ledger_type_class import LedgerType
 from v4vapp_backend_v2.admin import navigation
 from v4vapp_backend_v2.admin.routers import negative_balances
+from v4vapp_backend_v2.helpers.currency_class import Currency
 
 TEMPLATE = Path(
     "src/v4vapp_backend_v2/admin/templates/negative_balances/negative_balances.html.jinja"
@@ -132,26 +134,47 @@ def test_no_convert_button_for_negative_hbd_or_negative_sats(
         assert row["can_convert"] is False
 
 
-def _conversion_mocks(monkeypatch, *, hive: str, msats: int, required_msats: Decimal):
+# Fixed test price: 56000 msats per HIVE (56 sats/HIVE).
+RATE_MSATS_PER_HIVE = Decimal(56000)
+
+
+class _FakeConv:
+    def __init__(self, msats: Decimal, hive: Decimal):
+        self.msats = msats
+        self.hive = hive
+
+
+class _FakeCryptoConversion:
+    """Minimal stand-in for CryptoConversion at a fixed rate."""
+
+    def __init__(self, value=None, amount=None, conv_from=None, quote=None):
+        if amount is not None:
+            debt = Decimal(str(amount.amount_decimal))
+            self._msats = debt * RATE_MSATS_PER_HIVE
+            self._hive = debt
+        else:
+            self._msats = Decimal(value)
+            self._hive = Decimal(value) / RATE_MSATS_PER_HIVE
+        self.conversion = _FakeConv(self._msats, self._hive)
+
+    @property
+    def msats(self):
+        return self._msats
+
+    @property
+    def hive(self):
+        return self._hive
+
+
+def _conversion_mocks(monkeypatch, *, hive: str, msats: int):
     """Patch the conversion endpoint's dependencies."""
     details = SimpleNamespace(hive=Decimal(hive), hbd=Decimal(0), msats=Decimal(msats))
 
     async def fake_keepsats_balance(**kwargs):
         return Decimal(0), details
 
-    async def fake_required(debt_hive, quote):
-        return required_msats
-
     async def fake_quote():
         return SimpleNamespace(error="")
-
-    async def fake_limits(**kwargs):
-        return ""
-
-    conversion_calls: list[dict] = []
-
-    async def fake_conversion(**kwargs):
-        conversion_calls.append(kwargs)
 
     saved_entries: list = []
 
@@ -162,38 +185,15 @@ def _conversion_mocks(monkeypatch, *, hive: str, msats: int, required_msats: Dec
         async def save(self, *args, **kwargs):
             saved_entries.append(self.kwargs)
 
-    class FakeTransfer:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-            self.conv = None
-            self._group_id = "0_admin-convert-x_1_V"
-            self._short_id = "admin-convert-x"
-
-        @property
-        def group_id(self):
-            return self._group_id
-
-        @property
-        def short_id(self):
-            return self._short_id
-
-        async def update_conv(self, quote=None):
-            return None
-
     monkeypatch.setattr(negative_balances, "keepsats_balance", fake_keepsats_balance)
-    monkeypatch.setattr(negative_balances, "required_msats_for_hive_debt", fake_required)
     monkeypatch.setattr(negative_balances, "_current_quote", fake_quote)
-    monkeypatch.setattr(negative_balances, "check_user_limits", fake_limits)
-    monkeypatch.setattr(negative_balances, "conversion_keepsats_to_hive", fake_conversion)
+    monkeypatch.setattr(negative_balances, "CryptoConversion", _FakeCryptoConversion)
     monkeypatch.setattr(negative_balances, "LedgerEntry", FakeLedgerEntry)
-    monkeypatch.setattr(negative_balances, "Transfer", FakeTransfer)
-    return conversion_calls, saved_entries
+    return saved_entries
 
 
-def test_convert_clears_the_debt_when_keepsats_are_enough(monkeypatch, stub_config):
-    conversion_calls, saved_entries = _conversion_mocks(
-        monkeypatch, hive="-0.010", msats=1_000_000, required_msats=Decimal(500000)
-    )
+def test_convert_writes_one_fee_free_entry_when_keepsats_are_enough(monkeypatch, stub_config):
+    saved_entries = _conversion_mocks(monkeypatch, hive="-0.010", msats=1_000_000)
     client = TestClient(_app())
 
     response = client.post("/admin/negative-balances/convert", json={"cust_id": "customer.one"})
@@ -201,33 +201,44 @@ def test_convert_clears_the_debt_when_keepsats_are_enough(monkeypatch, stub_conf
     assert response.status_code == 200
     body = response.json()
     assert body["success"] is True
-    assert body["converted_sats"] == 500
+    # 0.010 HIVE debt at 56000 msats/HIVE is 560 msats, no fee.
+    assert body["converted_msats"] == 560
+    assert body["credited_hive"] == "0.01"
     assert body["shortfall_sats"] == 0
-    # One conversion ran for the customer, and the pre-move entry debits the customer.
-    assert len(conversion_calls) == 1
-    assert conversion_calls[0]["cust_id"] == "customer.one"
-    assert conversion_calls[0]["msats"] == Decimal(500000)
+    assert body["shortfall_hive"] == "0"
+    # Exactly one journal entry, between the customer's own balances.
     assert len(saved_entries) == 1
-    assert saved_entries[0]["group_id"] == "0_admin-convert-x_1_V_pre_move"
+    entry = saved_entries[0]
+    assert entry["ledger_type"] == LedgerType.DEBT_CONVERSION
+    assert entry["cust_id"] == "customer.one"
+    assert entry["debit"].sub == "customer.one"
+    assert entry["credit"].sub == "customer.one"
+    assert entry["debit"].name == "VSC Liability"
+    assert entry["credit"].name == "VSC Liability"
+    assert entry["debit_unit"] == Currency.MSATS
+    assert entry["debit_amount"] == Decimal(560)
+    assert entry["credit_unit"] == Currency.HIVE
+    assert entry["credit_amount"] == Decimal("0.01")
 
 
 def test_convert_caps_at_available_keepsats_and_reports_shortfall(monkeypatch, stub_config):
-    conversion_calls, _ = _conversion_mocks(
-        monkeypatch, hive="-0.010", msats=200_000, required_msats=Decimal(500000)
-    )
+    saved_entries = _conversion_mocks(monkeypatch, hive="-0.010", msats=200)
     client = TestClient(_app())
 
     response = client.post("/admin/negative-balances/convert", json={"cust_id": "customer.one"})
 
     assert response.status_code == 200
     body = response.json()
-    assert body["converted_sats"] == 200
-    assert body["shortfall_sats"] == 300
-    assert conversion_calls[0]["msats"] == Decimal(200000)
+    # Only the 200 available msats are moved, not the 560 the debt needs.
+    assert body["converted_msats"] == 200
+    assert float(body["shortfall_hive"]) > 0
+    entry = saved_entries[0]
+    assert entry["debit_amount"] == Decimal(200)
+    assert entry["credit_amount"] == Decimal(200) / RATE_MSATS_PER_HIVE
 
 
 def test_convert_refuses_when_hive_is_not_negative(monkeypatch, stub_config):
-    _conversion_mocks(monkeypatch, hive="0.500", msats=1_000_000, required_msats=Decimal(0))
+    _conversion_mocks(monkeypatch, hive="0.500", msats=1_000_000)
     client = TestClient(_app())
 
     response = client.post("/admin/negative-balances/convert", json={"cust_id": "customer.one"})
@@ -237,7 +248,7 @@ def test_convert_refuses_when_hive_is_not_negative(monkeypatch, stub_config):
 
 
 def test_convert_refuses_when_keepsats_are_not_positive(monkeypatch, stub_config):
-    _conversion_mocks(monkeypatch, hive="-0.010", msats=0, required_msats=Decimal(0))
+    _conversion_mocks(monkeypatch, hive="-0.010", msats=0)
     client = TestClient(_app())
 
     response = client.post("/admin/negative-balances/convert", json={"cust_id": "customer.one"})

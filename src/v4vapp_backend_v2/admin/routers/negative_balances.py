@@ -4,6 +4,12 @@ Negative Balances Router
 Admin page listing customers with a significant negative Hive, HBD, or sats
 balance, plus a button to cover a negative Hive balance from positive keepsats.
 
+The cover-debt conversion is a single fee-free journal entry under the
+DEBT_CONVERSION ledger type: the customer's own keepsats are debited and the
+same value credited to their Hive liability in place. No Hive is sent on
+chain and no conversion fee is charged — it only nulls out the negative
+balance between the customer's two balances.
+
 Thresholds (a customer is listed when any balance is below these):
 
 - Hive balance below -0.003 HIVE
@@ -17,7 +23,7 @@ check in ``settle_negative_balance`` and is intentionally not used here.
 import asyncio
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from timeit import default_timer as timer
 from typing import Any
 
@@ -37,15 +43,9 @@ from v4vapp_backend_v2.accounting.sanity_checks import run_all_sanity_checks
 from v4vapp_backend_v2.actions.tracked_models import TrackedBaseModel
 from v4vapp_backend_v2.admin.navigation import NavigationManager
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
-from v4vapp_backend_v2.conversion.calculate import calc_keepsats_to_hive
-from v4vapp_backend_v2.conversion.keepsats_to_hive import conversion_keepsats_to_hive
 from v4vapp_backend_v2.helpers.crypto_conversion import CryptoConversion
 from v4vapp_backend_v2.helpers.currency_class import Currency
-from v4vapp_backend_v2.hive.v4v_config import V4VConfig
-from v4vapp_backend_v2.hive_models.amount_pyd import AmountPyd
-from v4vapp_backend_v2.hive_models.op_transfer import Transfer
 from v4vapp_backend_v2.hive_models.pending_transaction_class import PendingTransaction
-from v4vapp_backend_v2.process.process_transfer import check_user_limits
 
 router = APIRouter()
 
@@ -53,9 +53,6 @@ router = APIRouter()
 HIVE_THRESHOLD = Decimal("-0.003")
 HBD_THRESHOLD = Decimal("-0.003")
 SATSS_THRESHOLD_MSATS = Decimal(-500) * Decimal(1000)  # -500 sats in msats
-
-# Notification-fee threshold mirrors calc_keepsats_to_hive (min invoice sats or 250 sats).
-NOTIFICATION_THRESHOLD_MSATS_FALLBACK = Decimal(250_000)
 
 templates: Jinja2Templates | None = None
 nav_manager: NavigationManager | None = None
@@ -68,16 +65,6 @@ def set_templates_and_nav(tmpl: Jinja2Templates, nav: NavigationManager) -> None
     global templates, nav_manager
     templates = tmpl
     nav_manager = nav
-
-
-def _notification_threshold_msats() -> Decimal:
-    try:
-        return max(
-            V4VConfig().data.minimum_invoice_payment_sats * Decimal(1_000),
-            NOTIFICATION_THRESHOLD_MSATS_FALLBACK,
-        )
-    except Exception:
-        return NOTIFICATION_THRESHOLD_MSATS_FALLBACK
 
 
 async def _current_quote():
@@ -94,21 +81,18 @@ async def _current_quote():
     return quote
 
 
-async def required_msats_for_hive_debt(debt_hive: Decimal, quote) -> Decimal | None:
-    """Millisats a customer must spend to receive ``debt_hive`` HIVE net of fees.
+def required_msats_for_hive_debt(debt_hive: Decimal, quote) -> Decimal | None:
+    """Millisats equivalent of ``debt_hive`` HIVE at the current quote, rounded up.
 
-    Uses ``calc_keepsats_to_hive`` in target-amount mode, which solves for the
-    msats needed so the net received amount equals the debt. The notification
-    fee is added back when the required amount passes the notification
-    threshold, matching the forward conversion's deduction.
+    The debt cover is fee-free: the customer simply moves the msats their
+    negative Hive balance is worth onto their Hive liability. Rounded up so
+    the debt is fully covered when the keepsats allow it.
     """
     if debt_hive <= 0:
         return None
     try:
-        conv_result = await calc_keepsats_to_hive(
-            amount=Amount(f"{debt_hive:.3f} HIVE"),
-            quote=quote,
-            to_currency=Currency.HIVE,
+        conversion = CryptoConversion(
+            amount=Amount(f"{debt_hive:.3f} HIVE"), conv_from=Currency.HIVE, quote=quote
         )
     except Exception:
         logger.warning(
@@ -116,19 +100,7 @@ async def required_msats_for_hive_debt(debt_hive: Decimal, quote) -> Decimal | N
             extra={"notification": False},
         )
         return None
-    required = conv_result.to_convert
-    if required > _notification_threshold_msats():
-        try:
-            notif_conv = CryptoConversion(
-                amount=Amount("0.001 HIVE"), conv_from=Currency.HIVE, quote=quote
-            )
-            required += notif_conv.msats
-        except Exception:
-            logger.warning(
-                "Could not add the notification fee to the required sats",
-                extra={"notification": False},
-            )
-    return required
+    return conversion.msats.quantize(Decimal(1), rounding=ROUND_CEILING)
 
 
 def _fmt_hive(value: Decimal) -> str:
@@ -164,19 +136,18 @@ async def negative_balances_data_api() -> dict[str, Any]:
             continue
 
         can_convert = hive < 0 and sats > 0
-        required_sats: int | None = None
-        shortfall_sats: int | None = None
+        required_msats: int | None = None
+        shortfall_msats: int | None = None
         if can_convert:
             if quote is None:
                 quote = await _current_quote()
             if quote is not None:
-                required_msats = await required_msats_for_hive_debt(-hive, quote)
-                if required_msats is not None:
-                    required_sats = int(required_msats // Decimal(1000))
-                    available_msats = min(required_msats, msats)
-                    shortfall_msats = required_msats - available_msats
-                    if shortfall_msats > 0:
-                        shortfall_sats = int(shortfall_msats // Decimal(1000))
+                required = required_msats_for_hive_debt(-hive, quote)
+                if required is not None:
+                    required_msats = int(required)
+                    shortfall = required - min(required, msats)
+                    if shortfall > 0:
+                        shortfall_msats = int(shortfall)
 
         rows.append(
             {
@@ -188,8 +159,8 @@ async def negative_balances_data_api() -> dict[str, Any]:
                 "sats": int(sats),
                 "sats_fmt": _fmt_sats(msats),
                 "can_convert": can_convert,
-                "required_sats": required_sats,
-                "shortfall_sats": shortfall_sats,
+                "required_msats": required_msats,
+                "shortfall_msats": shortfall_msats,
             }
         )
 
@@ -211,11 +182,14 @@ async def negative_balances_data_api() -> dict[str, Any]:
 
 @router.post("/convert")
 async def convert_keepsats_to_hive_endpoint(payload: dict = PAYLOAD_BODY) -> JSONResponse:
-    """Convert a customer's positive keepsats to Hive to cover a negative Hive balance.
+    """Cover a customer's negative Hive balance from their positive keepsats.
 
-    Converts only enough sats to clear the Hive debt, and no more than the
-    customer's positive keepsats. When the keepsats are not enough, converts
-    only what is available and reports the shortfall.
+    A single fee-free journal entry (DEBT_CONVERSION) debits the customer's
+    keepsats and credits the same value to their Hive liability in place. No
+    Hive is sent on chain and no fee is charged. Only enough sats to clear the
+    Hive debt are moved, and no more than the customer's positive keepsats.
+    When the keepsats are not enough, only what is available is moved and the
+    shortfall is reported.
     """
     cust_id = str(payload.get("cust_id", "") or "").strip()
     server_id = InternalConfig().server_id
@@ -237,84 +211,58 @@ async def convert_keepsats_to_hive_endpoint(payload: dict = PAYLOAD_BODY) -> JSO
         raise _bad_request("Price quote is unavailable, conversion cannot be planned") from None
 
     debt_hive = -hive
-    required_msats = await required_msats_for_hive_debt(debt_hive, quote)
+    required_msats = required_msats_for_hive_debt(debt_hive, quote)
     if required_msats is None or required_msats <= 0:
         raise _bad_request(f"Could not price the {debt_hive:.3f} HIVE debt") from None
 
     convert_msats = min(required_msats, msats)
     shortfall_msats = required_msats - convert_msats
 
-    limit_text = await check_user_limits(extra_spend_msats=convert_msats, cust_id=cust_id)
-    if limit_text:
-        raise _bad_request(f"User limits exceeded: {limit_text}") from None
+    # The Hive value of the sats actually moved; equals the debt when the
+    # keepsats cover it in full, less when they are capped by the balance.
+    hive_conv = CryptoConversion(
+        value=convert_msats, conv_from=Currency.MSATS, quote=quote
+    ).conversion
+    credited_hive = hive_conv.hive
 
-    # Tracked op standing in for the conversion so conversion_keepsats_to_hive
-    # can record its ledger entries and send the Hive to the customer.
-    trx_id = f"admin-convert-{uuid.uuid4().hex[:16]}"
-    transfer = Transfer(
-        type="transfer",
-        trx_id=trx_id,
-        block_num=0,
-        from_account=server_id,
-        to_account=cust_id,
-        amount=AmountPyd(amount=Amount(f"{debt_hive:.3f} HIVE")),
-        memo=f"Admin keepsats-to-Hive conversion covering a negative balance for {cust_id}",
-    )
-    await transfer.update_conv(quote=quote)
-
-    # Step 1 of the conversion flow: move the customer's sats onto the server
-    # before the conversion runs (conversion_keepsats_to_hive assumes the
-    # customer sats are already debited).
-    group_id = str(transfer.group_id)
-    pre_move_entry = LedgerEntry(
+    ref = f"admin-debt-convert-{uuid.uuid4().hex[:16]}"
+    entry = LedgerEntry(
         cust_id=cust_id,
-        cust_id_from=cust_id,
-        cust_id_to=server_id,
-        short_id=transfer.short_id,
-        ledger_type=LedgerType.CONV_KEEPSATS_TO_HIVE,
-        group_id=f"{group_id}_pre_move",
+        short_id=ref,
+        ledger_type=LedgerType.DEBT_CONVERSION,
+        group_id=ref,
         timestamp=datetime.now(tz=UTC),
         description=(
-            f"Move {convert_msats / Decimal(1000):,.0f} sats {cust_id} -> {server_id} "
-            f"for admin keepsats-to-Hive conversion covering a negative balance"
+            f"Convert {convert_msats / Decimal(1000):,.0f} sats to {credited_hive:.3f} HIVE "
+            f"in place to clear a negative Hive balance for {cust_id}"
         ),
+        user_memo="Keepsats converted to Hive to clear a negative balance.",
         debit=LiabilityAccount(name="VSC Liability", sub=cust_id),
         debit_unit=Currency.MSATS,
         debit_amount=convert_msats,
-        debit_conv=transfer.conv,
-        credit=LiabilityAccount(name="VSC Liability", sub=server_id),
-        credit_unit=Currency.MSATS,
-        credit_amount=convert_msats,
-        credit_conv=transfer.conv,
+        debit_conv=hive_conv,
+        credit=LiabilityAccount(name="VSC Liability", sub=cust_id),
+        credit_unit=Currency.HIVE,
+        credit_amount=credited_hive,
+        credit_conv=hive_conv,
     )
-    await pre_move_entry.save()
-
-    try:
-        await conversion_keepsats_to_hive(
-            server_id=server_id,
-            cust_id=cust_id,
-            tracked_op=transfer,
-            msats=convert_msats,
-            to_currency=Currency.HIVE,
-        )
-    except Exception as e:
-        logger.exception(
-            f"Admin keepsats-to-Hive conversion failed for {cust_id}: {e}",
-            extra={"notification": True},
-        )
-        raise HTTPException(status_code=500, detail=f"Conversion failed: {e}")
+    await entry.save()
 
     result = {
         "success": True,
         "cust_id": cust_id,
         "converted_msats": int(convert_msats),
         "converted_sats": int(convert_msats / Decimal(1000)),
+        "credited_hive": str(credited_hive),
         "debt_hive": str(debt_hive),
         "shortfall_sats": int(shortfall_msats / Decimal(1000)) if shortfall_msats > 0 else 0,
+        "shortfall_hive": str(debt_hive - credited_hive) if shortfall_msats > 0 else "0",
     }
+    clearing_text = "clearing the full" if shortfall_msats <= 0 else "clearing part of the"
     logger.warning(
-        f"Admin converted {convert_msats / Decimal(1000):,.0f} sats to Hive for {cust_id} "
-        f"to cover a {debt_hive:.3f} HIVE negative balance",
+        f"Admin debt conversion for {cust_id}: {convert_msats / Decimal(1000):,.0f} sats "
+        f"converted in place to {credited_hive:.3f} HIVE, {clearing_text} "
+        f"{debt_hive:.3f} HIVE negative balance",
         extra={"notification": True},
     )
     return JSONResponse(result)

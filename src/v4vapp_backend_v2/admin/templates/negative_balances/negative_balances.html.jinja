@@ -122,6 +122,11 @@
             return `<span class="text-success">${sats.toLocaleString()}</span>`;
         }
 
+        function fmtMsatsAsSats(msats) {
+            if (!msats) return '0';
+            return (msats / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 });
+        }
+
         async function loadData() {
             try {
                 loadingOverlay.style.display = 'flex';
@@ -190,8 +195,8 @@
 
                 if (row.can_convert) {
                     let convertLabel = 'Convert keepsats to Hive';
-                    if (row.shortfall_sats && row.shortfall_sats > 0) {
-                        convertLabel = `Convert (short ${row.shortfall_sats.toLocaleString()} sats)`;
+                    if (row.shortfall_msats && row.shortfall_msats > 0) {
+                        convertLabel = `Convert (short ${fmtMsatsAsSats(row.shortfall_msats)} sats)`;
                     }
                     actionHtml += `
                         <button class="btn btn-sm btn-warning ms-2 convert-button" data-sub="${row.sub}">
@@ -220,12 +225,12 @@
                     const sub = this.getAttribute('data-sub');
                     const row = rowsData.find(r => r.sub === sub);
                     let confirmText = `Convert keepsats to Hive for ${sub} to cover the negative Hive balance of ${row ? row.hive : ''} HIVE?\n\n`;
-                    if (row && row.required_sats) {
-                        confirmText += `This converts ${row.required_sats.toLocaleString()} sats`;
-                        if (row.shortfall_sats && row.shortfall_sats > 0) {
-                            confirmText += ` (only ${row.shortfall_sats.toLocaleString()} sats short are available, a shortfall will remain)`;
+                    if (row && row.required_msats) {
+                        confirmText += `This converts ${fmtMsatsAsSats(row.required_msats)} sats to Hive in place, with no fee.`;
+                        if (row.shortfall_msats && row.shortfall_msats > 0) {
+                            confirmText += `\nOnly ${fmtMsatsAsSats(row.shortfall_msats)} sats short are available, so a shortfall will remain.`;
                         }
-                        confirmText += '.\n\nThis cannot be undone. Are you sure?';
+                        confirmText += '\n\nThis cannot be undone. Are you sure?';
                     } else {
                         confirmText += 'This cannot be undone. Are you sure?';
                     }
@@ -249,9 +254,9 @@
                 if (!response.ok) {
                     throw new Error(data.detail || `HTTP error! status: ${response.status}`);
                 }
-                let message = `Converted ${data.converted_sats.toLocaleString()} sats to Hive for ${sub}.`;
-                if (data.shortfall_sats > 0) {
-                    message += ` Keepsats were not enough: a shortfall of ${data.shortfall_sats.toLocaleString()} sats remains.`;
+                let message = `Converted ${fmtMsatsAsSats(data.converted_msats)} sats to ${data.credited_hive} HIVE in place for ${sub}, with no fee.`;
+                if (data.shortfall_sats > 0 || data.shortfall_hive !== '0') {
+                    message += ` Keepsats were not enough: a shortfall remains.`;
                 }
                 showMessage('success', message);
                 await loadData();
