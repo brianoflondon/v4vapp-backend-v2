@@ -3,6 +3,7 @@
 import inspect
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -191,6 +192,45 @@ def test_card_falls_back_to_nested_account_name():
     assert card["status_color"] == "warning"
     assert card["markdown"] == ""
     assert {"label": "Custom Note", "value": "needs a second look"} in card["extras"]
+
+
+def test_card_value_bar_scales_sats_amount_to_maximum_invoice(monkeypatch):
+    monkeypatch.setattr(
+        transaction_reports, "_max_invoice_sats", lambda: Decimal(10_000)
+    )
+    card = normalize_card(_doc(amount_received="2,500 sats"))
+    assert card["value_sats"] == 2500.0
+    assert card["value_percent"] == 25.0
+    assert card["max_invoice_sats_fmt"] == "10,000"
+
+
+def test_card_value_bar_caps_at_one_hundred_percent(monkeypatch):
+    monkeypatch.setattr(transaction_reports, "_max_invoice_sats", lambda: Decimal(1_000))
+    card = normalize_card(_doc(amount_received="50,000 sats"))
+    assert card["value_percent"] == 100.0
+
+
+def test_card_value_bar_converts_hive_amount_with_quote():
+    class FakeQuote:
+        sats_hive = Decimal(500)
+        sats_hbd = Decimal(400)
+        sats_usd = Decimal(1)
+
+    card = normalize_card(_doc(amount_paid_out="148.235 HIVE"), FakeQuote())
+    assert card["value_sats"] == round(148.235 * 500, 2)
+
+
+def test_card_without_convertible_amount_has_no_bar():
+    card = normalize_card(_doc(amount_paid_out="148.235 HIVE"))
+    assert card["value_sats"] is None
+    assert card["value_percent"] is None
+
+
+def test_amount_to_sats_handles_units_and_plain_numbers():
+    assert transaction_reports._amount_to_sats("8,541 sats", None) == Decimal(8541)
+    assert transaction_reports._amount_to_sats("1,000 msats", None) == Decimal(1)
+    assert transaction_reports._amount_to_sats("1234", None) == Decimal(1234)
+    assert transaction_reports._amount_to_sats("no number here", None) is None
 
 
 def test_pager_shows_twenty_one_per_page():

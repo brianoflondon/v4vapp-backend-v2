@@ -115,6 +115,12 @@
                     {% if report.value %}
                     <div class="fw-semibold mt-1">{{ report.value }}</div>
                     {% endif %}
+                    {% if report.value_percent is not none %}
+                    <div class="tx-value-bar-track"
+                        title="{{ report.value_sats_fmt }} sats of {{ report.max_invoice_sats_fmt }} sats Maximum Invoice ({{ report.value_percent }}%)">
+                        <div class="tx-value-bar-fill" style="width: {{ report.value_percent }}%"></div>
+                    </div>
+                    {% endif %}
                 </div>
                 <div class="text-muted small text-end">
                     {% if report.age %}<div>{{ report.age }}</div>{% endif %}
