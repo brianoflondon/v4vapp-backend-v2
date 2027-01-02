@@ -120,7 +120,19 @@ async def get_user_balance_get(
 
         # Use current time for GET requests
         as_of_date = datetime.now(tz=timezone.utc)
-        age = timedelta(seconds=0)  # No age for GET requests
+
+        # Default period filter for the user balance screen: since yesterday (daily)
+        display_period = "daily"
+        age: timedelta | None = None
+        period_start: datetime | None = None
+        if display_period and display_period != "all":
+            try:
+                period_type = PeriodType(display_period)
+                period_start = last_completed_period_end(period_type, as_of_date)
+                age = as_of_date - period_start
+                await create_checkpoint(account, period_type, period_start)
+            except (ValueError, Exception):
+                pass
 
         if customer_grouping_bool:
             printout, details = await account_balance_printout_grouped_by_customer(
@@ -129,6 +141,7 @@ async def get_user_balance_get(
                 user_memos=user_memos_bool,
                 as_of_date=as_of_date,
                 age=age,
+                period_start=period_start,
             )
         else:
             printout, details = await account_balance_printout(
@@ -137,6 +150,7 @@ async def get_user_balance_get(
                 user_memos=user_memos_bool,
                 as_of_date=as_of_date,
                 age=age,
+                period_start=period_start,
             )
 
         nav_items = nav_manager.get_navigation_items("/admin/accounts")
@@ -173,7 +187,7 @@ async def get_user_balance_get(
                 "line_items": line_items_bool,
                 "user_memos": user_memos_bool,
                 "as_of_date": as_of_date,
-                "display_period": "all",
+                "display_period": display_period,
                 "accounts_by_type": accounts_by_type,
                 "exception_sub_accounts": exception_sub_accounts,
                 "pending_transactions": await PendingTransaction.list_all_str(),
@@ -216,7 +230,7 @@ async def get_user_balance(
     user_memos: Optional[str] = Form("true"),
     customer_grouping: Optional[str] = Form("false"),
     as_of_date_str: Optional[str] = Form(None),
-    display_period: Optional[str] = Form("all"),
+    display_period: Optional[str] = Form("daily"),
 ):
     """Get balance printout for a specific VSC Liability user account"""
     if not templates or not nav_manager:
@@ -329,7 +343,7 @@ async def get_user_balance(
                 "user_memos": user_memos_bool,
                 "customer_grouping": customer_grouping_bool,
                 "as_of_date": as_of_date,
-                "display_period": display_period or "all",
+                "display_period": display_period or "daily",
                 "accounts_by_type": accounts_by_type,
                 "exception_sub_accounts": exception_sub_accounts,
                 "pending_transactions": await PendingTransaction.list_all_str(),

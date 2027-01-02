@@ -338,7 +338,8 @@
                 {% if display_period and display_period != 'all' %}
                 <div class="detail-item">
                     <span class="detail-label">Period Filter:</span>
-                    <span class="detail-value">Since last {{ display_period }} end</span>
+                    <span class="detail-value">{% if display_period == 'daily' %}Since yesterday{% else %}Since last {{
+                        display_period }} end{% endif %}</span>
                 </div>
                 {% endif %}
             </div>
@@ -359,7 +360,7 @@
                 <input type="hidden" name="user_memos" value="{{ 'true' if user_memos else 'false' }}">
                 <input type="hidden" name="customer_grouping" value="{{ 'true' if customer_grouping else 'false' }}">
                 <input type="hidden" id="quickSwitchAsOfDate" name="as_of_date_str" value="">
-                <input type="hidden" name="display_period" value="{{ display_period if display_period else 'all' }}">
+                <input type="hidden" name="display_period" value="{{ display_period if display_period else 'daily' }}">
 
                 <div class="row">
                     <div class="col-md-3">
@@ -477,9 +478,9 @@
                         </label>
                         <select class="form-select form-select-sm" id="displayPeriodSelect" name="display_period"
                             onchange="updateBalanceReport()">
-                            <option value="all" {{ 'selected' if not display_period or display_period=='all' else '' }}>
+                            <option value="all" {{ 'selected' if display_period=='all' else '' }}>
                                 All entries</option>
-                            <option value="daily" {{ 'selected' if display_period=='daily' else '' }}>Since yesterday
+                            <option value="daily" {{ 'selected' if not display_period or display_period=='daily' else '' }}>Since yesterday
                             </option>
                             <option value="weekly" {{ 'selected' if display_period=='weekly' else '' }}>Since last week
                                 end</option>
