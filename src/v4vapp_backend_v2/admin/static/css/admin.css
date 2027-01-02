@@ -274,7 +274,7 @@ body {
    the Maximum Invoice (Sats). Used on transaction report cards (admin home
    page and Transaction Reports page). */
 .tx-value-bar-track {
-    height: 6px;
+    height: 12px;
     border-radius: 3px;
     background: var(--bs-tertiary-bg, #e9ecef);
     overflow: hidden;
