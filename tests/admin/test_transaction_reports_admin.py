@@ -452,6 +452,23 @@ async def test_dashboard_recent_reports_omit_markdown(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_dashboard_recent_reports_keep_the_value_bar_fields(monkeypatch):
+    card = normalize_card(_doc(amount_received="2,500 sats"))
+
+    async def three(limit):
+        assert limit == 3
+        return [card]
+
+    monkeypatch.setattr(dashboard_api, "load_recent_report_cards", three)
+    response = await dashboard_api.dashboard_recent_transaction_reports()
+    report = json.loads(response.body)["reports"][0]
+    assert report["value_sats"] == 2500.0
+    assert report["value_sats_fmt"] == "2,500"
+    assert report["value_percent"] is not None
+    assert report["max_invoice_sats_fmt"]
+
+
+@pytest.mark.asyncio
 async def test_dashboard_recent_reports_reports_a_read_failure(monkeypatch):
     async def boom(limit):
         assert limit == 3
