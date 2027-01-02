@@ -1,14 +1,15 @@
 import asyncio
+import logging
 import os
 import re
 import select
 import subprocess
 import threading
 import time  # Optional, for adding a startup delay if needed
+from collections.abc import Generator
 from datetime import datetime, timedelta
 from pathlib import Path
 from queue import Queue
-from typing import Generator
 
 import pytest
 
@@ -41,24 +42,18 @@ def close_async_db_client() -> Generator:
     teardown. Using an internal MonkeyPatch avoids pytest scope mismatch errors.
     """
     yield
-    test_config_path = Path("tests/data/config")
-    mp = pytest.MonkeyPatch()
-    try:
-        mp.setattr("v4vapp_backend_v2.config.setup.BASE_CONFIG_PATH", test_config_path)
-        test_config_logging_path = Path(test_config_path, "logging/")
-        mp.setattr(
-            "v4vapp_backend_v2.config.setup.BASE_LOGGING_CONFIG_PATH",
-            test_config_logging_path,
-        )
-        client = getattr(InternalConfig(), "db_client", None)
-        if client:
-            try:
-                asyncio.run(client.close())
-            except Exception:
-                # swallow errors during shutdown to avoid test-time noise
-                pass
-    finally:
-        mp.undo()
+    # Do not construct InternalConfig here. Construction connects to Redis, so a
+    # test run that never opened a database would fail when Redis is down.
+    instance = InternalConfig._instance
+    client = getattr(instance, "db_client", None) if instance is not None else None
+    if client:
+        try:
+            asyncio.run(client.close())
+        except Exception:
+            logging.getLogger(__name__).debug(
+                "Ignoring database close error during test shutdown",
+                exc_info=True,
+            )
 
 
 """
