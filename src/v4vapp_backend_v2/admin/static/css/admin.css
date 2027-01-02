@@ -269,3 +269,21 @@ body {
         position: static !important;
     }
 }
+
+/* Transaction value bar: shows how much a transaction is worth, scaled to
+   the Maximum Invoice (Sats). Used on transaction report cards (admin home
+   page and Transaction Reports page). */
+.tx-value-bar-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--bs-tertiary-bg, #e9ecef);
+    overflow: hidden;
+    margin-top: 4px;
+}
+
+.tx-value-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--bs-primary, #0d6efd);
+    transition: width 0.3s ease;
+}

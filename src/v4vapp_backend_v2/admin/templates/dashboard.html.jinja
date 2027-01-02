@@ -617,6 +617,15 @@
             if (report.value) {
                 html += '<div class="fw-semibold mt-1">' + escHtml(String(report.value)) + '</div>';
             }
+            if (report.value_percent !== null && report.value_percent !== undefined) {
+                const barTitle = escHtml(
+                    String(report.value_sats_fmt || '') + ' sats of '
+                    + String(report.max_invoice_sats_fmt || '') + ' sats Maximum Invoice ('
+                    + String(report.value_percent) + '%)');
+                html += '<div class="tx-value-bar-track" title="' + barTitle + '">'
+                    + '<div class="tx-value-bar-fill" style="width: '
+                    + Number(report.value_percent) + '%"></div></div>';
+            }
             html += '</div><div class="text-muted small text-end">';
             if (report.age) html += '<div>' + escHtml(String(report.age)) + '</div>';
             if (report.when_display) {

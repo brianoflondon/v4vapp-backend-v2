@@ -23,7 +23,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from html import escape
 from typing import Any
 from urllib.parse import urlencode
@@ -38,7 +38,12 @@ from pymongo.errors import OperationFailure
 from v4vapp_backend_v2.accounting.sanity_checks import run_all_sanity_checks
 from v4vapp_backend_v2.admin.navigation import NavigationManager
 from v4vapp_backend_v2.config.setup import InternalConfig, logger
+from v4vapp_backend_v2.helpers.crypto_prices import (
+    QuoteResponse,
+    load_last_good_quote,
+)
 from v4vapp_backend_v2.helpers.general_purpose_funcs import format_time_delta
+from v4vapp_backend_v2.hive.v4v_config import V4VConfig
 from v4vapp_backend_v2.hive_models.pending_transaction_class import PendingTransaction
 
 router = APIRouter()
@@ -309,6 +314,100 @@ def _transaction_value(doc: dict[str, Any]) -> str:
     return _scalar_text(doc.get("amount")) or ""
 
 
+# Maximum Invoice (Sats) used as the scale maximum for the transaction value
+# bar. Falls back to the V4VConfig default when the live config cannot be read.
+DEFAULT_MAX_INVOICE_PAYMENT_SATS = Decimal(155_000)
+
+_AMOUNT_NUMBER_RE = re.compile(r"[-+]?[\d,]*\.?\d+")
+
+
+def _max_invoice_sats() -> Decimal:
+    """Maximum Invoice (Sats) from the live V4V config, with a safe default.
+
+    Only reads an already-initialized V4VConfig singleton so rendering report
+    cards never triggers a network fetch; otherwise the default is used.
+    """
+    instance = V4VConfig._instance
+    if instance is None:
+        return DEFAULT_MAX_INVOICE_PAYMENT_SATS
+    try:
+        value = instance.data.maximum_invoice_payment_sats
+        if value is not None and Decimal(value) > 0:
+            return Decimal(value)
+    except Exception:
+        logger.warning(
+            "Could not read Maximum Invoice (Sats) from V4VConfig; using default",
+            extra={"notification": False},
+        )
+    return DEFAULT_MAX_INVOICE_PAYMENT_SATS
+
+
+def _best_effort_quote() -> QuoteResponse | None:
+    """The stored last good quote, used to convert non-sats amounts. None on
+    any problem, so report cards keep working without price data."""
+    try:
+        return load_last_good_quote()
+    except Exception:
+        return None
+
+
+def _amount_to_sats(value: Any, quote: QuoteResponse | None) -> Decimal | None:
+    """Best-effort conversion of one report amount to satoshis.
+
+    Accepts plain numbers (treated as sats) and strings such as
+    "8,541 sats" or "148.235 HIVE". HIVE/HBD/USD amounts are converted with
+    ``quote`` when one is available. Returns None when the value cannot be
+    expressed in sats.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float, Decimal, Decimal128)):
+        try:
+            return Decimal(str(value))
+        except InvalidOperation:
+            return None
+    text = _scalar_text(value)
+    if not text:
+        return None
+    match = _AMOUNT_NUMBER_RE.search(text)
+    if not match:
+        return None
+    try:
+        number = Decimal(match.group(0).replace(",", ""))
+    except InvalidOperation:
+        return None
+    # Unit tokens are whatever letters remain after stripping the number.
+    unit = re.sub(r"[^a-zA-Z]", "", text).lower()
+    if unit in ("", "sats", "sat", "satoshi", "satoshis"):
+        return number
+    if unit in ("msats", "msat", "millisatoshis"):
+        return number / Decimal(1000)
+    if quote is None:
+        return None
+    if unit == "hive":
+        rate = quote.sats_hive
+    elif unit == "hbd":
+        rate = quote.sats_hbd
+    elif unit in ("usd", "us"):
+        rate = quote.sats_usd
+    else:
+        return None
+    if not rate or rate <= 0:
+        return None
+    return number * rate
+
+
+def _card_sats(doc: dict[str, Any], quote: QuoteResponse | None) -> Decimal | None:
+    """The transaction value in sats for the value bar. The first amount that
+    can be expressed in sats wins, following the same order as the displayed
+    ``value`` string."""
+    for field_name in ("amount_paid_out", "amount_received", "amount"):
+        sats = _amount_to_sats(doc.get(field_name), quote)
+        if sats is not None:
+            return sats
+    return None
+
+
 def _nested_get(doc: dict[str, Any], path: str) -> Any:
     current: Any = doc
     for part in path.split("."):
@@ -416,8 +515,14 @@ def _field_label(key: str) -> str:
     return key.replace("_", " ").strip().title()
 
 
-def normalize_card(doc: dict[str, Any]) -> dict[str, Any]:
-    """Card fields for one report. ``markdown`` is the full text when present."""
+def normalize_card(
+    doc: dict[str, Any], quote: QuoteResponse | None = None
+) -> dict[str, Any]:
+    """Card fields for one report. ``markdown`` is the full text when present.
+
+    ``quote`` is the best-effort price quote used to convert non-sats amounts
+    into the sats value shown on the transaction value bar.
+    """
     when_value = None
     for name in TIME_FIELDS:
         if doc.get(name) is not None:
@@ -472,10 +577,36 @@ def normalize_card(doc: dict[str, Any]) -> dict[str, Any]:
         "direction": _scalar_text(doc.get("direction")) or "",
         "amount": _scalar_text(doc.get("amount")) or "",
         "value": _transaction_value(doc),
+        **_value_bar_fields(doc, quote),
         "when_display": when_display,
         "age": age,
         "extras": extras,
         "markdown": markdown if any(name in doc for name in MARKDOWN_FIELDS) else "",
+    }
+
+
+def _value_bar_fields(
+    doc: dict[str, Any],
+    quote: QuoteResponse | None,
+) -> dict[str, Any]:
+    """Fields for the transaction value bar: how much the transaction is
+    worth in sats, scaled to the Maximum Invoice (Sats)."""
+    max_sats = _max_invoice_sats()
+    sats = _card_sats(doc, quote)
+    if sats is None:
+        return {
+            "value_sats": None,
+            "value_sats_fmt": "",
+            "value_percent": None,
+            "max_invoice_sats_fmt": f"{max_sats:,.0f}",
+        }
+    percent = float(sats) / float(max_sats) * 100
+    percent = min(100.0, max(0.0, percent))
+    return {
+        "value_sats": round(float(sats), 2),
+        "value_sats_fmt": f"{sats:,.0f}",
+        "value_percent": round(percent, 2),
+        "max_invoice_sats_fmt": f"{max_sats:,.0f}",
     }
 
 
@@ -503,7 +634,8 @@ async def load_recent_report_cards(limit: int = 3) -> list[dict[str, Any]]:
     size = PAGE_SIZE if limit < 1 else min(limit, PAGE_SIZE)
     cursor = await _collection().aggregate(list_pipeline({}, 1, page_size=size))
     docs = await cursor.to_list(length=size)
-    return [normalize_card(doc) for doc in docs]
+    quote = _best_effort_quote()
+    return [normalize_card(doc, quote) for doc in docs]
 
 
 async def load_report_page(term: str, page: int) -> ReportPage:
@@ -518,8 +650,9 @@ async def load_report_page(term: str, page: int) -> ReportPage:
     page = min(page, total_pages)
     cursor = await collection.aggregate(list_pipeline(match, page))
     docs = await cursor.to_list(length=PAGE_SIZE)
+    quote = _best_effort_quote()
     return ReportPage(
-        cards=[normalize_card(doc) for doc in docs],
+        cards=[normalize_card(doc, quote) for doc in docs],
         total=total,
         page=page,
         term=term,
